@@ -359,6 +359,7 @@ button.t-time{padding:8px 0 8px 8px;margin:-8px 0}
 .pnum{position:absolute;bottom:3px;left:4px;background:rgba(21,42,70,.78);color:#fff;
   border-radius:5px;padding:1px 5px;font-size:10.5px;font-weight:700}
 .hrow.hgo{border-radius:8px;margin:0 -6px;padding-left:6px;padding-right:6px;flex-wrap:nowrap}
+.hrow.hgo > :first-child{flex:0 1 auto;min-width:0;white-space:normal}   /* a long name takes a second line; it never pushes the page wider than the phone */
 .hrow.hgo::after{content:"›";color:var(--muted);margin-left:8px;flex:none}
 .hrow.hgo:active{background:var(--line)}
 .card.unread{border-left:3px solid var(--amber)}
@@ -385,6 +386,7 @@ ul.whatsnew{margin:6px 0 14px 18px;display:flex;flex-direction:column;gap:8px;fo
 .mtable td{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}
 .mtable tbody tr{cursor:pointer}
 .mtable tfoot td{font-weight:700;border-bottom:0}
+@media(max-width:359px){.mtable{font-size:12px}.mtable th{font-size:10.5px;letter-spacing:0}.mtable th,.mtable td{padding-left:2px;padding-right:2px}}
 .pick{display:flex;flex-direction:column;gap:4px;margin:6px 0 2px}
 .pickrow{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;padding:11px 12px;
   border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
@@ -587,6 +589,9 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .pl-left .pl-lefttop b{white-space:normal}
 .pl-leftrow{border-top:1px solid var(--line)!important}
 .pl-leftrow.on{background:var(--navy);color:#fff!important}
+.pl-cab{margin-top:8px}
+.pl-cab summary{font-size:13.5px;color:var(--muted);cursor:pointer;padding:4px 0}
+.po-row select{margin-top:8px}
 /* the alarm's devices: a grid, every one in sight */
 .al-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;margin-top:6px}
 .al-tile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;padding:7px 3px 6px;min-height:58px;
@@ -5330,19 +5335,20 @@ async function nextOfferNumber() {
 // choosing to close without saving, lets it go.
 const OFFER_DRAFT = "centrala_offer_draft";
 let offerDraftOn = false;
+let offerPlan = null;      // the camera plan a new offer is made from: its page goes with the offer once that is saved
 const offerDraft = () => { try { return JSON.parse(localStorage.getItem(OFFER_DRAFT) || "null"); } catch { return null; } };
 function clearOfferDraft() { try { localStorage.removeItem(OFFER_DRAFT); } catch { /* nothing kept */ } }
 function keepOfferDraft() {
   if (!offerDraftOn || !$("of-title")) return;
   const d = { at: Date.now(), title: $("of-title").value, system: $("of-system").value, client_id: $("of-client").value,
-    validity: parseInt($("of-val").value) || 7, items: offerItems, show_total: offerShowsTotal() };
+    validity: parseInt($("of-val").value) || 7, items: offerItems, show_total: offerShowsTotal(), plan: offerPlan };
   if (!d.title.trim() && !d.items.length) return clearOfferDraft();
   try { localStorage.setItem(OFFER_DRAFT, JSON.stringify(d)); } catch { /* no room: the sheet still has it */ }
 }
 function resumeOfferDraft() {
   const d = offerDraft();
   if (!d) return;
-  openOfferSheet(null, d.client_id || "", { title: d.title, system: d.system, validity: d.validity, items: d.items || [], show_total: d.show_total, draft: true });
+  openOfferSheet(null, d.client_id || "", { title: d.title, system: d.system, validity: d.validity, items: d.items || [], show_total: d.show_total, plan: d.plan || null, draft: true });
 }
 function dropOfferDraft() {
   clearOfferDraft();
@@ -5359,6 +5365,14 @@ async function openOfferSheet(id, forClient, preset) {
     show_total: preset && preset.show_total === false ? false : true,
   };
   offerItems = JSON.parse(JSON.stringify(o.items || []));
+  offerPlan = (!id && preset && preset.plan) || null;
+  // lines from the plan, for an offer already there: what it has counts, so only what is missing is added
+  if (id && preset && preset.add) for (const n of preset.add) {
+    const have = n.free ? null : offerItems.find((it) => it.article_id === n.article_id);
+    if (!have) offerItems.push(n);
+    else if (have.unit === "m") { if (n.est) have.est = n.est; }
+    else have.qty = Math.max(parseFloat(have.qty) || 0, n.qty);
+  }
   if (!id && preset) for (const aid of preset.articles || []) {
     const a = state.stock.find((x) => x.id === aid);
     if (a) offerItems.push(articleItem(a));
@@ -5450,7 +5464,8 @@ async function openOfferSheet(id, forClient, preset) {
   renderOfferItems();
   // a new one is kept as it is written — once an older draft has been taken up or let go
   offerDraftOn = !id && !draft;
-  if (preset && preset.draft) sheetDirty = true;
+  if (preset && (preset.draft || preset.add || preset.plan)) sheetDirty = true;
+  if (preset && preset.add) toast(T("Added from the plan — look it over and save", "Додадено од планот — прегледај и зачувај"));
 }
 // The client, by typing: a name or a phone finds them; a name nobody has yet
 // adds them on the spot, without leaving the offer.
@@ -5594,7 +5609,7 @@ function renderOfferItems() {
         <input class="lname" value="${esc(it.name)}" oninput="offerItems[${i}].name=this.value">
         <div class="lnums">
           ${it.unit === "m"
-            ? `<input value="${metred(it) ? fmt(it.consumed) + " m" : "m"}" disabled>`
+            ? `<input value="${metred(it) ? fmt(it.consumed) + " m" : it.est ? "≈ " + fmt(it.est) + " m" : "m"}" disabled>`
             : it.free
               ? `<input value="—" disabled>`
               : `<input type="number" inputmode="decimal" value="${it.qty ?? ""}" oninput="offerItems[${i}].qty=parseFloat(this.value)||0;updateTotal()">`}
@@ -5741,6 +5756,15 @@ async function saveOffer(id, generate, pdf, share, send) {
       if (ins.error) { toast(T("Offer not saved", "Понудата не е зачувана") + " — " + plainError(ins.error)); return; }
       saved = ins.data;
       clearOfferDraft();
+      if (offerPlan) {                              // the plan it was made from: its page goes in this offer's PDF
+        const pl = state.plans.find((x) => x.id === offerPlan), old = pl && state.offers.find((x) => x.id === pl.offer_id);
+        if (pl && !(old && old.status === "accepted")) {
+          const r = await db.from("coverage_plans").update({ offer_id: saved.id, client_id: pl.client_id || row.client_id }).eq("id", pl.id);
+          if (r.error) toast(T("The offer is saved, but the plan is not linked to it", "Понудата е зачувана, но планот не е врзан за неа"));
+          else await refreshAll(["plans"]);
+        }
+        offerPlan = null;
+      }
     }
   } catch { return; }
   await refreshAll(["offers", "stock"]);
@@ -6454,6 +6478,16 @@ function planSvgInner(p, o) {
   // the alarm's devices as badges about the same size on screen however far the plan is zoomed
   // (o.devR, in metres); a contact a little smaller, sitting on its door or window
   const devR = o.devR || 0.45;
+  // the recorder, for whoever draws and whoever installs: not on the client's page
+  if (p.rec && !clean) {
+    const { x, y } = p.rec, R = devR * (camDim ? 0.55 : 1), on = !camDim && o.sel === "rec:1";
+    if (on) for (const c of p.cams || []) out.push(`<path d="M${f(c.x)} ${f(c.y)}H${f(x)}V${f(y)}" fill="none" stroke="${P.sel}" stroke-width="${f(R * 0.16)}" stroke-dasharray="${f(R * 0.5)} ${f(R * 0.35)}" stroke-linejoin="round" pointer-events="none"/>`);
+    out.push(`<g ${camDim ? 'opacity="0.3" pointer-events="none"' : 'data-k="rec:1"'}>${camDim ? "" : hit(x, y)}
+      <rect x="${f(x - R * 1.35)}" y="${f(y - R * 0.72)}" width="${f(R * 2.7)}" height="${f(R * 1.44)}" rx="${f(R * 0.26)}" fill="#152A46" stroke="${on ? P.sel : "#fff"}" stroke-width="${f(R * 0.16)}"/>
+      <path d="M${f(x - R * 0.95)} ${f(y + R * 0.26)}H${f(x + R * 0.35)}" stroke="#8DA2BC" stroke-width="${f(R * 0.16)}" stroke-linecap="round" pointer-events="none"/>
+      <circle cx="${f(x - R * 0.82)}" cy="${f(y - R * 0.2)}" r="${f(R * 0.15)}" fill="#2FB36B" pointer-events="none"/><circle cx="${f(x - R * 0.32)}" cy="${f(y - R * 0.2)}" r="${f(R * 0.15)}" fill="#F5B301" pointer-events="none"/>
+      <circle cx="${f(x + R * 0.88)}" cy="${f(y + R * 0.02)}" r="${f(R * 0.26)}" fill="none" stroke="#8DA2BC" stroke-width="${f(R * 0.12)}" pointer-events="none"/></g>`);
+  }
   if (!(alDim && o.paper)) for (const d of p.alarm || []) {
     const t = alarmT(d), on = !clean && !alDim && o.sel === "al:" + d.id, a = (d.h || 0) * Math.PI / 180, hx = Math.cos(a), hy = Math.sin(a);
     const R = devR * (alDim ? 0.5 : d.type === "contact" ? 0.88 : 1);
@@ -6680,6 +6714,7 @@ function startPlanner(row, bgUrl) {
       <button class="btn" style="width:100%" onclick="savePlan()">${T("Save", "Зачувај")}</button>
       <button class="btn ghost" style="width:100%" onclick="sharePlan()">${ICON.share}${T("Send picture", "Испрати слика")}</button>
     </div>
+    <button class="btn amber" onclick="planOfferOpen()">${T("Make an offer from the plan", "Направи понуда од планот")}</button>
     ${row.id ? `<button class="btn ghost" onclick="delPlan()">${T("Delete this plan", "Избриши го планот")}</button>` : ""}
     <input type="file" accept="image/*" id="pl-bgfile" style="display:none" onchange="planBgPick(this)">`);
   $("sheet").classList.add("full");
@@ -6695,12 +6730,13 @@ function startPlanner(row, bgUrl) {
 }
 // the tools: a house and a gate outside; rooms, doors, windows and shelves inside
 const planToolList = () => {
-  const dev = pe.layer === "alarm" ? ["device", T("Device", "Уред")] : ["camera", T("Camera", "Камера")];
-  if (pe.p.locked) return [["move", T("Move", "Помести")], dev];
+  // with the cameras, the recorder their cables come to; the alarm's is its control panel, one of the devices
+  const dev = pe.layer === "alarm" ? [["device", T("Device", "Уред")]] : [["camera", T("Camera", "Камера")], ["rec", T("Recorder", "Рекордер")]];
+  if (pe.p.locked) return [["move", T("Move", "Помести")], ...dev];
   return planInside(pe.p)
-    ? [["move", T("Move", "Помести")], dev, ["room", T("Room", "Просторија")], ["wall", T("Wall", "Ѕид")],
+    ? [["move", T("Move", "Помести")], ...dev, ["room", T("Room", "Просторија")], ["wall", T("Wall", "Ѕид")],
        ["door", T("Door", "Врата")], ["window", T("Window", "Прозорец")], ["shelf", T("Shelf", "Полица")], ["mark", T("Place", "Место")]]
-    : [["move", T("Move", "Помести")], dev, ["house", T("House", "Куќа")], ["room", T("Room", "Просторија")],
+    : [["move", T("Move", "Помести")], ...dev, ["house", T("House", "Куќа")], ["room", T("Room", "Просторија")],
        ["wall", T("Wall", "Ѕид")], ["door", T("Gate, door", "Порта, врата")], ["window", T("Window", "Прозорец")], ["area", T("Area", "Простор")], ["mark", T("Place", "Место")]];
 };
 // Locked: the house, rooms, walls, doors, windows, areas, shelves and places stay put — a finger on
@@ -6711,7 +6747,7 @@ function planLock() {
   if (!pe) return;
   pe.p.locked = !pe.p.locked;
   if (pe.p.locked && planSelLocked(pe.sel)) pe.sel = null;
-  if (pe.p.locked && !["move", "camera", "device"].includes(pe.tool)) pe.tool = "move";
+  if (pe.p.locked && !["move", "camera", "device", "rec"].includes(pe.tool)) pe.tool = "move";
   planToolsRender();
   planTool(pe.tool);
   toast(pe.p.locked ? T("Drawing locked: only cameras and alarm devices move", "Цртежот е заклучен: се движат само камерите и алармните уреди")
@@ -6721,7 +6757,7 @@ function planLock() {
 function planLayer(l) {
   if (!pe || pe.layer === l) return;
   pe.layer = l; pe.sel = null; pe.trayArticle = null;
-  if (pe.tool === "camera" || pe.tool === "device") pe.tool = "move";
+  if (["camera", "device", "rec"].includes(pe.tool)) pe.tool = "move";
   planToolsRender();
   planTool(pe.tool);
 }
@@ -6736,7 +6772,7 @@ function planKind(k) {
   if ((p.kind || "out") === k) return;
   planRemember();
   const fresh = !p.cams.length && !p.walls.length && !p.marks.length && p.shapes.length <= 1 && (!p.shapes[0] || p.shapes[0].id === "s1")
-    && (p.doors || []).every((d) => d.id === "d1") && !(p.windows || []).length && !(p.alarm || []).length;
+    && (p.doors || []).every((d) => d.id === "d1") && !(p.windows || []).length && !(p.alarm || []).length && !p.rec;
   if (fresh) pe.p = { ...(k === "in" ? planBlankIn() : planBlank()), bg: p.bg, night: p.night };
   else { p.kind = k; if (k === "in") p.street = "none"; }
   pe.sel = null;
@@ -6806,6 +6842,8 @@ function planTool(t) {
     window: T("Tap on a wall of the house or a room where the window is", "Допри на ѕид од куќата или просторијата каде е прозорецот"),
     wall: T("Tap where the wall starts, then where it ends", "Допри каде почнува ѕидот, па каде завршува"),
     camera: T("Tap where the camera hangs", "Допри каде виси камерата"),
+    rec: pe.p.rec ? T("Tap where the recorder goes — it moves there", "Допри каде оди рекордерот — ќе се помести таму")
+      : T("Tap where the recorder goes: the cable of every camera comes to it", "Допри каде оди рекордерот: до него доаѓа кабелот од секоја камера"),
     device: T("Tap where it goes: ", "Допри каде оди: ") + alarmName(pe.alarmType).toLowerCase() + (pe.alarmType === "contact" ? T(" — on a door or window", " — на врата или прозорец") : ""),
     mark: planInside(pe.p) ? T("Tap a place that matters: the entrance, the cash desk", "Допри важно место: влез, каса") : T("Tap a place that matters: the gate, a door", "Допри важно место: порта, врата"),
     scale: T("Tap two points whose distance you know", "Допри две точки чие растојание го знаеш"),
@@ -6882,6 +6920,11 @@ function planDown(e) {
     if (planFish(c)) planLensSwitched(c);
     p.cams.push(c); pe.sel = "cam:" + c.id; planTool("move"); return;
   }
+  if (t === "rec") {                             // one to a plan: the second tap moves it
+    planRemember();
+    p.rec = { ...(p.rec || { mh: 1.5, article_id: null, model: "" }), x: planSnap(x), y: planSnap(y) };
+    pe.sel = "rec:1"; planTool("move"); return;
+  }
   if (t === "device") {
     planRemember();
     const a = pe.trayArticle ? state.stock.find((x) => x.id === pe.trayArticle) : null, type = (a && alarmTypeOf(a)) || pe.alarmType || "pir", ty = ALARM_TYPES[type];
@@ -6921,6 +6964,7 @@ function planDown(e) {
   else if (kind === "door") { planRemember(); pe.sel = "door:" + id; pe.drag = { mode: "door", id }; }
   else if (kind === "win") { planRemember(); pe.sel = "win:" + id; pe.drag = { mode: "win", id }; }
   else if (kind === "al") { planRemember(); pe.sel = "al:" + id; pe.drag = { mode: "al", id }; }
+  else if (kind === "rec") { planRemember(); pe.sel = "rec:1"; pe.drag = { mode: "rec" }; }
   else if (kind === "arot") { planRemember(); pe.drag = { mode: "arot", id }; }
   else { pe.sel = null; pe.drag = { mode: "pan", sx: e.clientX, sy: e.clientY, v0: { ...pe.view } }; }
   planRender();
@@ -6941,6 +6985,7 @@ function planMove(e) {
   } else {
     const [x, y] = planPt(e);
     if (d.mode === "cam") { const c = planCam(d.id); c.x = planSnap(x); c.y = planSnap(y); }
+    else if (d.mode === "rec") { p.rec.x = planSnap(x); p.rec.y = planSnap(y); }
     else if (d.mode === "rot") { const c = planCam(d.id); c.h = Math.round(Math.atan2(y - c.y, x - c.x) * 180 / Math.PI / 5) * 5; }
     else if (d.mode === "rect") { const r = planShape(d.id); r.x = planSnap(x - d.dx); r.y = planSnap(y - d.dy); }
     else if (d.mode === "rsz") { const r = planShape(d.id); r.w = Math.max(0.5, planSnap(x - r.x)); r.h = Math.max(0.5, planSnap(y - r.y)); }
@@ -6967,7 +7012,7 @@ function planUp(e) {
   const d = pe.drag;
   if (d && d.mode === "pinch" && pe.ptrs.size) return;
   pe.drag = null;
-  if (d && /^(cam|rot|rect|rsz|wend|mark|door|win|al|arot)$/.test(d.mode) && pe.hist.length && JSON.stringify(JSON.parse(pe.hist[pe.hist.length - 1]).p) === JSON.stringify(pe.p)) {
+  if (d && /^(cam|rec|rot|rect|rsz|wend|mark|door|win|al|arot)$/.test(d.mode) && pe.hist.length && JSON.stringify(JSON.parse(pe.hist[pe.hist.length - 1]).p) === JSON.stringify(pe.p)) {
     pe.hist.pop(); $("pl-undo").disabled = !pe.hist.length;
   }
   if (d && d.mode === "draw" && d.x1 !== undefined) {
@@ -7148,6 +7193,15 @@ function planPanel(st) {
       <p class="muted" style="font-size:12.5px;margin:8px 0 0">${about}</p>`;
     return;
   }
+  if (kind === "rec" && p.rec) {
+    const cab = planCable(p, "cam");
+    el.innerHTML = `<div class="row" style="justify-content:space-between"><b>${T("Recorder", "Рекордер")}${p.rec.model ? ` <span class="muted" style="font-weight:400">· ${esc(p.rec.model)}</span>` : ""}</b>${rm}</div>
+      ${planProductPick(p.rec.article_id, "rec")}
+      <div class="row" style="gap:8px;align-items:center;margin-top:10px"><label style="margin:0">${T("Height", "Висина")}</label>
+        <input id="pl-rmh" type="number" inputmode="decimal" step="0.1" min="0" max="20" value="${p.rec.mh ?? 1.5}" style="width:90px" oninput="planRecH(this.value)"><span class="muted">m</span></div>
+      ${planCableHtml(cab, "cam")}`;
+    return;
+  }
   if (kind === "door" && planDoor(id)) {
     const d = planDoor(id), widths = planInside(p) ? [0.8, 0.9, 1.2, 1.8] : [0.9, 1.2, 3, 4, 5];
     el.innerHTML = `<div class="row" style="justify-content:space-between"><b>${d.w >= 2.5 ? T("Gate", "Порта") : T("Door", "Врата")} · ${planM(d.w)} m</b>${rm}</div>
@@ -7187,7 +7241,15 @@ function planPanel(st) {
       : `<div class="card"><b>${T("The alarm on this plan", "Алармот на овој план")}</b><p class="muted" style="margin-top:4px">${T("Pick a device in the row above the drawing and tap where it goes. Contacts go on the doors and windows you have drawn; rooms show how much a motion detector covers.",
         "Избери уред во редот над цртежот и допри каде оди. Контактите одат на нацртаните врати и прозорци; просториите покажуваат колку ги покрива детекторот.")}</p></div>`;
   }
-  el.innerHTML = `${alarmHead}<label>${T("This plan is", "Овој план е")}</label>
+  const alPanel = p.alarm.some((d) => d.type === "panel"), cab = planCable(p, pe.layer === "alarm" ? "al" : "cam");
+  const cableCard = pe.layer === "alarm"
+    ? (p.alarm.length > 1 ? `<div class="card"><div class="row" style="gap:10px"><button class="clbox ${alarmWired(p) ? "on" : ""}" aria-label="${T("Wired alarm", "Жичен аларм")}" onclick="planWired()">${alarmWired(p) ? "✓" : ""}</button>
+        <b style="flex:1">${T("Wired alarm", "Жичен аларм")}</b></div>${!alarmWired(p) ? "" : alPanel ? planCableHtml(cab, "al")
+          : `<p class="muted" style="font-size:12.5px;margin:6px 0 0">${T("Place the control panel, and the cable to it is estimated here.", "Постави ја централата, па тука се проценува кабелот до неа.")}</p>`}</div>` : "")
+    : p.cams.length ? `<div class="card">${p.rec ? planCableHtml(cab, "cam") : `<b>${T("How much cable?", "Колку кабел?")}</b>
+        <p class="muted" style="margin:4px 0 8px">${T("Place the recorder on the plan and the app estimates the metres.", "Постави го рекордерот на планот и апликацијата ги проценува метрите.")}</p>
+        <button class="btn sm ghost" onclick="planTool('rec')">+ ${T("Recorder", "Рекордер")}</button>`}</div>` : "";
+  el.innerHTML = `${alarmHead}${cableCard}<label>${T("This plan is", "Овој план е")}</label>
     <div class="chips"><button class="chip ${inside ? "" : "on"}" onclick="planKind('out')">${T("Outside — house and yard", "Надвор — куќа и двор")}</button>
       <button class="chip ${inside ? "on" : ""}" onclick="planKind('in')">${T("Inside — rooms", "Внатре — простории")}</button></div>
     <p class="muted" style="font-size:12.5px;margin:4px 0 0">${inside ? T("Rooms, doors and shelves; only the rooms are counted. A house with a yard as well? Choose Outside and draw its rooms inside it.",
@@ -7215,6 +7277,192 @@ function planPanel(st) {
     ${o ? `<div class="row" style="margin-top:12px;gap:10px"><button class="clbox ${pe.row.in_offer !== false ? "on" : ""}" onclick="planInOffer()">${pe.row.in_offer !== false ? "✓" : ""}</button>
       <span>${T(`A page in offer ${esc(o.number)}'s PDF`, `Страница во PDF-от на понуда ${esc(o.number)}`)}</span></div>` : ""}
     ${st.marks.length ? `<div class="sec">${T("The places that matter", "Важните места")}</div>${st.marks.map(({ m, l }) => `<div class="mov"><span>${esc(m.label || "—")}</span><span class="pl-lv${l}">${planLvEn(l)}</span></div>`).join("")}` : ""}`;
+}
+function planRecH(v) {
+  const h = parseFloat(v);
+  if (!pe.p.rec || !(h >= 0)) return;
+  planTyping("rec:mh"); pe.p.rec.mh = Math.min(20, h); planRender(true);
+  const m = $("pl-cabm"), cab = planCable(pe.p, "cam");
+  if (m && cab) m.textContent = fmt(cab.total) + " m";
+}
+/* ---------- how much cable ----------
+   From every camera to the recorder, from every wired device to the alarm's control panel. Along the walls,
+   not straight across: the two sides of the corner, up to the ceiling at both ends, two metres to connect,
+   and some to spare. An estimate, for what to bring and to order; the client still pays the metres used. */
+const PLAN_CEIL = 3, PLAN_SPARES = [10, 20, 30];
+function planCable(p, kind) {
+  const alarm = kind === "al", hub = alarm ? (p.alarm || []).find((d) => d.type === "panel") : p.rec;
+  if (!hub) return null;
+  const up = (h) => Math.abs((p.roomH || PLAN_CEIL) - h), hubH = hub.mh ?? (alarm ? ALARM_TYPES.panel.mh : 1.5);
+  const ends = alarm ? (p.alarm || []).filter((d) => d !== hub) : p.cams || [];
+  const per = ends.map((d) => ({ id: d.id, n: d.n, name: d.name || (alarm ? alarmName(d.type) : ""),
+    m: Math.abs(d.x - hub.x) + Math.abs(d.y - hub.y) + up(d.mh ?? (alarm ? alarmT(d).mh : 2.7)) + up(hubH) + 2 }));
+  const spare = p.spare ?? 20, raw = per.reduce((s, x) => s + x.m, 0);
+  return { per, spare, total: Math.ceil((raw * (1 + spare / 100)) / 5) * 5 };
+}
+// wired, unless a device on it says otherwise by its name; with no names to go by, asked
+const alarmWired = (p) => p.wired ?? ((p.alarm || []).some((d) => d.model) && !(p.alarm || []).some((d) => /ajax|ax ?pro|wireless|безжич|jeweller/i.test(d.model || "")));
+function planCableHtml(cab, kind) {
+  if (!cab || !cab.per.length) return `<p class="muted" style="font-size:12.5px;margin:10px 0 0">${kind === "al" ? T("Place the devices, and the cable to the control panel is estimated here.", "Постави ги уредите, па тука се проценува кабелот до централата.")
+    : T("Place the cameras, and the cable to the recorder is estimated here.", "Постави ги камерите, па тука се проценува кабелот до рекордерот.")}</p>`;
+  return `<div class="row" style="justify-content:space-between;margin-top:12px"><span>${T("Cable needed, about", "Потребен кабел, околу")}</span><b class="mono" id="pl-cabm">${fmt(cab.total)} m</b></div>
+    <div class="row" style="gap:8px;align-items:center;margin-top:8px"><span class="muted nw">${T("to spare", "резерва")}</span><div class="chips">${PLAN_SPARES.map((s) =>
+      `<button class="chip sm ${cab.spare === s ? "on" : ""}" onclick="planSpare(${s})">+${s}%</button>`).join("")}</div></div>
+    <details class="pl-cab"><summary>${kind === "al" ? T("For each device", "По уред") : T("For each camera", "По камера")}</summary>${cab.per.map((x) =>
+      `<div class="mov"><span>${x.n ?? "–"}${x.name ? " · " + esc(x.name) : ""}</span><span class="mono">${fmt(Math.round(x.m))} m</span></div>`).join("")}</details>
+    <p class="muted" style="font-size:12.5px;margin:6px 0 0">${T("Counted along the walls and up to the ceiling at both ends. More floors, or a long way round? Take more to spare.",
+      "Сметано по ѕидовите и до таванот на двата краја. Повеќе катови или заобиколен пат? Земи поголема резерва.")}</p>`;
+}
+function planWired() { planRemember(); pe.p.wired = !alarmWired(pe.p); planRender(); }
+function planSpare(s) { planRemember(); pe.p.spare = s; if (pe.subOpen) planOfferDraw(); else planRender(); }
+
+/* ---------- an offer from the plan ----------
+   What is drawn, grouped into offer lines: the cameras of one product, the recorder, the alarm's devices, the
+   cable, the installation. One still without a product is given one here, and the plan keeps it. Nothing is
+   written until the offer itself is saved. */
+let po = null;   // { rows: [{ key, kind, label, qty, est, article_id, type, on }] }
+const recChannels = (a) => { const s = [a.name, a.code, a.specs].filter(Boolean).join(" ");
+  const m = s.match(/(\d{1,2})\s*-?\s*(?:ch\b|channel|кан)/i) || s.match(/\bi?DS-7\d(\d\d)/i) || s.match(/\b[XNHD]VR\d\d(\d\d)/i); return m ? parseInt(m[1], 10) : null; };
+const cableArticle = (a) => a.unit === "m" || a.category === "Cables";
+const keptCable = (kind) => { try { return localStorage.getItem("centrala_cable_" + kind); } catch { return null; } };
+function planOfferRows(p) {
+  const rows = [], art = (id) => (id && state.stock.find((x) => x.id === id)) || null;
+  const put = (key, make) => { let r = rows.find((x) => x.key === key); if (!r) rows.push(r = { key, qty: 0, on: true, ...make() }); r.qty++; return r; };
+  for (const c of p.cams || []) {
+    const a = art(c.article_id);
+    put(a ? "a:" + a.id : `c:${c.lens}:${c.mp}`, () => ({ kind: "cam", article_id: a ? a.id : "", lens: c.lens, mp: c.mp, label: `${T("Camera", "Камера")} ${c.mp} MP · ${planLensLbl(c.lens)}` }));
+  }
+  if (p.rec || (p.cams || []).length) rows.push({ key: "rec", kind: "rec", qty: 1, on: true, article_id: p.rec && art(p.rec.article_id) ? p.rec.article_id : "",
+    label: T(`Recorder for ${planCamsN((p.cams || []).length)}`, `Рекордер за ${planCamsN((p.cams || []).length)}`) });
+  for (const d of p.alarm || []) {
+    const a = art(d.article_id);
+    put(a ? "a:" + a.id : "d:" + d.type, () => ({ kind: "al", type: d.type, article_id: a ? a.id : "", label: alarmName(d.type) }));
+  }
+  const meters = state.stock.filter(cableArticle), pick = (kind, rx) => (meters.find((a) => a.id === keptCable(kind)) || meters.find((a) => rx.test(a.name)) || {}).id || "";
+  const cam = planCable(p, "cam"), al = planCable(p, "al");
+  if ((p.cams || []).length) rows.push({ key: "cab", kind: "cab", qty: 1, on: !!cam, est: cam ? cam.total : null, article_id: pick("cam", /utp|ftp|cat ?\.?[5-7]|coax|коакс|rg ?59/i), label: T("Cable for the cameras", "Кабел за камерите") });
+  if ((p.alarm || []).length > 1) rows.push({ key: "cabal", kind: "cabal", qty: 1, on: alarmWired(p) && !!al, est: al ? al.total : null, article_id: pick("al", /аларм|alarm|0[.,]22|сигнал/i), label: T("Cable for the alarm", "Кабел за алармот") });
+  rows.push({ key: "work", kind: "work", qty: 1, on: true, label: "Монтажа, подесување и обука" });
+  return rows;
+}
+// the products a line can be: the ones that fit it first
+function planOfferChoices(r) {
+  const by = (l) => l.sort((a, b) => String(a.name).localeCompare(String(b.name))), S = state.stock, cur = r.article_id;
+  let fit = [], rest = [];
+  if (r.kind === "cam") for (const a of S) {
+    const c = camOf(a);
+    if (c.kind !== "camera" && a.id !== cur) continue;
+    const src = [a.name, a.code, a.specs].filter(Boolean).join(" "), lens = /\d\s*mm\b/i.test(src) || planLensOf(src) === PLAN_FISH ? planLensOf(src) : null;
+    (lens === r.lens && c.mp != null && planMpOf(c.mp) === r.mp ? fit : rest).push(a);
+  } else if (r.kind === "rec") {
+    const n = (pe.p.cams || []).length;
+    for (const a of S) if (camOf(a).kind === "recorder" || a.id === cur) (recChannels(a) >= n ? fit : rest).push(a);
+    fit.sort((a, b) => recChannels(a) - recChannels(b) || String(a.name).localeCompare(String(b.name)));
+    return [fit, by(rest)];
+  } else if (r.kind === "al") for (const a of S) { if (alarmArticle(a) || a.id === cur) (alarmTypeOf(a) === r.type ? fit : rest).push(a); }
+  else for (const a of S) if (cableArticle(a) || a.id === cur) fit.push(a);
+  return [by(fit), by(rest)];
+}
+const planOfferOpenFor = () => { const o = state.offers.find((x) => x.id === pe.row.offer_id); return o && (o.status === "draft" || o.status === "sent") && !o.stock_deducted ? o : null; };
+function planOfferOpen() {
+  if (!pe) return;
+  if (!pe.p.cams.length && !pe.p.alarm.length) return toast(T("Place a camera or a device first", "Прво постави камера или уред"));
+  po = { rows: planOfferRows(pe.p) };
+  planOfferSkip();
+  planSubOpen(`${planSubHead(T("An offer from this plan", "Понуда од овој план"))}<div id="po-body"></div>`);
+  planOfferDraw();
+}
+const planOfferHas = (o, r) => (o.items || []).filter((it) => it.article_id && it.article_id === r.article_id).reduce((s, it) => s + (it.unit === "m" ? 1 : parseFloat(it.qty) || 0), 0);
+function planOfferDraw() {
+  const el = $("po-body");
+  if (!el || !po) return;
+  const o = planOfferOpenFor(), cabs = { cab: planCable(pe.p, "cam"), cabal: planCable(pe.p, "al") };
+  const row = (r, i) => {
+    const a = r.article_id && state.stock.find((x) => x.id === r.article_id), cable = r.kind === "cab" || r.kind === "cabal";
+    if (cable) r.est = cabs[r.kind] ? cabs[r.kind].total : null;
+    const has = o && a ? planOfferHas(o, r) : 0;
+    const right = r.kind === "work" ? "" : cable ? (r.est ? `≈ ${fmt(r.est)} m` : "") : `× ${r.qty}`;
+    const note = r.on && r.kind !== "work" && !a ? `<span class="hflag">${T("choose the product — without one it is left out", "избери производ — без него не се додава")}</span>`
+      : has ? T(`on the offer already: ${cable ? "yes" : has}`, `веќе во понудата: ${cable ? "да" : has}`)
+      : a && !cable ? `${fmt((a.sell_price || 0) * r.qty)} ден.${(parseFloat(a.stock) || 0) < r.qty ? ` · ${T("in stock", "на залиха")} ${fmt(Math.max(0, parseFloat(a.stock) || 0))}` : ""}`
+      : a ? `≈ ${fmt((a.sell_price || 0) * (r.est || 0))} ден. · ${T("charged by the metres used", "се наплаќа по потрошени метри")}` : r.kind === "work" ? T("the price you type in the offer", "цената ја внесуваш во понудата") : "";
+    let choose = "";
+    if (r.kind !== "work") {
+      const [fit, rest] = planOfferChoices(r), opt = (x) => `<option value="${x.id}" ${x.id === r.article_id ? "selected" : ""}>${esc(x.name)}${r.kind === "rec" && recChannels(x) ? ` · ${recChannels(x)} ${T("channels", "канали")}` : ""}</option>`;
+      choose = `<select aria-label="${T("Product", "Производ")}" onchange="planOfferPick(${i},this.value)"><option value="">${T("— choose the product —", "— избери производ —")}</option>
+        ${fit.length && rest.length ? `<optgroup label="${T("Fit what is drawn", "Одговараат на нацртаното")}">${fit.map(opt).join("")}</optgroup><optgroup label="${T("Others", "Други")}">${rest.map(opt).join("")}</optgroup>` : fit.concat(rest).map(opt).join("")}</select>`;
+    }
+    const need = cable && !r.est ? `<button class="btn sm ghost" style="margin-top:8px" onclick="planOfferPlace('${r.kind}')">${r.kind === "cab" ? T("Place the recorder, and the metres are estimated", "Постави го рекордерот, па се проценуваат метрите")
+      : T("Place the control panel, and the metres are estimated", "Постави ја централата, па се проценуваат метрите")}</button>` : "";
+    return `<div class="card po-row"><div class="row" style="gap:10px"><button class="clbox ${r.on ? "on" : ""}" aria-label="${T("On the offer", "Во понудата")}" onclick="planOfferTick(${i})">${r.on ? "✓" : ""}</button>
+        <b style="flex:1;min-width:0">${esc(r.label)}</b><span class="mono nw">${right}</span></div>
+      ${r.on ? choose + need + (note ? `<div class="muted" style="font-size:12.5px;margin-top:6px">${note}</div>` : "") : has ? `<div class="muted" style="font-size:12.5px;margin-top:4px">${note}</div>` : ""}
+      ${r.on && cable && r.est ? `<div class="row" style="gap:8px;margin-top:8px"><span class="muted nw">${T("to spare", "резерва")}</span><div class="chips">${PLAN_SPARES.map((s) => `<button class="chip sm ${(pe.p.spare ?? 20) === s ? "on" : ""}" onclick="planSpare(${s})">+${s}%</button>`).join("")}</div></div>` : ""}</div>`;
+  };
+  const go = po.rows.filter((r) => r.on && (r.kind === "work" || r.article_id)), sum = go.reduce((s, r) => { const a = state.stock.find((x) => x.id === r.article_id); return s + (a && r.kind !== "cab" && r.kind !== "cabal" ? (a.sell_price || 0) * r.qty : 0); }, 0);
+  el.innerHTML = `<p class="muted" style="margin:0 0 10px">${T("What is on the plan, as lines of an offer. You see and change everything in the offer before it is saved.", "Она што е на планот, како ставки во понуда. Сè гледаш и менуваш во понудата пред да се зачува.")}</p>
+    ${po.rows.map(row).join("")}
+    <div class="totalbar"><span>${T("Devices", "Уреди")}</span><span class="mono">${fmt(sum)} ден.</span></div>
+    ${o ? `<button class="btn amber" onclick="planOfferGo(true)">${T(`Add to offer ${esc(o.number)}`, `Додај во понуда ${esc(o.number)}`)}</button>
+      <button class="btn ghost" onclick="planOfferGo(false)">${T("Make a new offer", "Направи нова понуда")}</button>`
+    : `<button class="btn amber" onclick="planOfferGo(false)">${T("Make the offer", "Направи понуда")}</button>`}`;
+}
+function planOfferTick(i) { const r = po.rows[i]; r.on = !r.on; r.touched = true; planOfferDraw(); }
+// what the offer has already is not added twice
+function planOfferSkip() {
+  const o = planOfferOpenFor();
+  if (o) for (const r of po.rows) if (r.kind === "work" ? (o.items || []).some((it) => it.free) : planOfferHas(o, r) >= r.qty) r.on = false;
+}
+function planOfferPick(i, id) {
+  const r = po.rows[i];
+  r.article_id = id;
+  if (r.kind === "cab" || r.kind === "cabal") try { localStorage.setItem("centrala_cable_" + (r.kind === "cab" ? "cam" : "al"), id); } catch { /* asked again next time */ }
+  // the plan keeps the product: its cameras, devices or recorder are that one from now on
+  const a = state.stock.find((x) => x.id === id), set = (t) => { t.article_id = a ? a.id : null; t.model = a ? a.name : ""; };
+  if (["cam", "rec", "al"].includes(r.kind)) {
+    planRemember();
+    if (r.kind === "rec") { if (pe.p.rec) set(pe.p.rec); }
+    else for (const t of r.kind === "cam" ? pe.p.cams : pe.p.alarm) if (planOfferKey(t, r.kind) === r.key) set(t);
+    // two lines that became the same product are one line
+    const keep = po.rows; po.rows = planOfferRows(pe.p); planOfferSkip();
+    for (const x of po.rows) {
+      const y = keep.find((k) => k.kind === x.kind && k.label === x.label && (k.key === x.key || !["cam", "al"].includes(k.kind)));
+      if (!y) continue;
+      if (!x.article_id) x.article_id = y.article_id;
+      if (y.touched) { x.on = y.on; x.touched = true; }      // ticked or unticked by hand: it stays so
+    }
+  }
+  planOfferDraw();
+}
+const planOfferKey = (t, kind) => t.article_id && state.stock.some((x) => x.id === t.article_id) ? "a:" + t.article_id : kind === "cam" ? `c:${t.lens}:${t.mp}` : "d:" + t.type;
+// back to the drawing with the missing thing in hand
+function planOfferPlace(kind) {
+  planSubClose();
+  if (kind === "cab") { if (pe.layer !== "cam") planLayer("cam"); planTool("rec"); }
+  else { if (pe.layer !== "alarm") planLayer("alarm"); planAlarmPick("panel"); }
+}
+async function planOfferGo(add) {
+  const go = po.rows.filter((r) => r.on && (r.kind === "work" || r.article_id)), left = po.rows.filter((r) => r.on && r.kind !== "work" && !r.article_id);
+  if (!go.length) return toast(T("Choose at least one product", "Избери барем еден производ"));
+  if (left.length && !await ask(T(`${left.length === 1 ? "One line has" : left.length + " lines have"} no product and will be left out: ${left.map((r) => r.label).join(", ")}. Go on?`,
+    `${left.length === 1 ? "Една ставка нема" : left.length + " ставки немаат"} производ и нема да се ${left.length === 1 ? "додаде" : "додадат"}: ${left.map((r) => r.label).join(", ")}. Продолжи?`), T("Go on", "Продолжи"))) return;
+  const o = add ? planOfferOpenFor() : null;
+  // the plan first: the offer is linked to it
+  if ((!pe.id || sheetDirty || JSON.stringify(pe.p) !== pe.saved) && !await savePlan(true)) return;
+  const items = go.map((r) => {
+    if (r.kind === "work") return { free: true, name: r.label, specs: "", unit: "ком", qty: null, price: 0 };
+    const it = articleItem(state.stock.find((x) => x.id === r.article_id));
+    if (it.unit === "m") { if (r.est) it.est = r.est; } else it.qty = r.kind === "cab" || r.kind === "cabal" ? r.est || 1 : r.qty;
+    return it;
+  });
+  const p = pe.p, planId = pe.id, client = pe.row.client_id || "", type = (k) => { const r = go.find((x) => x.kind === k), a = r && state.stock.find((x) => x.id === r.article_id); return a ? camOf(a).type : null; };
+  const n = p.cams.length, ct = type("cam"), rt = type("rec"), zones = p.alarm.filter(alarmZoned).length;
+  const title = [n ? `${n} ${n === 1 ? "Камера" : "Камери"}` : "", p.alarm.length ? "Аларм Систем" : ""].filter(Boolean).join(" + ");
+  const system = [n ? `${n} ${ct === "ip" ? "IP " : ct === "turbo" ? "Turbo HD " : ""}${n === 1 ? "камера" : "камери"}` : "", n && go.some((r) => r.kind === "rec") ? (rt === "ip" ? "NVR" : rt === "turbo" ? "DVR" : "Рекордер") : "",
+    p.alarm.some((d) => d.type === "panel") ? "Централа" : "", zones ? `${zones} ${zones === 1 ? "зона" : "зони"}` : ""].filter(Boolean).join(" + ");
+  planSubClose();
+  pe = null; po = null; sheetDirty = false; closeSheet();
+  setTimeout(() => openOfferSheet(o ? o.id : null, o ? undefined : client, o ? { add: items } : { title, system, items, plan: planId }), 260);
 }
 // typing in a field: one undo step for the whole field, and the panel (with its cursor) stays
 function planTyping(key) { if (pe.typing !== key) { planRemember(); pe.typing = key; } }
@@ -7272,7 +7520,7 @@ function alarmRetype(d, v) {
 // The product a camera or device is: its name on the client's page, its photo in 3D.
 // Cameras from the cameras in stock, devices from the alarm ones.
 function planProductPick(cur, kind) {
-  const list = (state.stock || []).filter((a) => (kind === "cam" ? camOf(a).kind === "camera" : alarmArticle(a)) || a.id === cur)
+  const list = (state.stock || []).filter((a) => (kind === "cam" ? camOf(a).kind === "camera" : kind === "rec" ? camOf(a).kind === "recorder" : alarmArticle(a)) || a.id === cur)
     .slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   if (!list.length) return "";
   return `<label>${T("Product", "Производ")}</label>
@@ -7283,7 +7531,7 @@ function planProductPick(cur, kind) {
 }
 function planPickProduct(id) {
   const [kind, sid] = String(pe.sel || "").split(":"), a = id ? state.stock.find((x) => x.id === id) : null;
-  const t = kind === "cam" ? planCam(sid) : kind === "al" ? planAlarm(sid) : null;
+  const t = kind === "cam" ? planCam(sid) : kind === "al" ? planAlarm(sid) : kind === "rec" ? pe.p.rec : null;
   if (!t) return;
   planRemember();
   t.article_id = a ? a.id : null; t.model = a ? a.name : "";
@@ -7328,6 +7576,7 @@ function planRemoveSel() {
   if (kind === "door") p.doors = (p.doors || []).filter((d) => String(d.id) !== id);
   if (kind === "win") p.windows = (p.windows || []).filter((w) => String(w.id) !== id);
   if (kind === "al") p.alarm = (p.alarm || []).filter((d) => String(d.id) !== id);
+  if (kind === "rec") delete p.rec;
   pe.sel = null;
   planRender();
 }
@@ -7375,8 +7624,8 @@ async function planScaleAsk() {
 }
 
 // ---- keeping it ----
-async function savePlan() {
-  if (!pe) return;
+async function savePlan(quiet) {
+  if (!pe) return false;
   const row = { title: (pe.row.title || "").trim() || null, plan: pe.p, cams: pe.p.cams.length, in_offer: pe.row.in_offer !== false,
     client_id: pe.row.client_id || null, offer_id: pe.row.offer_id || null, job_id: pe.row.job_id || null, updated_at: new Date().toISOString() };
   let id = pe.id;
@@ -7401,13 +7650,14 @@ async function savePlan() {
         e.stored = false; if (e.data) e.dirty = true;
       }
     }
-  } catch { return; }
+  } catch { return false; }
   pe.saved = JSON.stringify(pe.p);
   sheetDirty = false;
   morePut("plan:" + id, { row: { ...pe.row, ...row, id, plan: JSON.parse(pe.saved) }, img: pe.bgUrl || "" });
   await refreshAll(["plans"]);
   if (state.tab === "elaks") renderElaks();
-  toast(T("Plan saved", "Планот е зачуван"));
+  if (!quiet) toast(T("Plan saved", "Планот е зачуван"));
+  return true;
 }
 async function delPlan() {
   if (!pe || !pe.id) return;
@@ -7971,6 +8221,10 @@ function p3Model(kind, M) {
       disc(0.04, M.grille, 0.0605);
       break;
     case "keypad": box(0.018, 0.15, 0.11, M.white, 0.009); face(0.1, 0.133, M.keys, 0.0185); break;
+    case "rec":                                      // a black box on a shelf, its lights and a dial in front
+      box(0.24, 0.05, 0.36, M.dark, 0.13); box(0.27, 0.012, 0.42, M.white, 0.135, -0.034);
+      dot(0.005, M.green, 0.251, 0.006, 0.14); dot(0.005, M.red, 0.251, 0.006, 0.12); cylX(0.016, 0.008, M.grey, 0.253, 0, -0.12); box(0.002, 0.012, 0.1, M.grey, 0.251, -0.004, 0.02);
+      break;
     case "panel": box(0.035, 0.16, 0.16, M.white, 0.0175); disc(0.024, M.dark, 0.0355, 0.02); dot(0.005, M.green, 0.036, -0.05, 0); break;
     default: box(0.05, 0.08, 0.08, M.white, 0.025);
   }
@@ -8018,7 +8272,7 @@ function p3CutOut(dataUrl) {
 async function p3LoadPhotos() {
   if (!p3) return;
   p3.photos = p3.photos || new Map();
-  const ids = [...new Set([...(pe.p.cams || []), ...(pe.p.alarm || [])].map((d) => d.article_id).filter(Boolean))].filter((id) => !p3.photos.has(id));
+  const ids = [...new Set([...(pe.p.cams || []), ...(pe.p.alarm || []), pe.p.rec || {}].map((d) => d.article_id).filter(Boolean))].filter((id) => !p3.photos.has(id));
   if (!ids.length || offlineNow()) return;
   const r = await within(15000, db.from("article_images").select("article_id, data").in("article_id", ids), { data: null });
   for (const row of (r && r.data) || []) {
@@ -8167,7 +8421,7 @@ function p3Dyn() {
       node.rotation.set(0, -h * Math.PI / 180, (d.type === "pir" || d.type === "curtain" ? -8 : 0) * Math.PI / 180);
     }
     dyn.add(node);
-    const lab = p3Label(alarmZoned(d) ? String(d.n ?? "") : t.code, t.col, "#FFFFFF", 0.42);
+    const lab = p3Label(alarmZoned(d) ? String(d.n ?? "") : T(t.en.slice(0, 3).toUpperCase(), t.code), t.col, "#FFFFFF", 0.42);
     lab.position.set(x, y + (node.userData.photo ? 0.62 : 0.5), z); dyn.add(lab);
   }
   if (!alarm) for (const c of p.cams || []) {
@@ -8189,6 +8443,16 @@ function p3Dyn() {
     const lab = p3Label(String(c.n), "#1E3A5F", "#FFFFFF", 0.6);
     lab.position.set(c.x, cy + (g.userData.photo ? 0.62 : 0.6), c.y); lab.userData.cam = c.id;
     dyn.add(lab);
+  }
+  if (!alarm && p.rec) {
+    const h = alarmFacing(p, p.rec.x, p.rec.y, 90), [x, z] = p3OnWall(p, S, p.rec.x, p.rec.y, h), y = p3.wallTop ? Math.min(p.rec.mh ?? 1.5, p3.wallTop) : p.rec.mh ?? 1.5;
+    const node = p3PhotoOf(p.rec) || p3Model("rec", mats);
+    node.position.set(x, y, z);
+    if (node.userData.photo) { const a = h * Math.PI / 180, out = node.scale.x / 2 + 0.08; node.position.set(p.rec.x + Math.cos(a) * out, y, p.rec.y + Math.sin(a) * out); }
+    else node.rotation.set(0, -h * Math.PI / 180, 0);
+    dyn.add(node);
+    const lab = p3Label(T("REC", "РЕК"), "#152A46", "#FFFFFF", 0.42);
+    lab.position.set(x, y + (node.userData.photo ? 0.62 : 0.5), z); dyn.add(lab);
   }
   const col = ["#D6455D", "#B57F00", "#4C6EF5", "#2F9E68"];
   for (const m of p.marks || []) {
@@ -9011,7 +9275,7 @@ function closeJobSheet(id, then) {
     <h2>${T("Cable used", "Потрошен кабел")} — ${esc(o.number)}</h2>
     <p class="muted">${T("Sold by the metre, so only known now. Enter what went in, 0 if none was needed. It goes on the invoice and comes out of stock.",
       "Се продава на метар, па се знае дури сега. Внеси колку е потрошено, 0 ако не требало. Оди на фактурата и се симнува од магацин.")}</p>
-    ${ms.map((x) => `<label>${esc(x.it.name)} (${fmt(x.it.price || 0)} ден./m)</label>
+    ${ms.map((x) => `<label>${esc(x.it.name)} (${fmt(x.it.price || 0)} ден./m)${x.it.est ? ` <span style="text-transform:none">· ${T(`the plan said about ${fmt(x.it.est)} m`, `по планот околу ${fmt(x.it.est)} m`)}</span>` : ""}</label>
       <input type="number" inputmode="decimal" min="0" step="any" id="cj-${x.i}" placeholder="m">`).join("")}
     <button class="btn" onclick="closeJob('${id}','${then || ""}')">${then === "invoice"
       ? T("Save, then the invoice", "Зачувај, па фактурата") : T("Save — the work is finished", "Зачувај — работата е завршена")}</button>
@@ -15095,7 +15359,7 @@ const MK = {
   // money and stock
   "Balance": "Состојба", "Balance now": "Состојба сега",
   "+ Add cash": "+ Внеси пари", "− Withdraw": "− Извади пари",
-  "Low stock": "Мал залихи", "all ok": "сè е во ред", "Total": "Вкупно",
+  "Low stock": "Мали залихи", "all ok": "сè е во ред", "Total": "Вкупно",
   "Stock value (purchase)": "Вредност (набавна)", "Stock value (sell)": "Вредност (продажна)",
   "Order list": "Листа за нарачка",
   "Warranties ending": "Гаранции што истекуваат",
