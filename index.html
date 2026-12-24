@@ -668,6 +668,35 @@ a.btn{text-decoration:none;display:block;text-align:center}
 
 /* ---- printable offer (PDF) ---- */
 #printroot{display:none}
+/* ---- app lock: over everything, open sheets and questions too ---- */
+.lock{position:fixed;inset:0;z-index:100;display:none;flex-direction:column;align-items:center;gap:12px;overflow:auto;overscroll-behavior:contain;text-align:center;
+  background:var(--navy-deep);color:#fff;padding:calc(18px + env(safe-area-inset-top)) 20px calc(18px + env(safe-area-inset-bottom))}
+.lock.on{display:flex}
+.lock::before,.lock::after{content:"";margin:auto}
+.lock > img{width:56px;height:56px;border-radius:14px;flex:none}
+.lock-l{padding:10px 14px;color:#C9D3E3;font-size:14.5px;text-decoration:underline;text-underline-offset:3px}
+.lock input{background:#fff;color:#23272E;text-align:left}
+.lock .btn{background:var(--amber);color:#23272E}
+.pin{width:100%;max-width:280px;margin:0 auto;text-align:center}
+.pin-t{display:block;font-size:19px;font-weight:600}
+.pin-n{min-height:36px;margin:4px 0 6px;font-size:13.5px;line-height:1.3;color:var(--muted)}
+.lock .pin-n{color:#C9D3E3}
+.pin-n.bad{color:var(--danger);font-weight:600} .lock .pin-n.bad{color:#FF9DAD}
+.pin-dots{display:flex;justify-content:center;gap:18px;margin-bottom:18px}
+.pin-dots i{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;opacity:.55}
+.pin-dots i.on{background:currentColor;opacity:1}
+.pin-dots.bad{animation:pinbad .35s}
+@keyframes pinbad{25%{transform:translateX(-9px)}50%{transform:translateX(9px)}75%{transform:translateX(-5px)}}
+.pin-keys{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 16px;justify-items:center}
+.pin-keys button{width:68px;height:68px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:26px;font-weight:500;
+  display:flex;align-items:center;justify-content:center;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.lock .pin-keys button{border-color:transparent;background:rgba(255,255,255,.13);color:#fff}
+.pin-keys button:active{background:var(--amber);color:#23272E}
+.pin-keys button.plain,.lock .pin-keys button.plain{background:none;border-color:transparent}
+.pin-keys button:disabled{opacity:.3}
+.pin-keys svg{width:30px;height:30px}
+@media (max-height:600px){.pin-keys button{width:56px;height:56px;font-size:23px} .pin-keys{gap:8px 16px}}
+@media (prefers-reduced-motion:reduce){.pin-dots.bad{animation:none}}
 @media print{
   body{background:#fff;padding:0}
   body > *:not(#printroot){display:none !important}
@@ -937,6 +966,7 @@ a.btn{text-decoration:none;display:block;text-align:center}
 <div class="overlay" id="overlay" onclick="closeSheetAsked()"></div>
 <div class="sheet" id="sheet"></div>
 <div class="toast" id="toast"></div>
+<div class="lock" id="lock" role="dialog" aria-modal="true" aria-label="Centrala"></div>
 <div id="printroot"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
@@ -1405,6 +1435,7 @@ async function boot() {
   // the sign-in could not be renewed for want of a signal: open as the one
   // who was here last; the database asks again once there is a signal
   if (keptWho() && (offlineNow() || netFailed(error))) return startApp(null);
+  lockOpen(true);                    // nobody is signed in: there is nothing behind the lock
   $("login").style.display = "block";
 }
 // Forgot the password: a link to set a new one goes to the e-mail. The link
@@ -1458,11 +1489,12 @@ async function login() {
   try { ({ error } = await db.auth.signInWithPassword({ email: $("lg-email").value.trim(), password: $("lg-pass").value })); }
   catch (e) { error = e; }
   if (error) { console.warn("sign in", error); out.textContent = loginError(error); return; }
+  lockLeft();                        // the password has just been typed: no PIN on top of it
   $("login").style.display = "none"; startApp();
 }
-async function logout() {
+async function logout(sure) {
   const n = waitingCount();
-  if (n && !await ask(T(`${countWords(waitingKeys())} changed with no signal ${n > 1 ? "have" : "has"} not been sent yet. They are sent when you sign in on this phone again. Sign out?`,
+  if (n && !sure && !await ask(T(`${countWords(waitingKeys())} changed with no signal ${n > 1 ? "have" : "has"} not been sent yet. They are sent when you sign in on this phone again. Sign out?`,
     `Сменети без сигнал, сè уште неиспратени: ${countWords(waitingKeys())}. Ќе се испратат кога пак ќе се најавиш на овој телефон. Да се одјавам?`), T("Sign out", "Одјави се"))) return;
   // the next person on this phone sees none of it, nor opens as you with no
   // signal; what is still waiting stays, and only you signing in again sends it
@@ -1484,14 +1516,16 @@ async function startApp(signedIn) {
       : await within(10000, db.auth.getSession(), { data: {}, error: { timedOut: true } });
     let user = session ? session.user : null;
     // no signal to renew the sign-in: the one who was here last
-    if (!user && who && (offlineNow() || netFailed(serr))) user = { id: who.uid };
+    if (!user && who && (offlineNow() || netFailed(serr))) user = { id: who.uid, email: who.email };
     state.uid = user ? user.id : null;
+    state.email = (user && user.email) || "";
+    lockAtStart();
     if (user) {
       const known = who && who.uid === user.id && who.role;
       let { data: r, error: rerr } = await within(known ? 5000 : 15000, db.from("user_roles").select("*").eq("user_id", user.id).maybeSingle(),
         { data: null, error: { timedOut: true } });
       if (rerr && who && who.uid === user.id && who.role && netFailed(rerr)) { r = who.role; rerr = null; }
-      if (!rerr && r) try { localStorage.setItem(WHO, JSON.stringify({ uid: user.id, role: r })); } catch { /* no room */ }
+      if (!rerr && r) try { localStorage.setItem(WHO, JSON.stringify({ uid: user.id, email: state.email, role: r })); } catch { /* no room */ }
       if (!rerr && !r) {  // first sign-in: register with zero access; owner grants from Team
         await db.from("user_roles").insert({ user_id: user.id, role: "employee" });
         r = { role: "employee", task_contexts: [], see_elaks: false, see_apts: false, see_insurance: false };
@@ -1535,6 +1569,7 @@ async function startApp(signedIn) {
   updateBell();
   if (recovering) setTimeout(askNewPassword, 500);
   else setTimeout(() => { if (!sheetOpen) whatsNew(); }, 1200);
+  setTimeout(lockAgain, 1600);
   if (navigator.serviceWorker) navigator.serviceWorker.addEventListener("message", (e) => {
     if (e.data && e.data.centrala && e.data.note) { updateBell(); return; }
     if (e.data && e.data.centrala && e.data.jobId) openJobFromNotice(e.data.jobId);
@@ -1914,7 +1949,7 @@ async function runGo(go) {
   }
   if (go === "today") return tab("today");
   if (go === "task") { tab("today"); return openTaskSheet(); }
-  if (go === "voice") { tab("today"); return startVoice(); }
+  if (go === "voice") { tab("today"); return lockThen(() => startVoice()); }
   if (go === "offer") {
     if (!state.perm.elaks) return tab("today");     // no Elaks for this person: land on their tasks
     state.elaksView = "off"; tab("elaks");
@@ -2234,6 +2269,7 @@ function closeSheet(fromBack) {
 // and only leave the app from Home with nothing open.
 window.addEventListener("popstate", () => {
   if (ignorePop) { ignorePop = false; return; }
+  if (locked) { history.pushState({ centrala: "lock" }, ""); return; }
   if (pe && pe.subOpen) { planSubClose(true); return; }
   if (ho && ho.signing) { hoSignClose(true); return; }
   if (sheetOpen) {
@@ -12087,6 +12123,7 @@ function renderSettings() {
   html += '<div class="setgrp">App</div>'
     + row("&#127760;", "Language / Јазик", langMk() ? "Македонски" : "English", "openSetSheet('lang')")
     + row("&#127763;", T("Appearance", "Изглед"), themeLbl(themeNow()), "openSetSheet('theme')")
+    + row("&#128272;", T("App lock", "Заклучување"), lockSub(), "openLockSheet()")
     + row("&#8505;", "About Centrala", T("Version ", "Верзија ") + String(BUILD).slice(0, 8), "openSetSheet('about')")
     + `<div class="setrow" role="button" tabindex="0" onclick="logout()" style="border-color:var(--danger)">
         <span class="ico" style="background:var(--danger-bg)">&#9211;</span>
@@ -18619,6 +18656,300 @@ async function exportCsv(kind) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
 }
 
+/* ============================================================
+   APP LOCK — a PIN of four digits, and the finger or the face where the phone reads them
+   For whoever picks up the phone. It covers the app; it does not encrypt it: what is kept on the phone is kept by the
+   phone's own lock, and the settings say so. It is for this phone only, for the one who set it. Whatever was open
+   stays behind it as it was. Five wrong tries and it rests; a forgotten PIN is opened with the password.
+============================================================ */
+const LOCK = "centrala_lock", LOCK_LEFT = "centrala_lock_left", PIN_LEN = 4;
+let locked = false, lockWaits = [], lastTouch = Date.now();
+let pin = null;               // the keypad on screen: { got, done(digits, byFinger), busy }
+let pinTick = null, fingerAsk = null, fingerEnd = 0;
+const lockCfg = () => { try { return JSON.parse(localStorage.getItem(LOCK) || "null"); } catch { return null; } };
+const lockKeep = (c) => { try { if (c) localStorage.setItem(LOCK, JSON.stringify(c)); else localStorage.removeItem(LOCK); return true; } catch { return false; } };
+// set by the one who is signed in here; before that is known, by the one who was here last
+const lockMine = () => { const c = lockCfg(); return c && c.hash && c.uid === (state.uid || (keptWho() || {}).uid) ? c : null; };
+const lockLeft = () => { if (!locked) try { localStorage.setItem(LOCK_LEFT, String(Date.now())); } catch { /* asks a little sooner */ } };
+function lockDue() {
+  const c = lockMine();
+  if (!c) return false;
+  let at = 0;
+  try { at = Number(localStorage.getItem(LOCK_LEFT)) || 0; } catch { /* not known: it asks */ }
+  const away = Date.now() - at;
+  return away < 0 || away > Math.max(5000, c.after * 60000);      // five seconds: opening again for a new version is not leaving
+}
+const lockThen = (f) => { if (locked) lockWaits.push(f); else f(); };
+function lockCover(html, shut) {
+  const el = $("lock");
+  el.innerHTML = `<img src="icon-192.png?v=3" alt="">${html}`;
+  el.classList.add("on");
+  if (shut) for (const x of document.body.children) if (x !== el) x.inert = true;
+}
+function lockNow() {
+  if (locked || !lockMine()) return;
+  locked = true;
+  try { localStorage.removeItem(LOCK_LEFT); } catch { /* asks by the time */ }      // closed while locked, it opens locked
+  if (document.activeElement) document.activeElement.blur();
+  if (sheetOpen && $("sheet").querySelector(".pin")) closeSheet();
+  lockPad();
+  pinFinger();
+}
+function lockPad() {
+  lockCover(pinPad({ title: T("Enter your PIN", "Внеси PIN"), finger: true, done: async (got, byFinger) => { if (byFinger || await pinRight(got)) lockOpen(); } })
+    + `<button class="lock-l" onclick="lockForgot()">${T("Forgotten PIN?", "Заборавен PIN?")}</button>`, true);
+  pinRest();
+}
+// quietly: nobody is signed in, or the lock is somebody else's
+function lockOpen(quietly) {
+  const el = $("lock"), was = locked;
+  locked = false; pin = null; clearInterval(pinTick);
+  if (fingerAsk) fingerAsk.abort();
+  el.classList.remove("on"); el.innerHTML = "";
+  for (const x of document.body.children) x.inert = false;
+  lastTouch = Date.now();
+  if (quietly) return;
+  const c = lockCfg();
+  if (c && c.bad) { c.bad = c.until = 0; lockKeep(c); }
+  lockLeft();
+  if (was) for (const f of lockWaits.splice(0)) f();
+}
+// who is signed in is known now: the lock may be theirs after all, or not theirs
+function lockAtStart() {
+  if (locked) { if (state.uid && !lockMine()) lockOpen(true); } else if (!recovering && lockDue()) lockNow();
+}
+// signed out because the PIN was forgotten: it is off until a new one is chosen, and that is said
+function lockAgain() {
+  const c = lockCfg();
+  if (!c || !c.lost || c.uid !== state.uid) return;
+  lockKeep(null);
+  lockNew();
+}
+function lockNew() {
+  if (sheetOpen) toast(T("The app lock is off. Choose a new PIN in Settings.", "Заклучувањето е исклучено. Избери нов PIN во Поставки."));
+  else lockSetup("", T("The old one is off.", "Стариот веќе не важи."));
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    // covered on the way out, so that neither the list of open apps nor the way back shows it
+    if (!locked && lockMine() && !$("lock").classList.contains("on")) { lockLeft(); lockCover(""); }
+  } else if (locked) { if (Date.now() - fingerEnd > 3000) pinFinger(); }
+  else if (lockDue()) lockNow();
+  else if ($("lock").classList.contains("on")) { $("lock").classList.remove("on"); $("lock").innerHTML = ""; }
+});
+window.addEventListener("pagehide", () => { if (!document.hidden) lockLeft(); });      // hidden for hours and closed now: it was left hours ago
+// left open on a table: five minutes with no touch, or longer if that is what was chosen
+for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchmove"]) document.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
+const lockIdle = () => { const c = lockMine(); if (c && !locked && !document.hidden && Date.now() - lastTouch > Math.max(5, c.after) * 60000) lockNow(); };
+setInterval(lockIdle, 20000);
+
+/* ---- the keypad, for the lock and for the settings ---- */
+const pinBox = () => (locked ? $("lock") : sheetOpen ? $("sheet") : document.createElement("div")).querySelector(".pin");
+function pinPad(o) {
+  const c = lockCfg();
+  pin = { got: "", done: o.done, busy: false };
+  const key = (n) => `<button onclick="pinKey('${n}')">${n}</button>`;
+  return `<div class="pin"><b class="pin-t">${o.title}</b><p class="pin-n" aria-live="polite" data-say="${esc(o.note || "")}">${esc(o.note || "")}</p>
+    <div class="pin-dots" aria-hidden="true">${"<i></i>".repeat(PIN_LEN)}</div>
+    <div class="pin-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(key).join("")}${o.finger && c && c.cred
+      ? `<button class="plain" data-free onclick="pinFinger(true)" aria-label="${T("Fingerprint or face", "Отпечаток или лице")}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg></button>` : "<span></span>"}${key(0)}
+      <button class="plain" onclick="pinKey('x')" aria-label="${T("Delete the last one", "Избриши ја последната")}">⌫</button></div></div>`;
+}
+function pinDots() { const b = pinBox(); if (b) b.querySelectorAll(".pin-dots i").forEach((x, i) => x.classList.toggle("on", !!pin && i < pin.got.length)); }
+const pinRests = () => ((lockCfg() || {}).until || 0) > Date.now();
+function pinKey(k) {
+  if (!pin || pin.busy || pinRests()) return;
+  const b = pinBox(), n = b && b.querySelector(".pin-n");
+  if (n && n.classList.contains("bad")) { n.classList.remove("bad"); n.textContent = n.dataset.say; }
+  pin.got = k === "x" ? pin.got.slice(0, -1) : (pin.got + k).slice(0, PIN_LEN);
+  pinDots();
+  if (pin.got.length < PIN_LEN) return;
+  const p = pin; p.busy = true;
+  setTimeout(() => { if (pin === p) p.done(p.got); }, 90);         // the last dot is seen before it answers
+}
+// what went wrong, and the keypad ready for the next try
+function pinSay(text) {
+  const b = pinBox();
+  if (!b || !pin) return;
+  const n = b.querySelector(".pin-n"), d = b.querySelector(".pin-dots");
+  n.textContent = text; n.classList.add("bad");
+  d.classList.remove("bad"); void d.offsetWidth; d.classList.add("bad");
+  try { navigator.vibrate && navigator.vibrate(60); } catch { /* no buzz */ }
+  pin.got = ""; pin.busy = false; pinDots();
+}
+// too many wrong ones: the digits rest, the finger and the password do not
+function pinRest() {
+  clearInterval(pinTick);
+  const left = () => Math.ceil((((lockCfg() || {}).until || 0) - Date.now()) / 1000), digits = (off) => { const b = pinBox(); if (b) b.querySelectorAll(".pin-keys button:not([data-free])").forEach((x) => { x.disabled = off; }); };
+  const draw = () => {
+    const s = left(), b = pinBox(), n = b && b.querySelector(".pin-n");
+    if (!n) return clearInterval(pinTick);
+    if (s <= 0) { clearInterval(pinTick); digits(false); n.classList.remove("bad"); n.textContent = n.dataset.say; return; }
+    n.classList.add("bad");
+    n.textContent = T("Too many wrong tries. Again in ", "Премногу погрешни обиди. Пак за ") + Math.floor(s / 60) + ":" + p2(s % 60);
+  };
+  if (left() <= 0) return;
+  digits(true); draw(); pinTick = setInterval(draw, 500);
+}
+const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const random = (n) => window.crypto.getRandomValues(new Uint8Array(n));
+// the PIN itself is never kept
+async function pinHash(digits, salt) {
+  const s = window.crypto.subtle, key = await s.importKey("raw", new TextEncoder().encode(digits), "PBKDF2", false, ["deriveBits"]);
+  return b64(await s.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: unb64(salt), iterations: 150000 }, key, 256));
+}
+async function pinRight(got) {
+  const c = lockCfg();
+  if (!c || !c.hash) return true;
+  if (pinRests()) { pinSay(""); pinRest(); return false; }
+  const ok = (await pinHash(got, c.salt)) === c.hash;
+  c.bad = ok ? 0 : (c.bad || 0) + 1;
+  c.until = ok || c.bad < 5 ? 0 : Date.now() + Math.min(900, 30 * 2 ** (c.bad - 5)) * 1000;
+  lockKeep(c);
+  if (!ok) { pinSay(T("Wrong PIN", "Погрешен PIN")); pinRest(); }
+  return ok;
+}
+
+/* ---- the finger or the face: the phone checks it, the app only hears yes or no ---- */
+let fingerHere = null;        // asked once: it does not change while the app is open
+const fingerCan = async () => {
+  if (fingerHere === null) try { fingerHere = !!(window.PublicKeyCredential && navigator.credentials) && await within(1500, window.PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(), false); } catch { fingerHere = false; }
+  return fingerHere;
+};
+async function pinFinger(tapped) {
+  const c = lockCfg(), p = pin;
+  if (!p || !c || !c.cred || fingerAsk) return;
+  fingerAsk = new AbortController();
+  let ok = false;
+  try {
+    const r = await navigator.credentials.get({ signal: fingerAsk.signal, publicKey: { challenge: random(32), allowCredentials: [{ type: "public-key", id: unb64(c.cred), transports: ["internal"] }], userVerification: "required", timeout: 60000 } });
+    ok = !!r && (new Uint8Array(r.response.authenticatorData)[32] & 4) === 4;      // checked, not only touched
+  } catch { /* put away, or not the right finger: the PIN is there */ }
+  fingerAsk = null; fingerEnd = Date.now();
+  if (pin !== p) return;                                                           // the PIN was quicker
+  if (ok) p.done("", true);
+  else if (tapped && !pinRests()) pinSay(T("That did not work. Use the PIN.", "Не успеа. Внеси PIN."));
+}
+async function lockFinger(on) {
+  const c = lockMine();
+  if (!c) return;
+  if (!on) c.cred = null;
+  else {
+    try {
+      const r = await navigator.credentials.create({ publicKey: { challenge: random(32), rp: { name: "Centrala" },
+        user: { id: new TextEncoder().encode("centrala " + state.uid), name: "Centrala", displayName: "Centrala" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" }, timeout: 60000, attestation: "none" } });
+      c.cred = b64(r.rawId);
+    } catch (e) { console.warn("finger", e); return void toast(T("It was not turned on. The PIN still works.", "Не е вклучено. PIN-от и понатаму важи.")); }
+  }
+  lockSaved(c);
+}
+
+/* ---- settings ---- */
+function lockSaved(c) { lockKeep(c); if (state.tab === "set") renderSettings(); openLockSheet(); }
+const lockAfterLbl = (n) => (n === 0 ? T("at once", "веднаш") : n === 60 ? T("after 1 hour", "по 1 час") : n === 1 ? T("after 1 minute", "по 1 минута") : T(`after ${n} minutes`, `по ${n} минути`));
+const lockSub = () => { const c = lockMine(); return c ? [T("On", "Вклучено"), lockAfterLbl(c.after), c.cred ? T("fingerprint or face", "отпечаток или лице") : ""].filter(Boolean).join(" · ") : T("Off — choose a PIN", "Исклучено — избери PIN"); };
+async function openLockSheet() {
+  const was = sheetOpen, c = lockMine(), can = !!c && (!!c.cred || await fingerCan());
+  if (was && !sheetOpen) return;                // closed while the phone was answering
+  const h = `<h2>${T("App lock", "Заклучување")}</h2>`;
+  if (!c) return openSheet(`${h}
+    <p>${T("Whoever picks up your phone cannot open Centrala without the PIN, your fingerprint or your face.", "Кој и да го земе телефонот, не може да ја отвори Централа без PIN, отпечаток или лице.")}</p>
+    <p class="muted" style="margin-top:8px">${T("Whatever you had open stays as you left it. It is for this phone only.", "Отвореното останува како што било. Важи само за овој телефон.")}</p>
+    <button class="btn" onclick="lockSetup()">${T("Choose a PIN", "Избери PIN")}</button>`);
+  openSheet(`${h}
+    <div class="card row" style="justify-content:space-between;gap:10px"><div style="min-width:0"><b>${T("On", "Вклучено")}</b><div class="muted">${T("on this phone", "на овој телефон")}</div></div>
+      <button class="btn sm" onclick="closeSheet();lockNow()">${T("Lock now", "Заклучи сега")}</button></div>
+    <div class="sec">${T("Lock after leaving the app", "Заклучи по излегување")}</div>
+    <div class="chips">${[0, 1, 5, 15, 60].map((n) => `<button class="chip ${c.after === n ? "on" : ""}" onclick="lockAfter(${n})">${lockAfterLbl(n)}</button>`).join("")}</div>
+    ${can ? `<div class="card row" style="justify-content:space-between;gap:10px;margin-top:14px"><div style="min-width:0"><b>${T("Fingerprint or face", "Отпечаток или лице")}</b>
+      <div class="muted">${c.cred ? T("On", "Вклучено") : T("Quicker than the PIN", "Побрзо од PIN")}</div></div>
+      <button class="btn sm ${c.cred ? "ghost" : ""}" onclick="lockFinger(${!c.cred})">${c.cred ? T("Turn off", "Исклучи") : T("Turn on", "Вклучи")}</button></div>` : ""}
+    <div class="jc-acts" style="grid-template-columns:repeat(2,1fr);margin-top:14px">
+      <button class="btn ghost" onclick="lockAsk('change')">${T("Change PIN", "Смени PIN")}</button><button class="btn ghost" onclick="lockAsk('off')">${T("Turn it off", "Исклучи го")}</button></div>
+    <p class="muted" style="font-size:12.5px;margin:14px 0 8px">${T(`It also locks when it stays open and nobody touches it for ${Math.max(5, c.after)} minutes.`, `Се заклучува и кога стои отворена, а никој не ја допира ${Math.max(5, c.after)} минути.`)}</p>
+    <p class="muted" style="font-size:12.5px;margin-bottom:8px">${T("Forgotten PIN: open it with your password. That needs a signal.", "Заборавен PIN: отвори со лозинката. За тоа треба сигнал.")}</p>
+    <p class="muted" style="font-size:12.5px">${T("Notifications still show on the phone's screen. The lock keeps other eyes out; it does not encrypt the phone, so keep the phone's own lock on too.", "Известувањата и понатаму се гледаат на екранот на телефонот. Ова чува од туѓи очи, но не го шифрира телефонот: нека има заклучување и самиот телефон.")}</p>`);
+}
+function lockAfter(n) { const c = lockMine(); if (!c) return; c.after = n; lockSaved(c); }
+// the first four digits, then the same once more
+function lockSetup(first, note) {
+  openSheet(`<h2>${T("App lock", "Заклучување")}</h2>` + pinPad({ title: first ? T("Once more", "Уште еднаш") : T("Choose a PIN of 4 digits", "Избери PIN од 4 цифри"), note: note || "", done: async (got) => {
+    if (!first) {
+      if (/^(\d)\1+$/.test(got) || "01234567890".includes(got) || "09876543210".includes(got)) return pinSay(T("Too easy to guess. Choose another.", "Лесно се погодува. Избери друг."));
+      return lockSetup(got);
+    }
+    if (got !== first) { lockSetup(); return pinSay(T("The two were not the same. Start again.", "Двата не беа исти. Почни одново.")); }
+    const old = lockMine() || {}, salt = b64(random(16));
+    try { if (!lockKeep({ uid: state.uid, salt, hash: await pinHash(got, salt), after: old.after ?? 5, cred: old.cred || null })) throw new Error("no room"); }
+    catch (e) { console.warn("lock", e); return pinSay(T("It could not be kept on this phone.", "Не може да се зачува на овој телефон.")); }
+    lockLeft(); lastTouch = Date.now();
+    toast(old.hash ? T("The PIN is changed", "PIN-от е сменет") : T("The lock is on", "Заклучувањето е вклучено"));
+    if (state.tab === "set") renderSettings();
+    if (old.cred || !await fingerCan()) return openLockSheet();
+    openSheet(`<h2>${T("Fingerprint or face", "Отпечаток или лице")}</h2>
+      <p>${T("Open it with your fingerprint or your face too?", "Да се отвора и со отпечаток или лице?")}</p>
+      <p class="muted" style="margin-top:8px">${T("The phone checks it; Centrala never sees it. The PIN still works.", "Го проверува телефонот, Централа никогаш не го гледа. PIN-от и понатаму важи.")}</p>
+      <button class="btn" onclick="lockFinger(true)">${T("Turn on", "Вклучи")}</button>
+      <button class="btn ghost" onclick="openLockSheet()">${T("Only the PIN", "Само PIN")}</button>`);
+  } }));
+}
+// changing it or turning it off: only the one who can open it
+function lockAsk(what) {
+  openSheet(`<h2>${what === "off" ? T("Turn the lock off", "Исклучи го заклучувањето") : T("Change PIN", "Смени PIN")}</h2>` + pinPad({ title: T("Enter your PIN", "Внеси PIN"), note: what === "off" ? "" : T("the one you have now", "сегашниот"), finger: true, done: async (got, byFinger) => {
+    if (!byFinger && !await pinRight(got)) return;
+    if (what !== "off") return lockSetup();
+    const old = lockCfg();
+    lockKeep(null); closeSheet();
+    if (state.tab === "set") renderSettings();
+    toastUndo(T("The lock is off", "Заклучувањето е исклучено"), () => { lockKeep(old); lockLeft(); if (state.tab === "set") renderSettings(); });
+  } }) + `<button class="btn ghost" style="margin-top:16px" onclick="closeSheet();lockNow();lockForgot()">${T("Forgotten PIN?", "Заборавен PIN?")}</button>`);
+  pinRest();
+}
+/* ---- forgotten: the password opens it, and a new PIN is chosen ---- */
+function lockForgot() {
+  pin = null; clearInterval(pinTick);
+  lockCover(`<form class="pin" onsubmit="lockPassword();return false"><b class="pin-t">${T("Open with your password", "Отвори со лозинка")}</b>
+      <p class="pin-n">${T("The one you sign in to Centrala with. Then you choose a new PIN.", "Онаа со која се најавуваш во Централа. Потоа избираш нов PIN.")}</p>
+      <input type="email" autocomplete="username" value="${esc(state.email || "")}" style="display:none" tabindex="-1">
+      <input id="lk-pass" type="password" autocomplete="current-password" aria-label="${T("Password", "Лозинка")}" placeholder="${T("Password", "Лозинка")}">
+      <p class="pin-n bad" id="lk-err" aria-live="polite" style="margin-top:8px"></p>
+      <button class="btn">${T("Open", "Отвори")}</button></form>
+    <div><button class="lock-l" onclick="lockPad()">${T("Back to the PIN", "Назад на PIN")}</button><button class="lock-l" id="lk-out" onclick="lockOut()">${T("Sign out", "Одјави се")}</button></div>`, true);
+}
+async function lockPassword() {
+  const password = $("lk-pass").value, say = (t) => { if ($("lk-err")) $("lk-err").textContent = t; };
+  if (!password) return $("lk-pass").focus();
+  if (offlineNow()) return say(T("This needs a signal.", "За ова треба сигнал."));
+  say(T("One moment…", "Момент…"));
+  let error;
+  try {
+    const email = state.email || (((await within(8000, db.auth.getSession(), { data: {} })).data.session || {}).user || {}).email || "";
+    ({ error } = await within(20000, db.auth.signInWithPassword({ email, password }), { error: { message: "timed out" } }));
+  } catch (e) { error = e; }
+  if (!locked) return;
+  if (error) return say((error.code || "") === "invalid_credentials" || /invalid login/i.test(error.message || "") ? T("Wrong password.", "Погрешна лозинка.") : loginError(error));
+  lockKeep(null); lockOpen(); lockNew();
+}
+// neither the PIN nor the password: out, to the sign-in page, where a new password can be asked for
+async function lockOut(sure) {
+  const n = waitingCount(), c = lockCfg();
+  if (n && !sure) {
+    $("lk-err").textContent = T(`${countWords(waitingKeys())} changed with no signal ${n > 1 ? "have" : "has"} not been sent yet. They are sent when you sign in on this phone again.`, `Сменети без сигнал, сè уште неиспратени: ${countWords(waitingKeys())}. Ќе се испратат кога пак ќе се најавиш на овој телефон.`);
+    $("lk-out").textContent = T("Sign out anyway", "Сепак одјави се"); $("lk-out").onclick = () => lockOut(true);
+    return;
+  }
+  lockKeep(c ? { uid: c.uid, lost: true } : null);
+  logout(true);
+}
+document.addEventListener("keydown", (e) => {
+  if (!pin || e.ctrlKey || e.metaKey || e.altKey || !pinBox() || (!/^\d$/.test(e.key) && e.key !== "Backspace")) return;
+  e.preventDefault(); pinKey(e.key === "Backspace" ? "x" : e.key);
+});
+
+if (!recovering && lockDue()) lockNow();
 boot();
 </script>
 </body>
