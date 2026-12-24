@@ -52,6 +52,25 @@ const aptVisible = (r: any, a: any) => r.role === "owner"
 // the owner hears about a task unless it belongs to a flat they have put away
 const ownerSees = (r: any, t: any) => r.role === "owner" && !(t.apartment_id && (r.hide_apts ?? []).includes(t.apartment_id));
 
+// Every message is written twice, [English, Macedonian]. A phone gets it in the
+// language the app is in on that phone (push_subscriptions.prefs.lang, saved by
+// the app when it opens); one that has not said gets Macedonian.
+type Text = string | [string, string];
+type Lang = "en" | "mk";
+const langOf = (prefs: any): Lang => prefs?.lang === "en" ? "en" : "mk";
+const say = (t: Text, lang: Lang): string => typeof t === "string" ? t : t[lang === "en" ? 0 : 1];
+// the same sentence built from parts that may each be written twice
+const both = (make: (lang: Lang) => string): [string, string] => [make("en"), make("mk")];
+const AREAS: Record<string, [string, string]> = {
+  work: ["Work", "Работа"], elaks: ["Elaks", "Елакс"], personal: ["Personal", "Лично"], apts: ["Apartments", "Станови"],
+};
+const MONTHS: Record<Lang, string[]> = {
+  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+  mk: ["јануари", "февруари", "март", "април", "мај", "јуни", "јули", "август", "септември", "октомври", "ноември", "декември"],
+};
+// 2026-12-31 as the app writes it: 31-12-2026
+const dmy = (d: unknown) => String(d ?? "").slice(0, 10).split("-").reverse().join("-");
+
 // How many phones it went to, how many had been retired by the push service
 // (dropped here; the app signs the phone up again when it is next opened),
 // and how many failed otherwise — those are logged, as they used to vanish.
@@ -79,7 +98,7 @@ export function quietNow(q: any, hhmm: string): boolean {
   return q.from < q.to ? hhmm >= q.from && hhmm < q.to : hhmm >= q.from || hhmm < q.to;
 }
 
-async function sendToAll(title: string, body: string, tag: string, allow: ((r: any) => boolean) | null = null, taskId: string | null = null, jobId: string | null = null, go: string | null = null) {
+async function sendToAll(title: Text, body: Text, tag: string, allow: ((r: any) => boolean) | null = null, taskId: string | null = null, jobId: string | null = null, go: string | null = null) {
   const { data: subs } = await db.from("push_subscriptions").select("*");
   const { data: rr } = await db.from("user_roles").select("*");
   const rowOf = new Map((rr ?? []).map((r) => [r.user_id, r]));
@@ -92,10 +111,10 @@ async function sendToAll(title: string, body: string, tag: string, allow: ((r: a
     }
     const prefs = s.prefs ?? {};
     if (kind && Array.isArray(prefs.off) && prefs.off.includes(kind)) { out.muted++; continue; }
-    const quiet = quietNow(prefs.quiet, at);
+    const quiet = quietNow(prefs.quiet, at), lang = langOf(prefs);
     try {
       // 12h so a phone that is off or out of signal still receives it
-      await webpush.sendNotification(s.sub, JSON.stringify({ title, body, tag, taskId, jobId, go, quiet }), { urgency: quiet ? "normal" : "high", TTL: 43200 });
+      await webpush.sendNotification(s.sub, JSON.stringify({ title: say(title, lang), body: say(body, lang), tag, taskId, jobId, go, quiet, lang }), { urgency: quiet ? "normal" : "high", TTL: 43200 });
       out.sent++;
     } catch (e: any) {
       if (e.statusCode === 404 || e.statusCode === 410) {
@@ -126,7 +145,7 @@ async function testPush(req: Request) {
   const { data } = token ? await db.auth.getUser(token) : { data: null };
   const uid = data?.user?.id;
   if (!uid) return json({ error: "sign in" }, 401);
-  const out = await sendToAll("Centrala", "Проба: известувањата стигнуваат до овој телефон ✓", "test", (r: any) => r.user_id === uid);
+  const out = await sendToAll("Centrala", ["Test: notifications reach this phone ✓", "Проба: известувањата стигнуваат до овој телефон ✓"], "test", (r: any) => r.user_id === uid);
   return json(out);
 }
 
@@ -145,19 +164,20 @@ async function unpaidInvoices() {
 const billOwed = (p: any) => (parseFloat(p.total) || 0) - (parseFloat(p.paid_amount) || 0);
 
 // When and where a job is, said the way you would say it: "утре 09:00", "пет 13.11. 09:00".
+const WD_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const WD_MK = ["нед", "пон", "вто", "сре", "чет", "пет", "саб"];
 function dayAfter(ds: string, n = 1) {
   const [y, m, d] = ds.split("-").map(Number);
   const x = new Date(Date.UTC(y, m - 1, d + n));
   return `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`;
 }
-function jobWhen(j: any, today: string) {
+function jobWhen(j: any, today: string, lang: Lang) {
   const t = j.scheduled_time ? " " + String(j.scheduled_time).slice(0, 5) : "";
-  if (!j.scheduled_on) return "без датум" + t;
-  if (j.scheduled_on === today) return "денес" + t;
-  if (j.scheduled_on === dayAfter(today)) return "утре" + t;
+  if (!j.scheduled_on) return say(["no date", "без датум"], lang) + t;
+  if (j.scheduled_on === today) return say(["today", "денес"], lang) + t;
+  if (j.scheduled_on === dayAfter(today)) return say(["tomorrow", "утре"], lang) + t;
   const [y, m, d] = String(j.scheduled_on).split("-").map(Number);
-  return `${WD_MK[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${pad(d)}.${pad(m)}.${t}`;
+  return `${(lang === "en" ? WD_EN : WD_MK)[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${pad(d)}.${pad(m)}.${t}`;
 }
 
 // The app tells the person given a job, the moment it is given or moved. It
@@ -181,8 +201,8 @@ async function jobNotice(req: Request) {
   const { data: c } = j.client_id ? await db.from("clients").select("name").eq("id", j.client_id).maybeSingle() : { data: null };
   const { data: who } = await db.from("user_roles").select("display_name").eq("user_id", j.assigned_to).maybeSingle();
   const n = nowLocal(), today = `${n.getFullYear()}-${pad(n.getMonth() + 1)}-${pad(n.getDate())}`;
-  const out = await sendToAll(why === "moved" ? "Работата е поместена" : "Нова работа за тебе",
-    [jobWhen(j, today), j.title, c?.name].filter(Boolean).join(" · "), `job-${j.id}`,
+  const out = await sendToAll(why === "moved" ? ["Job moved", "Работата е поместена"] : ["New job for you", "Нова работа за тебе"],
+    both((l) => [jobWhen(j, today, l), j.title, c?.name].filter(Boolean).join(" · ")), `job-${j.id}`,
     (r: any) => r.user_id === j.assigned_to, null, j.id);
   return json({ ...out, to: who?.display_name ?? null });
 }
@@ -250,10 +270,11 @@ Deno.serve(async (req) => {
           ? (r: any) => ownerSees(r, t) || r.user_id === t.assigned_to
           : (r: any) => ownerSees(r, t) || ((r.task_contexts ?? []).includes(t.context) && flatOk(r, t));
       const at = t.due_time.slice(0, 5);
-      const body = lead
-        ? `${t.title} — за ${lead >= 60 ? (lead / 60) + " ч." : lead + " мин."} (${at})`
+      const body: Text = lead
+        ? [`${t.title} — in ${lead >= 60 ? (lead / 60) + " h" : lead + " min"} (${at})`,
+          `${t.title} — за ${lead >= 60 ? (lead / 60) + " ч." : lead + " мин."} (${at})`]
         : `${t.title} (${at})`;
-      await sendToAll("Потсетник", body, `task-${t.id}`, who, t.id);
+      await sendToAll(["Reminder", "Потсетник"], body, `task-${t.id}`, who, t.id);
       await db.from("tasks").update({ reminded_on: today }).eq("id", t.id);
     }
   }
@@ -271,10 +292,12 @@ Deno.serve(async (req) => {
     if (fresh.length) {
       const allLow = (stock ?? []).filter(isLow).length;
       const a = fresh[0];
-      const body = (fresh.length === 1 ? `${a.name}: ${a.stock} ${a.unit} (мин. ${a.min_stock})`
-        : fresh.slice(0, 4).map((x: any) => x.name).join(", ") + (fresh.length > 4 ? ` и уште ${fresh.length - 4}` : ""))
-        + (allLow > fresh.length ? ` · вкупно на минимум: ${allLow}` : "");
-      await sendToAll(fresh.length === 1 ? "Залиха на минимум" : `Залиха на минимум: ${fresh.length} артикли`, body,
+      const body = both((l) => (fresh.length === 1 ? `${a.name}: ${a.stock} ${a.unit} (${say(["min.", "мин."], l)} ${a.min_stock})`
+        : fresh.slice(0, 4).map((x: any) => x.name).join(", ")
+          + (fresh.length > 4 ? say([` and ${fresh.length - 4} more`, ` и уште ${fresh.length - 4}`], l) : ""))
+        + (allLow > fresh.length ? say([` · low in all: ${allLow}`, ` · вкупно на минимум: ${allLow}`], l) : ""));
+      await sendToAll(fresh.length === 1 ? ["Low stock", "Залиха на минимум"]
+        : [`Low stock: ${fresh.length} articles`, `Залиха на минимум: ${fresh.length} артикли`], body,
         "low-stock", (r) => sees(r, "elaks"), null, null, "order");
       for (const x of fresh) await db.from("articles").update({ low_alerted_on: today }).eq("id", x.id);
     }
@@ -321,14 +344,17 @@ Deno.serve(async (req) => {
     // the per-area counts already contain these, so name them rather than
     // sending a second message that repeats the same tasks
     const lateN = open.filter((t) => !t.recurrence && t.due_date && t.due_date < today).length;
-    let body = lateN ? `${lateN} overdue · ` : "";
-    body += `Work: ${byCtx("work")} · Elaks: ${byCtx("elaks")} · Personal: ${byCtx("personal")} · Apts: ${byCtx("apts")}`;
-    if (lowCount) body += ` · Low stock: ${lowCount}`;
+    let lateInv = 0;
     if (elaksOn) try {
-      const lateInv = (await unpaidInvoices()).filter((i: any) => i.due_date && i.due_date < today).length;
-      if (lateInv) body += ` · Overdue invoices: ${lateInv}`;
+      lateInv = (await unpaidInvoices()).filter((i: any) => i.due_date && i.due_date < today).length;
     } catch (e) { console.error("digest invoices", e); }
-    await sendToAll(`Good morning — ${open.length} today`, body, "digest", (r) => r.role === "owner");
+    const body = both((l) => [
+      lateN ? say([`${lateN} overdue`, `${lateN} ${lateN === 1 ? "задоцнета" : "задоцнети"}`], l) : "",
+      ...["work", "elaks", "personal", "apts"].map((c) => `${say(AREAS[c], l)}: ${byCtx(c)}`),
+      lowCount ? `${say(["Low stock", "Залиха на минимум"], l)}: ${lowCount}` : "",
+      lateInv ? `${say(["Overdue invoices", "Фактури со поминат рок"], l)}: ${lateInv}` : "",
+    ].filter(Boolean).join(" · "));
+    await sendToAll([`Good morning — ${open.length} today`, `Добро утро — ${open.length} за денес`], body, "digest", (r) => r.role === "owner");
     await db.from("app_settings").update({ value: today + "@" + hhmm }).eq("key", "digest_sent_on");
   }
 
@@ -344,7 +370,7 @@ Deno.serve(async (req) => {
     const prev = new Date(today + "T12:00Z");
     prev.setUTCMonth(prev.getUTCMonth() - 1);
     const month = prev.toISOString().slice(0, 7);          // the month the bills are FOR
-    const label = prev.toLocaleDateString("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
+    const label = (l: Lang) => `${MONTHS[l][prev.getUTCMonth()]} ${prev.getUTCFullYear()}`;
     // marker is "<month>@<date last sent>", so it can repeat weekly
     const [lastMonth, lastSent] = String(get("bills_sent_on") || "").split("@");
     const daysSince = lastSent ? Math.floor((Date.parse(today) - Date.parse(lastSent)) / 86400000) : 999;
@@ -378,9 +404,10 @@ Deno.serve(async (req) => {
         const n = unpaidFor(r);
         if (n > 0) byCount.set(n, (byCount.get(n) ?? new Set()).add(r.user_id));
       }
-      const again = lastMonth === month ? " — still" : "";
+      const again = lastMonth === month;
       for (const [n, who] of byCount) {
-        await sendToAll("Bills to pay", `${n} unpaid for ${label}${again}`, "bills", (r) => who.has(r.user_id));
+        await sendToAll(["Bills to pay", "Сметки за плаќање"], [`${n} unpaid for ${label("en")}${again ? " — still" : ""}`,
+          `${again ? "Сè уште " : ""}${n} ${n === 1 ? "неплатена" : "неплатени"} за ${label("mk")}`], "bills", (r) => who.has(r.user_id));
       }
       await db.from("app_settings").upsert({ key: "bills_sent_on", value: month + "@" + today }, { onConflict: "key" });
     }
@@ -418,7 +445,8 @@ Deno.serve(async (req) => {
           ? (prevBills ?? []).filter((b: any) => b.apartment_id === l.apartment_id && b.type !== "booking").reduce((s: number, b: any) => s + (Number(b.amount) || 0), 0) : 0;
         const left = (Number(l.rent) || 0) + back - paid;
         if (left <= 0.005) continue;
-        await sendToAll("Rent late", `${l.tenant_name} · ${apt.name}: ${Math.round(left).toLocaleString("mk-MK")} ден., due ${due.slice(8)}-${due.slice(5, 7)}`,
+        await sendToAll(["Rent late", "Киријата доцни"], both((lg) =>
+          `${l.tenant_name} · ${apt.name}: ${money(left)} ден., ${say(["due", "рок"], lg)} ${due.slice(8)}-${due.slice(5, 7)}`),
           `rent-${l.id}`, (r) => aptVisible(r, apt));
         await db.from("leases").update({ late_sent_month: m }).eq("id", l.id);
       }
@@ -433,7 +461,8 @@ Deno.serve(async (req) => {
       if (o.followup_sent) continue;
       const days = Math.floor((Date.parse(today) - Date.parse(o.offer_date)) / 86400000);
       if (days >= 5) {
-        await sendToAll("Follow up offer", `${o.number} · ${o.clients?.name ?? ""} — sent ${days} days ago`,
+        await sendToAll(["Offer with no answer", "Понуда без одговор"], both((l) =>
+          [o.number, o.clients?.name, say([`sent ${days} days ago`, `испратена пред ${days} дена`], l)].filter(Boolean).join(" · ")),
           `off-${o.id}`, (r) => sees(r, "elaks"));
         await db.from("offers").update({ followup_sent: today }).eq("id", o.id);
       }
@@ -449,6 +478,10 @@ Deno.serve(async (req) => {
     if (mins >= 55) {
       await db.from("app_settings").upsert({ key: "ical_last_run", value: new Date().toISOString() }, { onConflict: "key" });
       const { data: feeds } = await db.from("ical_feeds").select("*").eq("active", true);
+      // the tasks made here are read by the owner first: in the language of their phone
+      const { data: boss } = await db.from("user_roles").select("user_id").eq("role", "owner").maybeSingle();
+      const { data: bossSubs } = boss ? await db.from("push_subscriptions").select("*").eq("user_id", boss.user_id) : { data: [] };
+      const taskLang = langOf((bossSubs ?? []).find((s: any) => s.prefs?.lang)?.prefs);
       const { data: apts } = await db.from("apartments").select("id, name, nightly_rate");
       const remindAt = String((await db.from("app_settings").select("value").eq("key", "stay_remind_time").maybeSingle()).data?.value ?? "09:00").replace(/"/g, "");
       // which account each platform pays into, as set in the app ("Where the money goes"):
@@ -520,7 +553,8 @@ Deno.serve(async (req) => {
               await db.from("tasks").insert({
                 title: `Check-in: ${name}${apt ? " \u00b7 " + apt.name : ""}`,
                 context: "apts", due_date: due < today ? today : due, due_time: remindAt, remind: true,
-                notes: `Arrives ${ev.start} \u00b7 leaves ${ev.end} \u00b7 ${nights} night(s) \u00b7 ${feed.source}`,
+                notes: say([`Arrives ${dmy(ev.start)} \u00b7 leaves ${dmy(ev.end)} \u00b7 ${nights} night${nights === 1 ? "" : "s"}`,
+                  `Доаѓа ${dmy(ev.start)} \u00b7 заминува ${dmy(ev.end)} \u00b7 ноќи: ${nights}`], taskLang) + ` \u00b7 ${feed.source}`,
                 stay_id: made.id, apartment_id: feed.apartment_id,
               });
             }
@@ -537,7 +571,8 @@ Deno.serve(async (req) => {
             + (replacedBlocks ? `, ${replacedBlocks} block(s) replaced by a booking` : "")
             + (clashes ? `, ${clashes} clash with an existing booking` : "");
           if (added) {
-            await sendToAll("New booking", `${added} from ${feed.source}${apt ? " \u00b7 " + apt.name : ""}`,
+            await sendToAll(added === 1 ? ["New booking", "Нова резервација"] : ["New bookings", "Нови резервации"],
+              both((l) => `${added} ${say(["from", "од"], l)} ${feed.source}${apt ? " \u00b7 " + apt.name : ""}`),
               `ical-${feed.id}`, (r) => sees(r, "apt"));
           }
         } catch (e) {
@@ -563,8 +598,9 @@ Deno.serve(async (req) => {
       if ((late ?? []).length) {
         const byCtx: Record<string, number> = {};
         for (const t of late!) byCtx[t.context] = (byCtx[t.context] ?? 0) + 1;
-        const body = Object.entries(byCtx).map(([c, n]) => `${c}: ${n}`).join(" \u00b7 ");
-        await sendToAll(`${late!.length} task(s) overdue`, body, "overdue",
+        const body = both((l) => Object.entries(byCtx).map(([c, n]) => `${AREAS[c] ? say(AREAS[c], l) : c}: ${n}`).join(" \u00b7 "));
+        const n = late!.length;
+        await sendToAll([`${n} ${n === 1 ? "task" : "tasks"} overdue`, `${n} ${n === 1 ? "задоцнета задача" : "задоцнети задачи"}`], body, "overdue",
           (r) => r.role !== "owner" && Object.keys(byCtx).some((c) => (r.task_contexts ?? []).includes(c)),
           late!.length === 1 ? late![0].id : null);
       }
@@ -587,8 +623,8 @@ Deno.serve(async (req) => {
         if (len >= 45) return [14, 7, 3];
         return [7, 3, 1];
       };
-      const wording = (days: number) => days === 0 ? "истекува денес"
-        : days === 1 ? "истекува утре" : `истекува за ${days} дена`;
+      const wording = (days: number, l: Lang) => days === 0 ? say(["ends today", "истекува денес"], l)
+        : days === 1 ? say(["ends tomorrow", "истекува утре"], l) : say([`ends in ${days} days`, `истекува за ${days} дена`], l);
 
       const { data: pols } = await db.from("policies")
         .select("id, holder_name, policy_no, start_date, end_date, amount, reminded_days, has_green_card, green_card_no, green_card_end, gc_reminded_days")
@@ -602,8 +638,8 @@ Deno.serve(async (req) => {
           const done: number[] = p.reminded_days ?? [];
           const passed = marks.filter((m) => days <= m && !done.includes(m));
           if (passed.length) {
-            await sendToAll("Полиса " + wording(days),
-              `${p.holder_name}${p.policy_no ? " · " + p.policy_no : ""} · ${p.end_date}`,
+            await sendToAll(both((l) => say(["Policy ", "Полиса "], l) + wording(days, l)),
+              `${p.holder_name}${p.policy_no ? " · " + p.policy_no : ""} · ${dmy(p.end_date)}`,
               `policy-${p.id}`, (r) => sees(r, "ins"));
             await db.from("policies").update({ reminded_days: done.concat(passed) }).eq("id", p.id);
           }
@@ -615,8 +651,8 @@ Deno.serve(async (req) => {
           const gdone: number[] = p.gc_reminded_days ?? [];
           const gpassed = gmarks.filter((m) => gdays <= m && !gdone.includes(m));
           if (gpassed.length) {
-            await sendToAll("Зелен картон " + wording(gdays),
-              `${p.holder_name}${p.green_card_no ? " · " + p.green_card_no : ""} · ${p.green_card_end}`,
+            await sendToAll(both((l) => say(["Green card ", "Зелен картон "], l) + wording(gdays, l)),
+              `${p.holder_name}${p.green_card_no ? " · " + p.green_card_no : ""} · ${dmy(p.green_card_end)}`,
               `gc-${p.id}`, (r) => sees(r, "ins"));
             await db.from("policies").update({ gc_reminded_days: gdone.concat(gpassed) }).eq("id", p.id);
           }
@@ -635,10 +671,10 @@ Deno.serve(async (req) => {
     for (const t of fresh ?? []) {
       if (t.assigned_to === t.assigned_notified_to) continue;
       if (t.assigned_to !== t.created_by) {          // no need to tell yourself
-        const when = t.due_date
-          ? (t.due_date === today ? "денес" : t.due_date) + (t.due_time ? " " + String(t.due_time).slice(0, 5) : "")
-          : "без датум";
-        await sendToAll("Нова задача за тебе", `${t.title} · ${when}`,
+        const when = (l: Lang) => t.due_date
+          ? (t.due_date === today ? say(["today", "денес"], l) : dmy(t.due_date)) + (t.due_time ? " " + String(t.due_time).slice(0, 5) : "")
+          : say(["no date", "без датум"], l);
+        await sendToAll(["New task for you", "Нова задача за тебе"], both((l) => `${t.title} · ${when(l)}`),
           `assign-${t.id}`, (r: any) => r.user_id === t.assigned_to, t.id);
       }
       await db.from("tasks").update({ assigned_notified_to: t.assigned_to }).eq("id", t.id);
@@ -663,7 +699,7 @@ Deno.serve(async (req) => {
         const ids = [...new Set(real.map((c: any) => c.task_id))];
         const { data: ts } = await db.from("tasks").select("id, title, assigned_to, created_by").in("id", ids);
         const { data: people } = await db.from("user_roles").select("user_id, role, display_name");
-        const nameOf = (u: string) => (people ?? []).find((p: any) => p.user_id === u)?.display_name || "Некој";
+        const nameOf = (u: string) => (people ?? []).find((p: any) => p.user_id === u)?.display_name ?? "";
         const owners = (people ?? []).filter((p: any) => p.role === "owner").map((p: any) => p.user_id);
         for (const c of real) {
           const t = (ts ?? []).find((x: any) => x.id === c.task_id);
@@ -672,7 +708,7 @@ Deno.serve(async (req) => {
           const givers: string[] = t.created_by ? [t.created_by] : owners;
           const tell = givers.filter((g) => g !== c.done_by);
           if (!tell.length) continue;
-          await sendToAll(`${nameOf(c.done_by)} заврши задача`, `\u2713 ${t.title}`, `done-${t.id}`,
+          await sendToAll([`${nameOf(c.done_by) || "Someone"} finished a task`, `${nameOf(c.done_by) || "Некој"} заврши задача`], `\u2713 ${t.title}`, `done-${t.id}`,
             (r: any) => tell.includes(r.user_id), null);
         }
       }
@@ -698,20 +734,23 @@ Deno.serve(async (req) => {
       const nameOf = (id: string) => (cl ?? []).find((c: any) => c.id === id)?.name ?? "";
       const yesterday = dayAfter(today, -1);
       for (const i of unpaid.filter((x: any) => x.due_date === yesterday))
-        await sendToAll("Фактурата не е платена на рок", [i.number, nameOf(i.client_id), money(i.owed) + " ден."].filter(Boolean).join(" · "),
+        await sendToAll(["Invoice not paid on time", "Фактурата не е платена на рок"], [i.number, nameOf(i.client_id), money(i.owed) + " ден."].filter(Boolean).join(" · "),
           `inv-${i.id}`, owner, null, null, "invoice:" + i.id);
       const { data: soon } = await db.from("purchases").select("id, supplier, doc_no, total, paid_amount, due_date")
         .gte("due_date", today).lte("due_date", dayAfter(today, 2));
       for (const p of (soon ?? []).filter((x: any) => billOwed(x) > 0.005 && (x.due_date === today || x.due_date === dayAfter(today, 2))))
-        await sendToAll(p.due_date === today ? "Сметка доспева денес" : "Сметка доспева за 2 дена",
+        await sendToAll(p.due_date === today ? ["Bill due today", "Сметка доспева денес"] : ["Bill due in 2 days", "Сметка доспева за 2 дена"],
           [p.supplier, p.doc_no, money(billOwed(p)) + " ден."].filter(Boolean).join(" · "), `bill-${p.id}`, owner, null, null, "purchase:" + p.id);
       if (now.getDay() === 1) {
         const late = unpaid.filter((i: any) => i.due_date && i.due_date < today);
         const { data: lb } = await db.from("purchases").select("id, total, paid_amount, due_date").lt("due_date", today);
         const lateBills = (lb ?? []).filter((x: any) => billOwed(x) > 0.005);
-        const parts = [late.length ? `${late.length} ${late.length === 1 ? "фактура" : "фактури"} · ${money(late.reduce((s: number, i: any) => s + i.owed, 0))} ден.` : "",
-          lateBills.length ? `${lateBills.length} ${lateBills.length === 1 ? "сметка кон добавувач" : "сметки кон добавувачи"} · ${money(lateBills.reduce((s: number, x: any) => s + billOwed(x), 0))} ден.` : ""].filter(Boolean);
-        if (parts.length) await sendToAll("Неплатено по рок", parts.join(" · "), "money-week", owner, null, null, late.length ? "unpaid" : "bills");
+        const word = (n: number, one: [string, string], many: [string, string], l: Lang) => `${n} ${say(n === 1 ? one : many, l)}`;
+        const parts = both((l) => [
+          late.length ? `${word(late.length, ["invoice", "фактура"], ["invoices", "фактури"], l)} · ${money(late.reduce((s: number, i: any) => s + i.owed, 0))} ден.` : "",
+          lateBills.length ? `${word(lateBills.length, ["bill to a supplier", "сметка кон добавувач"], ["bills to suppliers", "сметки кон добавувачи"], l)} · ${money(lateBills.reduce((s: number, x: any) => s + billOwed(x), 0))} ден.` : "",
+        ].filter(Boolean).join(" · "));
+        if (late.length || lateBills.length) await sendToAll(["Overdue", "Неплатено по рок"], parts, "money-week", owner, null, null, late.length ? "unpaid" : "bills");
       }
       await db.from("app_settings").upsert({ key: "money_told_on", value: today }, { onConflict: "key" });
     }
@@ -739,10 +778,11 @@ Deno.serve(async (req) => {
         const at = (j: any) => j.scheduled_time ? String(j.scheduled_time).slice(0, 5) + " " : "";
         if (list.length === 1) {
           const j = list[0];
-          await sendToAll(`Утре: ${j.title}`, [j.scheduled_time ? String(j.scheduled_time).slice(0, 5) : "", nameOf(j.client_id)].filter(Boolean).join(" · ") || "утре",
+          await sendToAll([`Tomorrow: ${j.title}`, `Утре: ${j.title}`],
+            [j.scheduled_time ? String(j.scheduled_time).slice(0, 5) : "", nameOf(j.client_id)].filter(Boolean).join(" · ") || ["tomorrow", "утре"],
             `eve-${j.id}`, (r: any) => r.user_id === who, null, j.id);
         } else {
-          await sendToAll(`Утре: ${list.length} работи`, list.map((j) => at(j) + j.title).join(" · "),
+          await sendToAll([`Tomorrow: ${list.length} jobs`, `Утре: ${list.length} работи`], list.map((j) => at(j) + j.title).join(" · "),
             `eve-${tomorrow}`, (r: any) => r.user_id === who, null, "list");
         }
       }

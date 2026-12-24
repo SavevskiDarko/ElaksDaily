@@ -41,7 +41,7 @@ label{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin:1
 .app-head{position:sticky;top:0;z-index:20}
 .topbar{background:var(--navy);color:#fff;
   padding:calc(10px + env(safe-area-inset-top)) var(--pad) 10px;display:flex;align-items:baseline;gap:10px}
-.topbar h1{font-family:var(--cond);font-weight:700;font-size:19px;letter-spacing:.02em}
+.topbar h1{font-family:var(--cond);font-weight:700;font-size:19px;letter-spacing:.02em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topbar img{width:22px;height:22px;border-radius:6px;flex:none;align-self:center}
 .topbar .date{margin-left:auto;font-size:12.5px;opacity:.75;font-family:var(--mono)}
 /* a screen's own shortcuts sit in the bar, in place of the date */
@@ -61,7 +61,9 @@ label{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin:1
 /* on a phone the screen's own shortcuts keep their icon and lose the word, so the icons fit */
 @media (max-width:520px){ .bar-acts .bl{display:none} .bar-acts button{padding:7px 9px} }
 .topbar .date{white-space:nowrap}
-@media (max-width:379px){ .topbar .date{display:none} }
+/* the date gives way to a section's name; without it the two buttons still belong at the right edge */
+.topbar.named .date{display:none} .topbar.named .bar-icons{margin-left:auto}
+@media (max-width:379px){ .topbar .date{display:none} .topbar .bar-icons{margin-left:auto} }
 
 /* ---- tab bar ---- */
 .tabbar{position:fixed;bottom:0;left:0;right:0;z-index:20;background:var(--navy-deep);
@@ -100,10 +102,10 @@ label{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin:1
 .mono{font-family:var(--mono)}
 .row{display:flex;align-items:center;gap:10px}
 .empty{color:var(--muted);text-align:center;padding:30px 10px;font-size:14px}
-.chips{display:flex;gap:8px;flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;
-  -webkit-overflow-scrolling:touch;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chips.wrap{flex-wrap:wrap;overflow:visible}
+/* a row of buttons goes on to the next line rather than out of sight: one you have to slide to find is one nobody finds */
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.sec-row .chips{flex:none;flex-wrap:nowrap}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 13px;font-size:13.5px;font-weight:500;white-space:nowrap}
 .chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
 /* Sections inside a tab take you somewhere, so they are drawn as tabs rather
@@ -116,9 +118,17 @@ label{display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin:1
   -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);
           mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
 .subnav::-webkit-scrollbar{display:none}
-/* Elaks has nine sections: on a phone they take two rows rather than hide past the edge */
-.subnav.wrap{flex-wrap:wrap;overflow:visible;padding-right:var(--pad);-webkit-mask-image:none;mask-image:none;row-gap:0}
-.subnav.wrap button{padding:10px 9px 8px}
+/* Elaks: five sections and "More", always in one row. The words shrink a little on a narrow
+   phone rather than go past the edge; whatever is under More is one tap away, all of it visible. */
+.subnav.elbar{overflow:visible;padding:0 calc(var(--pad) - 5px);gap:0;justify-content:space-between;-webkit-mask-image:none;mask-image:none}
+.subnav.elbar.in{margin-top:0;margin-bottom:12px}
+.subnav.elbar button{padding:12px 4px 10px;font-size:clamp(11.5px,3.3vw,14.5px)}
+@media (max-width:349px){ .subnav.elbar .elmore .w{display:none} }
+.elgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:4px}
+.eltile{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-width:0;min-height:62px;padding:10px 13px;text-align:left;
+  background:var(--surface);border:1px solid var(--line);border-radius:12px;font-size:15px;font-weight:600;color:var(--ink)}
+.eltile small{font-weight:400;font-size:12.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eltile.on{border-color:var(--amber);box-shadow:inset 0 0 0 1px var(--amber)}
 .subnav button{flex:none;padding:13px 10px 11px;font-size:14px;font-weight:500;color:var(--muted);
   border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .subnav button.on{color:var(--ink);font-weight:600;border-bottom-color:var(--amber)}
@@ -479,7 +489,7 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .tool{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:9px 11px;
   border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font-size:13.5px;text-align:left}
-.tool span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool span{min-width:0;line-height:1.2;overflow-wrap:anywhere}
 .tool b{flex:none;font-family:var(--mono);font-size:13px;font-weight:600}
 .tool b.warn{color:var(--amber)} .tool b.bad{color:var(--danger)} .tool .chev{color:var(--muted);flex:none}
 .btn svg{width:18px;height:18px;vertical-align:-4px;margin-right:7px}
@@ -570,8 +580,13 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .pl-zoom{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
 .pl-zoom button{min-width:38px;height:38px;padding:0 10px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-weight:700;font-size:15px}
 .pl-stats{margin:10px 0 0}
-.pl-trayrow{display:flex;gap:8px;align-items:center;overflow-x:auto;padding:6px 0 0}
-.pl-trayrow.wrap{flex-wrap:wrap;overflow:visible}
+.pl-left{margin-top:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.pl-left button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:9px 12px;font-size:13.5px;text-align:left;color:var(--ink)}
+.pl-left button span:first-child{min-width:0;overflow-wrap:anywhere}
+.pl-left b{white-space:nowrap}
+.pl-left .pl-lefttop b{white-space:normal}
+.pl-leftrow{border-top:1px solid var(--line)!important}
+.pl-leftrow.on{background:var(--navy);color:#fff!important}
 /* the alarm's devices: a grid, every one in sight */
 .al-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;margin-top:6px}
 .al-tile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;padding:7px 3px 6px;min-height:58px;
@@ -746,7 +761,7 @@ a.btn{text-decoration:none;display:block;text-align:center}
 
   <!-- ELAKS BUSINESS -->
   <div class="view" id="v-elaks">
-    <div class="subnav wrap" id="elaks-tabs" role="tablist"></div>
+    <div class="subnav elbar" id="elaks-tabs" role="tablist"></div>
     <div id="el-body-inv">
       <input class="search" id="inv-search" placeholder="Search name, code, supplier or specs…" oninput="renderInv()">
       <input type="file" accept="image/*" id="art-pic" style="display:none" onchange="readProductPhoto(this)">
@@ -788,7 +803,7 @@ a.btn{text-decoration:none;display:block;text-align:center}
     <div id="el-body-doc" style="display:none">
       <input class="search" id="doc-search" placeholder="Search number, client or note…" oninput="renderDocs()">
       <div class="chips" id="doc-kind" style="margin-bottom:6px"></div>
-      <div class="chips" id="doc-client" style="margin-bottom:10px"></div>
+      <div id="doc-client" style="margin-bottom:10px"></div>
       <div id="doc-list"></div>
     </div>
     <div id="el-body-sup" style="display:none">
@@ -822,7 +837,7 @@ a.btn{text-decoration:none;display:block;text-align:center}
   <div class="view" id="v-apt">
     <div class="chips" id="apt-filter" style="margin-bottom:10px"></div>
     <div id="apt-bank"></div>
-    <div class="chips" id="apt-tabs" style="margin-bottom:12px"></div>
+    <div class="subnav elbar in" id="apt-tabs"></div>
     <div id="apt-body"></div>
   </div>
 
@@ -900,6 +915,12 @@ const STATUS = {
   get accepted() { return T("Accepted", "Прифатена"); }, get rejected() { return T("Rejected", "Одбиена"); },
 };
 const unitLbl = (u) => u === "m" ? "m" : T("pcs", "ком");
+// Kept in English in the database, shown in the phone's language: where a booking came from,
+// and the notes the app itself writes on a movement or a cash entry.
+const srcLbl = (s) => s === "Direct" ? T("Direct", "Директно") : s === "Other" ? T("Other", "Друго") : s;
+const ownNote = (n) => !n ? "" : !langMk() ? String(n) : String(n)
+  .replace(/^Sale: /, "Продажба: ").replace(/^Purchase: /, "Набавка: ").replace(/^Offer (?=\d)/, "Понуда ")
+  .replace(/^Balance after job closed$/, "Остаток по затворање на работата").replace(/ · balance after job closed$/, " · остаток по затворање на работата");
 const fmt = (n) => (Math.round((parseFloat(n) || 0) * 100) / 100).toLocaleString("mk-MK");
 const todayStr = () => new Date().toLocaleDateString("sv-SE");
 // Every date shown to the user is dd-mm-yyyy. ISO strings (sv-SE) stay
@@ -988,7 +1009,7 @@ let state = { tab: "today", ctxFilter: "all", catFilter: "all", camType: "all", 
   stock: [], clients: [], offers: [], payments: [], purchases: [], feeds: [], suppliers: [],
   accounts: [], policies: [], polPays: [], statements: [], docs: [], sites: [], jobs: [], invoices: [], expenses: [],
   invFilter: "todo",
-  jobFilter: "upcoming", stayPays: [], oldStays: [], oldCosts: [],
+  jobFilter: "upcoming", stayPays: [], oldStays: [], oldCosts: [], plans: [],
   docKind: "all", docClient: "all",
   polFilter: "open", polSort: "ending", insView: "policies", apartments: [], stays: [], bills: [], cash: [],
   cashTotal: 0, aptCash: null, leases: [], rentPays: [], hideApts: new Set(),
@@ -1025,7 +1046,7 @@ async function dbq(q, failMsg) {
     throw new Error("offline");
   }
   const { data, error } = await q;
-  if (error) { console.error(error); toast((failMsg || "Not saved") + " — " + plainError(error)); throw error; }
+  if (error) { console.error(error); toast((failMsg || T("Not saved", "Не е зачувано")) + " — " + plainError(error)); throw error; }
   return data;
 }
 
@@ -1229,6 +1250,75 @@ function useKeptCopy() {
   applyPending();
   return true;
 }
+/* Stock (with its small photos) and plans are too big for the small store the tasks are kept in,
+   which holds five megabytes in all. They have one of their own, read only when there is no signal. */
+function moreDb() {
+  return new Promise((ok, no) => {
+    const r = window.indexedDB.open("centrala-kept", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv");
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+  });
+}
+// what: (store) => a request whose result is wanted, or nothing
+async function moreDo(mode, what) {
+  try {
+    const d = await moreDb();
+    return await new Promise((ok) => {
+      const tx = d.transaction("kv", mode), r = what(tx.objectStore("kv"));
+      tx.oncomplete = () => { d.close(); ok(r ? r.result : undefined); };
+      tx.onerror = tx.onabort = () => { d.close(); ok(undefined); };
+    });
+  } catch { return undefined; }            // a phone that keeps nothing: they open with a signal only
+}
+const morePut = (key, v) => moreDo("readwrite", (s) => { s.put({ uid: state.uid, at: Date.now(), ...v }, key); });
+const moreGet = async (key) => { const v = await moreDo("readonly", (s) => s.get(key)); return v && v.uid === state.uid ? v : null; };
+const moreClear = () => moreDo("readwrite", (s) => { s.clear(); });
+// Which plans are worth having on the phone: those of work still to do, and the latest.
+const PLANS_KEPT = 40;
+function plansToKeep() {
+  const open = (j) => j.status !== "done" && j.status !== "cancelled";
+  const jobs = new Set(state.jobs.filter(open).map((j) => j.id)), offers = new Set(state.jobs.filter(open).map((j) => j.offer_id).filter(Boolean));
+  const first = state.plans.filter((x) => jobs.has(x.job_id) || offers.has(x.offer_id));
+  return [...new Set([...first, ...state.plans])].slice(0, PLANS_KEPT);
+}
+let keepingPlans = false;
+async function keepPlans() {
+  if (keepingPlans || !state.uid || offlineNow() || !state.plans.length) return;
+  keepingPlans = true;
+  try {
+    const want = plansToKeep(), stale = [];
+    for (const x of want) { const k = await moreGet("plan:" + x.id); if (!k || k.row.updated_at !== x.updated_at) stale.push(x.id); }
+    // only what changed since it was last kept is downloaded, a few at a time
+    for (let i = 0; i < stale.length; i += 10) {
+      const r = await within(30000, db.from("coverage_plans").select("*").in("id", stale.slice(i, i + 10)), { error: true });
+      if (r.error) break;
+      for (const row of r.data) await morePut("plan:" + row.id, { row, img: null });
+    }
+    // the picture under the plan is big: only for the work of today, tomorrow and the day after
+    const soon = backDays(-2), near = new Set(state.jobs.filter((j) => j.scheduled_on && j.scheduled_on >= todayStr() && j.scheduled_on <= soon && j.status !== "cancelled")
+      .flatMap((j) => [j.id, j.offer_id]).filter(Boolean));
+    for (const x of want.filter((x) => near.has(x.job_id) || near.has(x.offer_id)).slice(0, 6)) {
+      const k = await moreGet("plan:" + x.id);
+      if (!k || k.img !== null) continue;                // "" means it has none
+      const r = await within(30000, db.from("coverage_plan_images").select("data").eq("plan_id", x.id).maybeSingle(), { error: true });
+      if (!r.error) await morePut("plan:" + x.id, { row: k.row, img: r.data ? r.data.data : "" });
+    }
+    const ids = new Set(want.map((x) => "plan:" + x.id));
+    await moreDo("readwrite", (s) => { const r = s.getAllKeys(); r.onsuccess = () => { for (const k of r.result) if (String(k).startsWith("plan:") && !ids.has(k)) s.delete(k); }; });
+  } finally { keepingPlans = false; }
+}
+// the stock and the plans as last seen, for whatever could not be loaded now
+async function useKeptMore() {
+  if (!state.perm.elaks) return;
+  for (const k of ["stock", "plans"]) {
+    if ((state[k] || []).length) continue;
+    const v = await moreGet(k);
+    if (!v || !(v.rows || []).length) continue;
+    state[k] = v.rows;
+    state.keptAt = Math.min(state.keptAt || v.at, v.at); state.fromCopy = true;
+  }
+}
 // who was signed in here, and what they may see, for opening with no signal
 function keptWho() { try { return JSON.parse(localStorage.getItem(WHO) || "null"); } catch { return null; } }
 
@@ -1302,6 +1392,7 @@ async function logout() {
   // the next person on this phone sees none of it, nor opens as you with no
   // signal; what is still waiting stays, and only you signing in again sends it
   for (const k of [KEPT, WHO]) try { localStorage.removeItem(k); } catch { /* nothing kept */ }
+  await moreClear();
   await db.auth.signOut(); location.reload();
 }
 
@@ -1576,7 +1667,7 @@ async function allPages(page, size = 1000) {
 }
 async function refreshAll(only) {
   // no signal: what is on screen stays, and the tasks as last seen if nothing was loaded yet
-  if (offlineNow()) { if (!state.tasksLoaded) useKeptCopy(); netStatus(); return; }
+  if (offlineNow()) { if (!state.tasksLoaded) useKeptCopy(); await useKeptMore(); netStatus(); return; }
   const keys = (only || Object.keys(LOADERS)).filter((k) => LOADERS[k] && LOADERS[k].need());
   // a weak signal can leave a request hanging; after half a minute it counts as no signal
   const res = await Promise.all(keys.map((k) => within(30000, LOADERS[k].q(), { data: null, error: { message: "timed out" }, timedOut: true })));
@@ -1614,10 +1705,13 @@ async function refreshAll(only) {
   if (["tasks", "completions"].some((k) => keys.includes(k) && failed.includes(k))) { if (!state.tasksLoaded) useKeptCopy(); }
   else if (["tasks", "completions", "people", "templates", "jobs"].some((k) => keys.includes(k))) { applyPending(); keepCopy(); }
   else if (keys.includes("offers")) applyPending();
+  if (keys.includes("stock") && !failed.includes("stock")) morePut("stock", { rows: state.stock });
+  if (keys.includes("plans") && !failed.includes("plans")) { morePut("plans", { rows: state.plans }); setTimeout(keepPlans, 4000); }
+  if (failed.includes("stock") || failed.includes("plans")) await useKeptMore();
   state.netDown = noSignal;
   if (noSignal) return netStatus();
   if (failed.length) {
-    $("loadmsg").textContent = "Could not load: " + failed.join(", ") + ". Data shown may be incomplete.";
+    $("loadmsg").textContent = T("Not everything could be loaded. What you see may not be complete.", "Не се вчита сè. Тоа што го гледаш може да не е целосно.");
     $("loadbar").style.display = "flex";
     delete $("loadbar").dataset.net;
   } else if (!only) { $("loadbar").style.display = "none"; netStatus(); }
@@ -1664,16 +1758,25 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20261122-235800";
+const BUILD = "20261224-091413";
 let lastBuildCheck = Date.now();
+// The version now on the server: from version.txt, a line of its own. This used to download the
+// whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
+// in that file (it is missing, or a kept page came instead of it) and the app itself is asked.
+async function liveBuild() {
+  if (offlineNow()) return null;
+  const ask = async (url) => { const r = await fetch(url + "?ts=" + Date.now(), { cache: "no-store" }); return r.ok ? r.text() : ""; };
+  const small = (await ask("./version.txt")).trim();
+  if (/^\d{8}-\d{6}$/.test(small)) return small;
+  const m = (await ask("./index.html")).match(/const BUILD = "([^"]+)"/);
+  return m ? m[1] : null;
+}
 async function checkForUpdate() {
   if (Date.now() - lastBuildCheck < 60000) return;
   lastBuildCheck = Date.now();
   try {
-    const res = await fetch("./index.html?ts=" + Date.now(), { cache: "no-store" });
-    if (!res.ok) return;
-    const m = (await res.text()).match(/const BUILD = "([^"]+)"/);
-    if (!m || m[1] === BUILD) return;
+    const live = await liveBuild();
+    if (!live || live === BUILD) return;
     const busy = sheetOpen || (document.activeElement && /input|textarea|select/i.test(document.activeElement.tagName));
     if (!busy) return location.reload();      // nothing in progress — just take it
     $("updbar").classList.add("on");          // mid-edit: let him finish first
@@ -1756,10 +1859,10 @@ async function runTaskIntent(id, action) {
   if (!id) return;
   await refreshAll(["tasks", "completions"]);
   const t = state.tasks.find((x) => x.id === id);
-  if (!t) return toast("That task is no longer there");
+  if (!t) return toast(T("That task is no longer there", "Таа задача веќе ја нема"));
   if (action === "done") {
     if (!isDoneOn(t, todayStr())) await toggleTask(id);
-    tab("today"); toast("Done \u2713 " + t.title);
+    tab("today"); toast(T("Done \u2713 ", "Завршено \u2713 ") + t.title);
     return;
   }
   if (action === "snooze") {
@@ -1768,7 +1871,7 @@ async function runTaskIntent(id, action) {
     const hhmm = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
     taskSave([{ t: "tasks", do: "update", id, set: { due_time: hhmm, reminded_on: null } }]);
     tab("today");
-    toast("Snoozed until " + hhmm);
+    toast(T("Snoozed until ", "Одложено до ") + hhmm);
     return;
   }
   if (action === "tomorrow") {
@@ -1787,7 +1890,7 @@ function netStatus() {
   const n = waitingCount(), stuck = outbox.some((o) => ownChange(o) && o.waited);
   // opened with no signal: the tasks are the ones last seen, and from when
   const at = state.keptAt ? new Date(state.keptAt) : null, atDay = at ? at.toLocaleDateString("sv-SE") : "";
-  const seen = state.fromCopy && at ? " " + T("Tasks as last seen", "Задачите како последно видени") + " "
+  const seen = state.fromCopy && at ? " " + T("Shown as last seen", "Прикажано како последно видено") + " "
     + (atDay === todayStr() ? "" : dm(atDay) + " ") + at.toTimeString().slice(0, 5) + "." : "";
   let msg = "";
   if (offlineNow() || state.netDown || state.slowLoad)
@@ -1820,6 +1923,7 @@ function tab(name, fromBack) {
   document.querySelectorAll(".tabbar button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
   $("bar-title").textContent = { home: "Home", today: "Tasks", elaks: "Elaks", apt: "Apartments",
     ins: "Insurance", money: "Money", set: "Settings" }[name] || "Home";
+  $("bar-title").parentNode.classList.remove("named");
   if (name !== "today") $("bar-acts").innerHTML = "";
   syncFab();
   render();
@@ -1869,7 +1973,6 @@ function fabClick() {
 }
 function render() {
   updateBadges();
-  setTimeout(() => translatePage(), 0);
   if (state.tab === "set") renderSettings();
   if (state.tab === "home") renderHome();
   if (state.tab === "today") renderToday();
@@ -1966,18 +2069,19 @@ function sheetDragEnd(e) {
 }
 function goBackSilently() { ignorePop = true; history.back(); }
 
+let sheetHide = 0;
 function openSheet(html) {
+  clearTimeout(sheetHide);                 // the one before may still be sliding away, and would take this one with it
   $("sheet").innerHTML = '<div class="sheet-top" ontouchstart="sheetDragStart(event)" '
     + 'ontouchmove="sheetDragMove(event)" ontouchend="sheetDragEnd(event)">'
     + '<div class="grab"></div>'
-    + '<button class="sheet-x" onclick="closeSheetAsked()" aria-label="Close">\u2715</button></div>' + html;
+    + '<button class="sheet-x" onclick="closeSheetAsked()" aria-label="' + T("Close", "Затвори") + '">\u2715</button></div>' + html;
   sheetDirty = false; offerDraftOn = false;
   $("sheet").classList.remove("full");
   $("overlay").classList.add("on");
   requestAnimationFrame(() => $("sheet").classList.add("on"));
   $("sheet").style.display = "block";
   if (!sheetOpen) { sheetOpen = true; history.pushState({ centrala: "sheet" }, ""); }
-  translatePage($("sheet"));
 }
 function closeSheet(fromBack) {
   if (rec && !voiceStopping) {          // never leave the microphone listening
@@ -1989,7 +2093,8 @@ function closeSheet(fromBack) {
   sheetDirty = false; offerDraftOn = false;
   $("sheet").classList.remove("on");
   $("overlay").classList.remove("on");
-  setTimeout(() => { $("sheet").style.display = "none"; }, 220);
+  clearTimeout(sheetHide);
+  sheetHide = setTimeout(() => { $("sheet").style.display = "none"; }, 220);
   if (sheetOpen) {
     sheetOpen = false;
     if (!fromBack) goBackSilently();   // keep history in step with the UI
@@ -2151,7 +2256,7 @@ function openMoneyEntry(id, kind) {
     <label>${T("Amount (ден.)", "Износ (ден.)")}</label>
     <input id="me-amt" class="mono" type="text" inputmode="decimal" autocomplete="off" value="${e ? e.amount : ""}" style="font-size:24px;font-weight:600">
     <label>${T("Category", "Категорија")}</label>
-    <div class="chips" id="me-cats" style="flex-wrap:wrap"></div>
+    <div class="chips" id="me-cats"></div>
     <div class="grid2">
       <div><label>${T("Date", "Датум")}</label><input id="me-date" type="date" value="${day}"></div>
       <div><label>${T("Note (opt.)", "Белешка (опц.)")}</label><input id="me-note" value="${esc(e ? e.note || "" : "")}"></div>
@@ -2283,7 +2388,7 @@ function openMoneyRec(id, kind) {
       <div><label>${T("Amount (ден.)", "Износ (ден.)")}</label><input id="mr-amt" class="mono" type="text" inputmode="decimal" value="${r.amount ?? ""}"></div>
       <div><label>${T("Day of the month", "Ден во месецот")}</label><input id="mr-day" type="number" min="1" max="31" value="${r.day || 1}"></div>
     </div>
-    <label>${T("Category", "Категорија")}</label><div class="chips" id="me-cats" style="flex-wrap:wrap"></div>
+    <label>${T("Category", "Категорија")}</label><div class="chips" id="me-cats"></div>
     <button class="btn" onclick="saveMoneyRec('${id || ""}','${r.kind}')">${T("Save", "Зачувај")}</button>
     ${id ? `<button class="btn ghost" onclick="toggleMoneyRec('${id}')">${r.active === false ? T("Start again", "Започни пак") : T("Stop it", "Запри")}</button>
       <button class="btn danger" onclick="delMoneyRec('${id}')">${T("Delete", "Избриши")}</button>` : ""}`);
@@ -2403,7 +2508,7 @@ function pushKindToggle(k) {
 }
 async function savePushPrefs() {
   const from = $("pq-from").value, to = $("pq-to").value;
-  const prefs = { off: pushPrefs.off || [], ...(from && to && from !== to ? { quiet: { from, to } } : {}) };
+  const prefs = { lang: langMk() ? "mk" : "en", off: pushPrefs.off || [], ...(from && to && from !== to ? { quiet: { from, to } } : {}) };
   try { await dbq(db.from("push_subscriptions").update({ prefs }).eq("endpoint", pushEp), T("Not saved", "Не е зачувано")); } catch { return; }
   pushPrefs = prefs; sheetDirty = false;
   toast(T("Saved for this phone", "Зачувано за овој телефон"));
@@ -2764,9 +2869,9 @@ function isDoneOn(t, dateStr) {
 function emptyToday() {
   const bits = [];
   if (state.ctxFilter && state.ctxFilter !== "all") bits.push(CTX[state.ctxFilter]);
-  if (state.mineOnly) bits.push("assigned to you");
+  if (state.mineOnly) bits.push(T("assigned to you", "доделени на тебе"));
   if (!bits.length) return '<div class="empty">No tasks for today.<br>Add with + or the microphone</div>';
-  return `<div class="empty">Nothing in ${bits.join(" · ")} today.<br>
+  return `<div class="empty">${T(`Nothing in ${bits.join(" · ")} today.`, `Нема ништо во ${bits.join(" · ")} за денес.`)}<br>
     <button class="btn sm ghost" style="margin-top:10px;display:inline-flex;width:auto"
       onclick="state.ctxFilter='all';state.mineOnly=false;renderToday()">Show everything</button></div>`;
 }
@@ -2891,7 +2996,7 @@ const searchRow = (today) => (t) => {
     : t.recurrence ? "repeats"
     : t.due_date ? dmy(t.due_date) : "no date";
   return `<div class="card task ${done ? "done" : ""}">
-    <button class="tick" onclick="toggleTask('${t.id}',null,this)" aria-label="done">${done ? "✓" : ""}</button>
+    <button class="tick" onclick="toggleTask('${t.id}',null,this)" aria-label="${T("done", "готово")}">${done ? "✓" : ""}</button>
     <span class="led ${t.context}"></span>
     <span class="t-title" role="button" tabindex="0" onclick="openTaskSheet('${t.id}')">${t.priority ? '<span class="star">★</span> ' : ""}${esc(t.title)}</span>
     <span class="t-time">${when}</span>
@@ -3083,10 +3188,10 @@ function renderToday() {
     const done = hits.filter((t) => !t.recurrence && t.done);
     $("today-list").innerHTML = hits.length
       ? `<div class="sec tapp" role="button" tabindex="0" onclick="$('tk-search').value='';renderToday()">
-           ${hits.length} result${hits.length > 1 ? "s" : ""} <span class="muted" style="font-weight:400">· clear ✕</span></div>`
+           ${T(`${hits.length} result${hits.length > 1 ? "s" : ""}`, `Пронајдени: ${hits.length}`)} <span class="muted" style="font-weight:400">· ${T("clear", "исчисти")} ✕</span></div>`
         + open.map(searchRow(today)).join("")
         + (done.length ? '<div class="sec">Completed</div>' + done.map(searchRow(today)).join("") : "")
-      : `<div class="empty">Nothing found for "${esc(q)}"${state.ctxFilter !== "all" || state.mineOnly ? " with these filters" : ""}.<br>
+      : `<div class="empty">${T("Nothing found for", "Ништо не е најдено за")} „${esc(q)}“${state.ctxFilter !== "all" || state.mineOnly ? T(" with these filters", " со овие филтри") : ""}.<br>
           <button class="btn sm ghost" style="margin-top:10px;display:inline-flex;width:auto"
             onclick="$('tk-search').value='';state.ctxFilter='all';state.mineOnly=false;renderToday()">Clear search and filters</button></div>`;
     $("week-list").innerHTML = "";
@@ -3624,7 +3729,7 @@ async function habitTick(id) {
 }
 let tkChecklist = [];
 function openTaskSheet(id) {
-  if (!id && !myCtx().length) return toast("No task access yet");
+  if (!id && !myCtx().length) return toast(T("No task access yet", "Сè уште немаш пристап до задачи"));
   const t = id ? state.tasks.find((x) => x.id === id) : { context: defaultCtx(), due_date: todayStr() };
   tkChecklist = JSON.parse(JSON.stringify((t && t.checklist) || []));
   const today = todayStr();
@@ -3648,7 +3753,7 @@ function openTaskSheet(id) {
     <label>Title</label><input id="tk-title" value="${esc(t.title || "")}" placeholder="e.g. Standup · Order cameras"
       enterkeyhint="done" onkeydown="tkTitleKey(event,'${id || ""}')">
     <label>Context</label>
-    <div class="chips wrap" id="tk-ctx">${myCtx().map((c) =>
+    <div class="chips" id="tk-ctx">${myCtx().map((c) =>
       `<button class="chip ${t.context === c ? "on" : ""}" data-c="${c}"
         onclick="this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));this.classList.add('on');togglePersonalOwner()"><span class="led ${c}"></span>${CTX[c]}</button>`).join("")}</div>
     ${(state.perm.personalAccess || []).length ? `<div id="tk-owner-row" style="display:none">
@@ -3668,7 +3773,7 @@ function openTaskSheet(id) {
     <!-- with a time, the reminder sits right here: it used to hide under More options -->
     <div id="tk-rem-row" style="display:none">
       <label>${T("Remind me", "Потсети ме")}</label>
-      <div class="chips wrap" id="tk-before" ${id ? "" : 'data-fresh="1"'}>
+      <div class="chips" id="tk-before" ${id ? "" : 'data-fresh="1"'}>
         ${REMIND.map(([v, l]) => `<button class="chip ${remindNow === v ? "on" : ""}" data-b="${v}"
           onclick="this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));this.classList.add('on');delete this.parentNode.dataset.fresh;tkRemChanged()">${l}</button>`).join("")}
       </div>
@@ -3703,7 +3808,7 @@ function openTaskSheet(id) {
     </div>
     <div id="tk-days" style="display:none">
       <label>Repeat on</label>
-      <div class="chips wrap" id="tk-dow">${[1, 2, 3, 4, 5, 6, 0].map((i) =>
+      <div class="chips" id="tk-dow">${[1, 2, 3, 4, 5, 6, 0].map((i) =>
         `<button class="chip ${recurDays(t).includes(i) ? "on" : ""}" data-d="${i}"
           onclick="this.classList.toggle('on')">${wd(new Date(2026, 0, 4 + i))}</button>`).join("")}</div>
     </div>
@@ -3792,12 +3897,12 @@ function renderTkImg() {
 function pickTaskImage(input) {
   const f = input.files && input.files[0];
   if (!f) return;
-  if (f.size > 12 * 1024 * 1024) return toast("Photo too large");
+  if (f.size > 12 * 1024 * 1024) return toast(T("Photo too large", "Сликата е преголема"));
   const fr = new FileReader();
   fr.onload = () => {
     const im = new Image();
     im.onload = () => { tkImg = { mode: "new", thumb: imgResize(im, 72, 0.6), full: imgResize(im, 900, 0.75) }; renderTkImg(); };
-    im.onerror = () => toast("Could not read that image");
+    im.onerror = () => toast(T("Could not read that image", "Сликата не може да се прочита"));
     im.src = fr.result;
   };
   fr.readAsDataURL(f);
@@ -3814,21 +3919,21 @@ function applyTemplate(tid) {
   if (!$("tk-title").value.trim()) $("tk-title").value = tp.name;
   if (tp.notes && !$("tk-notes").value.trim()) $("tk-notes").value = tp.notes;
   renderCl("");
-  toast("Checklist from " + tp.name);
+  toast(T("Checklist from ", "Листа од ") + tp.name);
 }
 async function saveAsTemplate() {
   const items = tkChecklist.filter((c) => (c.text || "").trim());
-  if (!items.length) return toast("Add some checklist items first");
-  const name = await askText("Name for this template", $("tk-title").value.trim() || "Checklist");
+  if (!items.length) return toast(T("Add some checklist items first", "Прво додај ставки во листата"));
+  const name = await askText(T("Name for this template", "Име за шаблонот"), $("tk-title").value.trim() || T("Checklist", "Листа"));
   if (!name) return;
   try {
     await dbq(db.from("task_templates").insert({
       name: name.trim(), context: $("tk-ctx").querySelector(".chip.on").dataset.c,
       checklist: items.map((c) => ({ text: c.text, done: false })),
       notes: $("tk-notes").value.trim() || null,
-    }), "Template not saved");
+    }), T("Template not saved", "Шаблонот не е зачуван"));
   } catch { return; }
-  await refreshAll(["templates"]); toast("Template saved");
+  await refreshAll(["templates"]); toast(T("Template saved", "Шаблонот е зачуван"));
 }
 function toggleMore(id) {
   const el = $(id);
@@ -3953,7 +4058,7 @@ async function saveTask(id) {
     notes: $("tk-notes").value.trim() || null,
     checklist: tkChecklist.filter((it) => it.text.trim()).length ? tkChecklist.filter((it) => it.text.trim()) : null,
   };
-  if (!row.title) return toast("Enter a title");
+  if (!row.title) return toast(T("Enter a title", "Внеси наслов"));
   // the server sends a task's reminder once a day; moved to a new time, it
   // must be free to come again at that time
   const was = id ? state.tasks.find((x) => x.id === id) : null;
@@ -4023,7 +4128,7 @@ function renderHistory() {
       <span class="led ${t.context}"></span>
       <span class="t-title">${esc(t.title)}${r.rec ? '<span class="rec"> ↻</span>' : ""}</span>
       ${r.rec ? "" : `<button class="btn sm ghost" onclick="restoreTask('${t.id}')">${T("Restore", "Врати")}</button>
-      <button style="color:var(--danger);font-size:17px;padding:4px" onclick="histDelTask('${t.id}')" aria-label="delete">✕</button>`}
+      <button style="color:var(--danger);font-size:17px;padding:4px" onclick="histDelTask('${t.id}')" aria-label="${T("Delete", "Избриши")}">✕</button>`}
     </div>`;
   }
   list.innerHTML = html;
@@ -4033,7 +4138,7 @@ function restoreTask(id) {
   renderHistory(); renderToday(); updateBadges(); toast(T("Restored to today", "Вратено на денес"));
 }
 async function histDelTask(id) {
-  if (!await ask("Delete this task permanently?")) return;
+  if (!await ask(T("Delete this task permanently?", "Да се избрише задачата засекогаш?"))) return;
   taskSave([{ t: "tasks", do: "delete", id }]);
   renderHistory(); renderToday();
 }
@@ -4248,7 +4353,7 @@ async function openArticleDetail(id) {
     ${(movs || []).map((m) => `<div class="mov">
       <span><b class="mono" style="color:${m.type === "in" || (m.type === "corr" && m.qty >= 0) ? "var(--personal)" : "var(--danger)"}">${
         m.type === "in" ? "+" : m.type === "out" ? "−" : m.qty >= 0 ? "+" : "−"}${fmt(Math.abs(m.qty))}</b>${m.type === "corr" ? ` <span class="muted">${T("count", "попис")}</span>` : ""}
-        ${esc(m.note || m.ref || "")}${authorTag(m.created_by)}</span>
+        ${esc(ownNote(m.note || m.ref))}${authorTag(m.created_by)}</span>
       <span class="muted">${dmy(m.created_at)}</span></div>`).join("")
       || `<p class="muted">${T("No movements.", "Нема движења.")}</p>`}
   `);
@@ -4347,11 +4452,11 @@ function moveSheet(id, type) {
   const a = state.stock.find((x) => x.id === id);
   openSheet(`
     <h2>${type === "in" ? T("Stock in", "Влез во магацин") : T("Stock out", "Излез од магацин")} — ${esc(a.name)}</h2>
-    <label>Quantity (${unitLbl(a.unit)})</label><input id="mv-qty" type="number" inputmode="decimal" min="0" step="any">
-    <label>Note (opt.)</label><input id="mv-note" placeholder="e.g. purchase · site Markovski">
+    <label>${T("Quantity", "Количина")} (${unitLbl(a.unit)})</label><input id="mv-qty" type="number" inputmode="decimal" min="0" step="any">
+    <label>Note (opt.)</label><input id="mv-note" placeholder="${T("e.g. purchase · site Markovski", "пр. набавка · објект Марковски")}">
     <div class="row" style="margin-top:12px${seesCosts() ? "" : ";display:none"}">
       <button class="clbox" id="mv-cash" onclick="mvCashToggle(${type === "in" ? (a.purchase_price || 0) : (a.sell_price || 0)})"></button>
-      <span>${type === "in" ? "Paid in cash — withdraw from register" : "Cash sale — add to register"}</span>
+      <span>${type === "in" ? T("Paid in cash — withdraw from register", "Платено во кеш — извади од каса") : T("Cash sale — add to register", "Продажба во кеш — внеси во каса")}</span>
     </div>
     <div id="mv-cash-amt" style="display:none">
       <label>Cash amount (ден.)</label><input id="mv-amt" type="number" inputmode="decimal" min="0" step="any">
@@ -4362,22 +4467,22 @@ function moveSheet(id, type) {
 }
 async function saveMove(id, type) {
   const qty = parseFloat($("mv-qty").value);
-  if (!qty || qty <= 0) return toast("Enter a quantity");
+  if (!qty || qty <= 0) return toast(T("Enter a quantity", "Внеси количина"));
   const cashOn = $("mv-cash").classList.contains("on");
   const cashAmt = parseFloat($("mv-amt").value) || 0;
-  if (cashOn && cashAmt <= 0) return toast("Enter the cash amount");
+  if (cashOn && cashAmt <= 0) return toast(T("Enter the cash amount", "Внеси го износот во кеш"));
   const a = state.stock.find((x) => x.id === id);
   try {
-    const mov = await dbq(db.from("movements").insert({ article_id: id, type, qty, note: $("mv-note").value.trim() || null }).select().single(), "Movement not saved");
+    const mov = await dbq(db.from("movements").insert({ article_id: id, type, qty, note: $("mv-note").value.trim() || null }).select().single(), T("Movement not saved", "Движењето не е зачувано"));
     if (cashOn) {
       await dbq(db.from("elaks_cash").insert({
         amount: (type === "out" ? 1 : -1) * cashAmt,
         note: (type === "out" ? "Sale: " : "Purchase: ") + a.name,
         movement_id: mov.id,
-      }), "Cash entry not saved");
+      }), T("Cash entry not saved", "Ставката во каса не е зачувана"));
     }
   } catch { return; }
-  closeSheet(); await refreshAll(["stock", "cash", "cashTotal"]); renderInv(); toast(type === "in" ? "Received" : "Issued");
+  closeSheet(); await refreshAll(["stock", "cash", "cashTotal"]); renderInv(); toast(type === "in" ? T("Received", "Примено") : T("Issued", "Издадено"));
 }
 function mvCashToggle(unitPrice) {
   const box = $("mv-cash");
@@ -4424,11 +4529,11 @@ const authorTag = (uid) => (!uid || uid === state.uid) ? ""
   : ` <span class="who" title="${esc(personName(uid))}">${initials(personName(uid))}</span>`;
 const authorLine = (uid, when) => {
   const who = (!uid || uid === state.uid) ? "you" : personName(uid);
-  return `<div class="muted" style="font-size:12px">Added by ${esc(who)}${when ? " · " + dmyTime(when) : ""}</div>`;
+  return `<div class="muted" style="font-size:12px">${T("Added by", "Внел/а")} ${esc(who)}${when ? " · " + dmyTime(when) : ""}</div>`;
 };
 const personName = (uid) => {
   const p = state.people.find((x) => x.user_id === uid);
-  return p ? (p.display_name || "Unnamed") : "";
+  return p ? (p.display_name || T("Unnamed", "Без име")) : "";
 };
 const SKEL = (n = 3, cls = "") => Array.from({ length: n }, () => `<div class="skel ${cls}"></div>`).join("");
 const initials = (s) => (s || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
@@ -4467,13 +4572,13 @@ async function openCashSheet() {
       <span class="mono" style="color:var(--danger)">−${fmt(Math.abs(outSum))} ден.</span></div>
     <div class="row bankrow"><span class="muted nw">Month result</span>
       <span class="mono"><b>${fmt(inSum + outSum)} ден.</b></span></div>
-    <div class="sec">Entries <span class="muted" style="font-weight:400">· tap to edit</span></div>
+    <div class="sec">Entries <span class="muted" style="font-weight:400">· ${T("tap to edit", "допри за измена")}</span></div>
     ${failed ? '<p class="muted">Could not load this month — check your connection.</p>' : ""}
     ${rows.map((e) => {
       const v = parseFloat(e.amount) || 0;
       return `<div class="mov tapp" role="button" tabindex="0" onclick="openCashEntry('${e.id}')">
         <span><b class="mono" style="color:${v >= 0 ? "var(--personal)" : "var(--danger)"}">${v >= 0 ? "+" : "−"}${fmt(Math.abs(v))}</b>
-          ${esc(e.note || "")}${e.movement_id ? ' <span class="muted">· stock</span>' : ""}${e.offer_id ? ' <span class="muted">· offer</span>' : ""}${authorTag(e.created_by)}</span>
+          ${esc(ownNote(e.note))}${e.movement_id ? ` <span class="muted">· ${T("stock", "магацин")}</span>` : ""}${e.offer_id ? ` <span class="muted">· ${T("offer", "понуда")}</span>` : ""}${authorTag(e.created_by)}</span>
         <span class="muted">${new Date(e.created_at).getDate()}. ›</span></div>`;
     }).join("") || (failed ? "" : '<p class="muted">No entries this month.</p>')}
   `);
@@ -4486,24 +4591,24 @@ function shiftCashMonth(dir) {
 }
 function cashAdjustSheet(dir) {
   openSheet(`
-    <h2>${dir > 0 ? "Add cash" : "Withdraw cash"}</h2>
+    <h2>${dir > 0 ? T("Add cash", "Внеси пари") : T("Withdraw cash", "Извади пари")}</h2>
     <label>Amount (ден.)</label><input id="ch-amt" type="number" inputmode="decimal" min="0" step="any">
-    <label>Note (opt.)</label><input id="ch-note" placeholder="${dir > 0 ? "e.g. starting amount" : "e.g. to bank · supplier payment"}">
+    <label>Note (opt.)</label><input id="ch-note" placeholder="${dir > 0 ? T("e.g. starting amount", "пр. почетна состојба") : T("e.g. to bank · supplier payment", "пр. во банка · плаќање на добавувач")}">
     <button class="btn" onclick="saveCashAdjust(${dir})">Confirm</button>
   `);
   setTimeout(() => $("ch-amt").focus(), 250);
 }
 async function saveCashAdjust(dir) {
   const amt = parseFloat($("ch-amt").value);
-  if (!amt || amt <= 0) return toast("Enter an amount");
-  try { await dbq(db.from("elaks_cash").insert({ amount: dir * amt, note: $("ch-note").value.trim() || null }), "Not saved"); } catch { return; }
+  if (!amt || amt <= 0) return toast(T("Enter an amount", "Внеси износ"));
+  try { await dbq(db.from("elaks_cash").insert({ amount: dir * amt, note: $("ch-note").value.trim() || null }), T("Not saved", "Не е зачувано")); } catch { return; }
   closeSheet(); await refreshAll(["cash", "cashTotal"]); render();
   setTimeout(openCashSheet, 240);
 }
 let cashDir = 1;
 function openCashEntry(id) {
   const e = state.cash.find((x) => x.id === id);
-  if (!e) return toast("Entry not found");
+  if (!e) return toast(T("Entry not found", "Ставката ја нема"));
   const v = parseFloat(e.amount) || 0;
   cashDir = v >= 0 ? 1 : -1;
   openSheet(`
@@ -4512,13 +4617,13 @@ function openCashEntry(id) {
     ${authorLine(e.created_by)}
     <label>Type</label>
     <div class="chips" id="ce-dir">
-      <button class="chip ${cashDir > 0 ? "on" : ""}" onclick="setCashDir(1)">+ Money in</button>
-      <button class="chip ${cashDir < 0 ? "on" : ""}" onclick="setCashDir(-1)">− Money out</button>
+      <button class="chip ${cashDir > 0 ? "on" : ""}" onclick="setCashDir(1)">+ ${T("Money in", "Влез")}</button>
+      <button class="chip ${cashDir < 0 ? "on" : ""}" onclick="setCashDir(-1)">− ${T("Money out", "Излез")}</button>
     </div>
     <label>Amount (ден.)</label>
     <input id="ce-amt" type="number" inputmode="decimal" min="0" step="any" value="${Math.abs(v)}">
     <label>Note</label><input id="ce-note" value="${esc(e.note || "")}">
-    ${e.movement_id ? '<p class="muted">This entry came from a stock movement. Changing it here only corrects the money — the stock stays as it was.</p>' : ""}
+    ${e.movement_id ? `<p class="muted">${T("This entry came from a stock movement. Changing it here only corrects the money — the stock stays as it was.", "Оваа ставка дошла од движење во магацин. Измената тука ги поправа само парите — залихата останува иста.")}</p>` : ""}
     <button class="btn" onclick="saveCashEntry('${id}')">Save</button>
     <button class="btn danger" onclick="delCashEntry('${id}', ${e.movement_id ? "true" : "false"})">Delete entry</button>
   `);
@@ -4529,21 +4634,21 @@ function setCashDir(d) {
 }
 async function saveCashEntry(id) {
   const amt = parseFloat($("ce-amt").value);
-  if (!amt || amt <= 0) return toast("Enter an amount");
+  if (!amt || amt <= 0) return toast(T("Enter an amount", "Внеси износ"));
   const row = { amount: cashDir * Math.abs(amt), note: $("ce-note").value.trim() || null };
-  try { await dbq(db.from("elaks_cash").update(row).eq("id", id), "Not saved"); } catch { return; }
+  try { await dbq(db.from("elaks_cash").update(row).eq("id", id), T("Not saved", "Не е зачувано")); } catch { return; }
   closeSheet(); await refreshAll(["cash", "cashTotal"]); render();
-  setTimeout(openCashSheet, 240); toast("Entry updated");
+  setTimeout(openCashSheet, 240); toast(T("Entry updated", "Ставката е сменета"));
 }
 async function delCashEntry(id, linked) {
   const row = state.cash.find((x) => x.id === id);
-  const extra = linked ? "\n\nThe stock movement it came from will stay — remove that separately if it was also wrong." : "";
+  const extra = linked ? T("\n\nThe stock movement it came from will stay — remove that separately if it was also wrong.", "\n\nДвижењето во магацин од кое дошла останува — отстрани го посебно ако и тоа било погрешно.") : "";
   // one tied to a stock movement asks, as undoing it here would not undo that
-  if ((linked || !row) && !await ask("Delete this cash entry?" + extra)) return;
+  if ((linked || !row) && !await ask(T("Delete this cash entry?", "Да се избрише ставката од касата?") + extra)) return;
   if (row) return void await deleteUndoable("elaks_cash", row, T("Entry deleted", "Ставката е избришана"), ["cash", "cashTotal"]);
-  try { await dbq(db.from("elaks_cash").delete().eq("id", id), "Not deleted"); } catch { return; }
+  try { await dbq(db.from("elaks_cash").delete().eq("id", id), T("Not deleted", "Не е избришано")); } catch { return; }
   closeSheet(); await refreshAll(["cash", "cashTotal"]); render();
-  setTimeout(openCashSheet, 240); toast("Entry deleted");
+  setTimeout(openCashSheet, 240); toast(T("Entry deleted", "Ставката е избришана"));
 }
 let arImg = { mode: "keep", thumb: null, full: null };
 let arPreset = null;          // what a picture read, filled in for checking
@@ -4585,11 +4690,11 @@ function openArticleSheet(id, preset) {
       <span class="muted nw" id="ar-margin" style="align-self:center;font-size:12.5px"></span>
     </div>` : ""}
     ${articleCamBlock(a)}
-    <label>ДДВ rate</label>
+    <label>${T("ДДВ rate", "Стапка на ДДВ")}</label>
     <div class="chips" id="ar-vat">
       ${VAT_RATES.map((r) => `<button class="chip ${(a.vat_rate ?? 18) == r ? "on" : ""}" onclick="setArVat(${r})">${r}%</button>`).join("")}
     </div>
-    <p class="muted" style="font-size:12.5px">Prices are entered with ДДВ included. The base and ДДВ are worked out from them.</p>
+    <p class="muted" style="font-size:12.5px">${T("Prices are entered with ДДВ included. The base and ДДВ are worked out from them.", "Цените се внесуваат со ДДВ. Основата и ДДВ се пресметуваат од нив.")}</p>
     <label>${T("Supplier", "Добавувач")}</label>
     ${supplierSelect("ar-sup", a.supplier || "")}
     <label>Photo (appears in offers)</label>
@@ -4900,7 +5005,7 @@ async function loadPriceHistory(articleId) {
   const move = first && last !== first ? Math.round(((last - first) / first) * 100) : 0;
   el.innerHTML = `<div class="sec">Purchase price history</div>
     ${rows.length > 1 && move ? `<p class="muted" style="font-size:12.5px">
-      ${move > 0 ? "Up" : "Down"} ${Math.abs(move)}% since ${dmy(rows[rows.length - 1].bought_on)}</p>` : ""}
+      ${move > 0 ? T("Up", "Поскапено") : T("Down", "Поевтинето")} ${Math.abs(move)}% ${T("since", "од")} ${dmy(rows[rows.length - 1].bought_on)}</p>` : ""}
     ${rows.map((r, i) => `<div class="mov">
       <span>${dmy(r.bought_on)}${r.supplier ? " · " + esc(r.supplier) : ""}${r.doc_no ? " · " + esc(r.doc_no) : ""}</span>
       <span class="mono">${fmt(r.price)}${i === 0 ? " ден. ←" : " ден."}</span></div>`).join("")}`;
@@ -4912,7 +5017,7 @@ function openMergeSheet(fromId) {
   if (!a) return;
   openSheet(`
     <h2>Merge duplicate</h2>
-    <p class="muted">Everything from <b>${esc(a.name)}</b> — stock movements and price history — moves into the article you pick. This one is then retired.</p>
+    <p class="muted">${T("Everything from", "Сè од")} <b>${esc(a.name)}</b> ${T("— stock movements and price history — moves into the article you pick. This one is then retired.", "— движењата и историјата на цени — се префрла во артиклот што ќе го избереш. Овој потоа се деактивира.")}</p>
     <input id="mg-search" placeholder="Search the article to keep…" oninput="renderMergePicker('${fromId}')">
     <div id="mg-list"></div>`);
   renderMergePicker(fromId);
@@ -4929,16 +5034,17 @@ function renderMergePicker(fromId) {
   $("mg-list").innerHTML = list.length
     ? list.map((x) => `<div class="card row" role="button" tabindex="0" onclick="doMerge('${fromId}','${x.id}')">
         <div style="flex:1"><b>${esc(x.name)}</b>
-          <div class="muted">${esc(x.code || "")}${x.code ? " · " : ""}stock ${fmt(x.stock)}${seesCosts() ? ` · last cost ${fmt(x.purchase_price)} ден.` : ""}</div></div>
+          <div class="muted">${esc(x.code || "")}${x.code ? " · " : ""}${T("stock", "залиха")} ${fmt(x.stock)}${seesCosts() ? ` · ${T("last cost", "последна набавна")} ${fmt(x.purchase_price)} ден.` : ""}</div></div>
         <span class="muted">keep this ›</span></div>`).join("")
     : '<p class="muted">Nothing similar found — type part of the name above.</p>';
 }
 async function doMerge(fromId, toId) {
   const a = state.stock.find((x) => x.id === fromId), b = state.stock.find((x) => x.id === toId);
-  if (!await ask(`Merge "${a.name}" into "${b.name}"?\n\nStock becomes ${fmt((a.stock || 0) + (b.stock || 0))}. This cannot be undone from the app.`)) return;
-  try { await dbq(db.rpc("merge_articles", { p_from: fromId, p_to: toId }), "Not merged"); } catch { return; }
+  if (!await ask(T(`Merge "${a.name}" into "${b.name}"?\n\nStock becomes ${fmt((a.stock || 0) + (b.stock || 0))}. This cannot be undone from the app.`,
+    `Да се спои „${a.name}“ со „${b.name}“?\n\nЗалихата станува ${fmt((a.stock || 0) + (b.stock || 0))}. Ова не може да се врати од апликацијата.`))) return;
+  try { await dbq(db.rpc("merge_articles", { p_from: fromId, p_to: toId }), T("Not merged", "Не се споени")); } catch { return; }
   closeSheet(); await refreshAll(["stock"]); render();
-  toast("Merged into " + b.name);
+  toast(T("Merged into ", "Споено со ") + b.name);
 }
 
 /* ---------- spotting duplicates in the list ---------- */
@@ -4969,7 +5075,7 @@ function openDuplicates() {
   openSheet(`<h2>Possible duplicates</h2>
     ${groups.length ? groups.map((g) => `<div class="card">
       ${g.map((a) => `<div class="mov"><span><b>${esc(a.name)}</b>
-        <div class="muted">${esc(a.code || a.supplier_code || "")} · stock ${fmt(a.stock)}${seesCosts() ? ` · ${fmt(a.purchase_price)} ден.` : ""}</div></span>
+        <div class="muted">${esc(a.code || a.supplier_code || "")} · ${T("stock", "залиха")} ${fmt(a.stock)}${seesCosts() ? ` · ${fmt(a.purchase_price)} ден.` : ""}</div></span>
         <button class="chip" onclick="openMergeSheet('${a.id}')">Merge…</button></div>`).join("")}
     </div>`).join("")
     : '<p class="muted">None found — every article looks distinct.</p>'}`);
@@ -4978,14 +5084,14 @@ function openDuplicates() {
 function pickArticleImage(input) {
   const f = input.files && input.files[0];
   if (!f) return;
-  if (f.size > 12 * 1024 * 1024) return toast("Photo too large");
+  if (f.size > 12 * 1024 * 1024) return toast(T("Photo too large", "Сликата е преголема"));
   const fr = new FileReader();
   fr.onload = () => {
     const im = new Image();
     im.onload = () => {
       if (setArticlePhoto(im)) toast(T("White background removed", "Белата позадина е отстранета"));
     };
-    im.onerror = () => toast("Could not read that image");
+    im.onerror = () => toast(T("Could not read that image", "Сликата не може да се прочита"));
     im.src = fr.result;
   };
   fr.readAsDataURL(f);
@@ -5036,7 +5142,7 @@ function articleCamBlock(a) {
       T("read from the name and code. Setting it by hand needs the database update (0008).", "прочитано од името и шифрата. За рачно поставување треба ажурирање на базата (0008).")}</p>` : "";
   }
   return `<label>${T("Camera / recorder", "Камера / рекордер")}</label>
-    <div class="chips" id="ar-cam" style="flex-wrap:wrap">
+    <div class="chips" id="ar-cam">
       ${[["", T("From the name", "Од името") + (autoTxt ? ` (${autoTxt})` : "")], ["ip", "IP"], ["turbo", "Turbo HD"], ["none", T("Neither", "Ниту едно")]]
         .map(([v, l]) => `<button class="chip ${arCam === v ? "on" : ""}" data-v="${v}" onclick="setArCam('${v}')">${esc(l)}</button>`).join("")}
     </div>
@@ -5065,7 +5171,7 @@ async function saveArticle(id) {
     const mp = parseFloat(String($("ar-mp").value).replace(",", "."));
     row.mp = mp > 0 ? mp : null;
   }
-  if (!row.name) return toast("Enter a name");
+  if (!row.name) return toast(T("Enter a name", "Внеси име"));
   // the shop's own code, read off the picture, where the article had none
   const pic = arPreset;
   if (pic && pic.supplier_code) {
@@ -5076,17 +5182,17 @@ async function saveArticle(id) {
   if (arImg.mode === "remove") row.image_thumb = null;
   try {
     let artId = id;
-    if (id) await dbq(db.from("articles").update(row).eq("id", id), "Article not saved");
-    else artId = (await dbq(db.from("articles").insert(row).select().single(), "Article not saved")).id;
-    if (arImg.mode === "new") await dbq(db.from("article_images").upsert({ article_id: artId, data: arImg.full }, { onConflict: "article_id" }), "Photo not saved");
-    if (arImg.mode === "remove") await dbq(db.from("article_images").delete().eq("article_id", artId), "Photo not removed");
+    if (id) await dbq(db.from("articles").update(row).eq("id", id), T("Article not saved", "Артиклот не е зачуван"));
+    else artId = (await dbq(db.from("articles").insert(row).select().single(), T("Article not saved", "Артиклот не е зачуван"))).id;
+    if (arImg.mode === "new") await dbq(db.from("article_images").upsert({ article_id: artId, data: arImg.full }, { onConflict: "article_id" }), T("Photo not saved", "Сликата не е зачувана"));
+    if (arImg.mode === "remove") await dbq(db.from("article_images").delete().eq("article_id", artId), T("Photo not removed", "Сликата не е отстранета"));
   } catch { return; }
-  closeSheet(); await refreshAll(["stock"]); renderInv(); toast("Saved");
+  closeSheet(); await refreshAll(["stock"]); renderInv(); toast(T("Saved", "Зачувано"));
   if (pic && pic.pic != null) backToProductRead(id ? "updated" : "added");
 }
 async function delArticle(id) {
-  if (!await ask("Deactivate this article?")) return;
-  try { await dbq(db.from("articles").update({ active: false }).eq("id", id), "Not deactivated"); } catch { return; }
+  if (!await ask(T("Deactivate this article?", "Да се деактивира артиклот?"))) return;
+  try { await dbq(db.from("articles").update({ active: false }).eq("id", id), T("Not deactivated", "Не е деактивирано")); } catch { return; }
   closeSheet(); await refreshAll(["stock"]); renderInv();
 }
 
@@ -5107,21 +5213,65 @@ const ELAKS_SECTIONS = () => [["work", T("Work", "Работа")], ["off", T("Of
   ["job", T("Jobs", "Работи")], ["invoice", T("Invoices", "Фактури")], ["inv", T("Stock", "Магацин")],
   ["pur", T("Purchases", "Набавки")], ["cli", T("Clients", "Клиенти")], ["plans", T("Plans", "Планови")], ["sup", T("Suppliers", "Добавувачи")],
   ["doc", T("Documents", "Документи")]].filter(([v]) => seesCosts() || (v !== "pur" && v !== "sup"));
+// Five of them stay on the bar, the rest are under More — all ten took three rows on a phone.
+// Which five is each phone's own choice (More → Change the menu).
+const ELAKS_FIVE = ["work", "off", "job", "inv", "plans"];
+function elaksBar() {
+  let kept = null;
+  try { kept = JSON.parse(localStorage.getItem("centrala_elaks_bar")); } catch { /* the usual five */ }
+  const all = ELAKS_SECTIONS().map(([v]) => v);
+  return all.filter((v) => (Array.isArray(kept) ? kept : ELAKS_FIVE).includes(v)).slice(0, 5);
+}
+function goElaks(v) { state.elaksView = v; if (sheetOpen) closeSheet(); renderElaks(); }
+// what is worth knowing before opening one
+function elaksHint(v) {
+  const n = (k, one, many) => (k ? T(`${k} ${k === 1 ? one[0] : many[0]}`, `${k} ${k === 1 ? one[1] : many[1]}`) : "");
+  if (v === "invoice") { const k = state.invoices.filter((i) => !i.cancelled && !i.paid_on).length; return n(k, ["unpaid", "неплатена"], ["unpaid", "неплатени"]); }
+  if (v === "pur") { const k = state.purchases.filter((x) => purPending(x).length).length; return n(k, ["to arrive", "се чека"], ["to arrive", "се чекаат"]); }
+  if (v === "job") { const k = state.jobs.filter((j) => j.scheduled_on === todayStr() && j.status !== "done").length; return n(k, ["today", "денес"], ["today", "денес"]); }
+  const len = { off: state.offers, inv: state.stock, cli: state.clients, plans: state.plans, sup: state.suppliers, doc: state.docs }[v];
+  return len && len.length ? String(len.length) : "";
+}
+let elaksPick = null;                     // the five being chosen
+function openElaksMore(pick) {
+  elaksPick = pick ? elaksBar() : null;
+  drawElaksMore();
+}
+function drawElaksMore() {
+  const bar = elaksPick || elaksBar();
+  const list = ELAKS_SECTIONS().filter(([v]) => elaksPick || !bar.includes(v));
+  openSheet(`<h2>${elaksPick ? T("Choose the five for the top row", "Избери пет за горниот ред") : T("More in Elaks", "Повеќе во Елакс")}</h2>
+    ${elaksPick ? `<p class="muted">${T(`Chosen: ${bar.length} of 5. The others stay under More.`, `Избрани: ${bar.length} од 5. Другите остануваат во „Повеќе“.`)}</p>` : ""}
+    <div class="elgrid">${list.map(([v, l]) => elaksPick
+      ? `<button class="eltile ${bar.includes(v) ? "on" : ""}" aria-pressed="${bar.includes(v)}" onclick="elaksPin('${v}')">${l}<small>${bar.includes(v) ? T("in the top row", "во горниот ред") : T("under More", "во „Повеќе“")}</small></button>`
+      : `<button class="eltile ${state.elaksView === v ? "on" : ""}" onclick="goElaks('${v}')">${l}<small>${elaksHint(v) || "&nbsp;"}</small></button>`).join("")}</div>
+    ${elaksPick
+      ? `<button class="btn" onclick="elaksPinDone()">${T("Done", "Готово")}</button>
+         <button class="btn ghost" onclick="elaksPick=ELAKS_FIVE.slice();drawElaksMore()">${T("As it was at first", "Како на почеток")}</button>`
+      : `<button class="btn ghost" style="margin-top:16px" onclick="openElaksMore(true)">${T("Change the menu", "Смени го менито")}</button>`}`);
+}
+function elaksPin(v) {
+  if (elaksPick.includes(v)) elaksPick = elaksPick.filter((x) => x !== v);
+  else if (elaksPick.length >= 5) return toast(T("Five are chosen — take one off first", "Избрани се пет — прво тргни една"));
+  else elaksPick.push(v);
+  drawElaksMore();
+}
+function elaksPinDone() {
+  if (!elaksPick.length) return toast(T("Choose at least one", "Избери барем една"));
+  try { localStorage.setItem("centrala_elaks_bar", JSON.stringify(elaksPick)); } catch { /* the usual five next time */ }
+  elaksPick = null; closeSheet(); renderElaks();
+}
 function renderElaks() {
   if (!ELAKS_SECTIONS().some(([v]) => v === state.elaksView)) state.elaksView = "work";
   try { localStorage.setItem("centrala_elaks_view", state.elaksView); } catch { /* opens on Work next time */ }
-  const bar = $("elaks-tabs");
-  // replacing the buttons resets the strip to the start; keep where it was
-  const kept = bar.scrollLeft;
-  bar.innerHTML = ELAKS_SECTIONS().map(([v, l]) => `<button role="tab" aria-selected="${state.elaksView === v}"
-    class="${state.elaksView === v ? "on" : ""}" onclick="state.elaksView='${v}';renderElaks()">${l}</button>`).join("");
-  bar.scrollLeft = kept;
-  // and if the chosen section is under the fade or past the edge, bring it in
-  const on = bar.querySelector(".on");
-  if (on) {
-    const right = on.offsetLeft + on.offsetWidth + 32 - bar.clientWidth;
-    if (right > bar.scrollLeft) bar.scrollLeft = right;
-    else if (on.offsetLeft - 16 < bar.scrollLeft) bar.scrollLeft = Math.max(0, on.offsetLeft - 16);
+  const bar = elaksBar(), now = ELAKS_SECTIONS().find(([v]) => v === state.elaksView), under = !bar.includes(state.elaksView);
+  $("elaks-tabs").innerHTML = ELAKS_SECTIONS().filter(([v]) => bar.includes(v)).map(([v, l]) => `<button role="tab" aria-selected="${state.elaksView === v}"
+    class="${state.elaksView === v ? "on" : ""}" onclick="goElaks('${v}')">${l}</button>`).join("")
+    + `<button class="elmore ${under ? "on" : ""}" aria-haspopup="true" aria-label="${T("More", "Повеќе")}" onclick="openElaksMore()"><span class="w">${T("More", "Повеќе")} </span>▾</button>`;
+  // one opened from More is named in the bar above, so it is always clear where you are
+  if (state.tab === "elaks") {
+    $("bar-title").textContent = T("Elaks", "Елакс") + (under ? " · " + now[1] : "");
+    $("bar-title").parentNode.classList.toggle("named", under);
   }
   $("el-body-inv").style.display = state.elaksView === "inv" ? "" : "none";
   $("el-body-off").style.display = state.elaksView === "off" ? "" : "none";
@@ -5343,7 +5493,7 @@ function renderPicker() {
     <div class="card art" role="button" tabindex="0" onclick="addOfferItem('${a.id}')">
       <span class="led ${stockLed(a)}"></span>
       ${a.image_thumb ? `<img class="thumb" src="${a.image_thumb}" alt="">` : ""}
-      <div class="a-name"><b>${esc(a.name)}</b><span>${tag ? `<b class="cam-tag">${esc(tag)}</b> · ` : ""}stock: ${fmt(a.stock)} ${unitLbl(a.unit)} · ${fmt(a.sell_price)} ден.</span></div>
+      <div class="a-name"><b>${esc(a.name)}</b><span>${tag ? `<b class="cam-tag">${esc(tag)}</b> · ` : ""}${T("stock", "залиха")}: ${fmt(a.stock)} ${unitLbl(a.unit)} · ${fmt(a.sell_price)} ден.</span></div>
     </div>`; }).join("");
 }
 const articleItem = (a) => ({ article_id: a.id, name: a.name, specs: a.specs || "", unit: a.unit,
@@ -5525,7 +5675,7 @@ function updateTotal() {
   const pr = profitOf(offerItems);
   const pEl = $("of-profit");
   if (pEl) {
-    pEl.textContent = fmt(pr.value) + " ден." + (pr.pending ? " + meters" : "");
+    pEl.textContent = fmt(pr.value) + " ден." + (pr.pending ? T(" + meters", " + метри") : "");
     pEl.style.color = pr.value < 0 ? "var(--danger)" : "var(--personal)";
   }
   // each item's markup and gain — not the % box being typed in
@@ -5577,11 +5727,11 @@ async function saveOffer(id, generate, pdf, share, send) {
   };
   const showTotal = offerShowsTotal();
   if (state.offerTotalCol) row.show_total = showTotal;
-  if (!row.title) return toast("Enter a title");
-  if (!offerItems.length) return toast("Add items");
+  if (!row.title) return toast(T("Enter a title", "Внеси наслов"));
+  if (!offerItems.length) return toast(T("Add items", "Додај ставки"));
   let saved;
   try {
-    if (id) { await dbq(db.from("offers").update(row).eq("id", id), "Offer not saved"); saved = { ...row, id }; }
+    if (id) { await dbq(db.from("offers").update(row).eq("id", id), T("Offer not saved", "Понудата не е зачувана")); saved = { ...row, id }; }
     else {
       let ins = await db.from("offers").insert(row).select().single();
       if (ins.error && ins.error.code === "23505") {   // number collision → renumber and retry once
@@ -5604,7 +5754,7 @@ async function saveOffer(id, generate, pdf, share, send) {
   if (pdf) { await printOffer(saved); setTimeout(() => promptDeduct(saved.id), 500); return; }
   if (share) { await shareOffer(saved); return; }   // the stock question waits until it has gone
   if (send) { setTimeout(() => sendOfferMenu(saved.id), 260); return; }   // ...and so it does here
-  toast(genOk === false ? "Offer saved — document failed" : genOk ? "Offer saved · downloading .docx" : "Offer saved");
+  toast(genOk === false ? T("Offer saved — document failed", "Понудата е зачувана — документот не успеа") : genOk ? T("Offer saved · downloading .docx", "Понудата е зачувана · се презема .docx") : T("Offer saved", "Понудата е зачувана"));
   setTimeout(() => promptDeduct(saved.id), 400);
 }
 // What an offer's file is called once it leaves the app: the title you gave it,
@@ -5688,7 +5838,7 @@ async function printOffer(o) {
     toast(T('Choose "Save as PDF" in the print dialog', 'Избери „Зачувај како PDF" во дијалогот'));
   } catch (e) {
     console.error(e);
-    say("Could not build the PDF view: " + e.message);
+    say(T("Could not build the PDF view: ", "PDF не може да се направи: ") + e.message);
   }
 }
 
@@ -6471,12 +6621,23 @@ function newPlan(link) {
     title: link.title || "", in_offer: true, plan: planBlank() };
   startPlanner(row, null);
 }
+// the plan as kept on this phone, to look at; it is saved again once there is a signal
+async function openKeptPlan(id) {
+  const k = await moreGet("plan:" + id);
+  if (!k) return toast(T("No signal, and this plan is not kept on this phone", "Нема сигнал, а планот не е зачуван на овој телефон"));
+  startPlanner(k.row, k.img || null);
+  const drawnOn = k.img === null && k.row.plan && k.row.plan.bg;
+  toast(drawnOn ? T("No signal: the plan as last seen, without the picture under it", "Нема сигнал: планот како последно виден, без сликата под него")
+    : T("No signal: the plan as last seen", "Нема сигнал: планот како последно виден"));
+}
 async function openPlan(id) {
-  if (offlineNow()) return toast(T("No signal — the plan opens when there is one", "Нема сигнал — планот се отвора кога ќе има"));
+  if (offlineNow()) return openKeptPlan(id);
   const none = { data: null, error: { message: T("no answer", "нема одговор") } };
   const r = await within(20000, db.from("coverage_plans").select("*").eq("id", id).maybeSingle(), none);
+  if (r.error && netFailed({ ...r, timedOut: !r.status }) && await moreGet("plan:" + id)) return openKeptPlan(id);
   if (r.error || !r.data) return toast(T("That plan could not be opened", "Планот не може да се отвори") + (r.error ? " — " + plainError(r.error) : ""));
   const img = await within(20000, db.from("coverage_plan_images").select("data").eq("plan_id", id).maybeSingle(), { data: null });
+  morePut("plan:" + id, { row: r.data, img: img.data ? img.data.data : img.error ? null : "" });
   startPlanner(r.data, img.data ? img.data.data : null);
 }
 const planSubText = (c, o) => [c ? esc(c.name) : "", o ? esc(o.number) : ""].filter(Boolean).join(" · ") || T("not linked to a client yet", "сè уште не е врзан за клиент");
@@ -6500,8 +6661,8 @@ function startPlanner(row, bgUrl) {
         <button role="tab" data-l="cam" onclick="planLayer('cam')">${ICON.camera}${T("Cameras", "Камери")}</button>
         <button role="tab" data-l="alarm" onclick="planLayer('alarm')">${T("Alarm", "Аларм")}</button>
       </div>
-      <div class="chips wrap" id="pl-tool"></div>
-      <div class="chips wrap">
+      <div class="chips" id="pl-tool"></div>
+      <div class="chips">
         <button class="chip" id="pl-undo" onclick="planUndo()" disabled>↶ ${T("Undo", "Врати")}</button>
         <button class="chip" id="pl-lock" onclick="planLock()" aria-pressed="false"></button>
         <button class="chip" id="pl-night" onclick="planNight()">${T("Night", "Ноќ")}</button>
@@ -6867,9 +7028,7 @@ function planTray() {
     }
     const left = [...want].map(([id, n]) => ({ a: state.stock.find((x) => x.id === id), n: n - pe.p.alarm.filter((d) => d.article_id === id).length })).filter((x) => x.n > 0);
     const dev = pe.tool === "device" && !pe.trayArticle;
-    el.innerHTML = `${left.length ? `<div class="pl-trayrow wrap"><span class="muted nw">${T("On the offer", "Во понудата")}:</span>${left.map(({ a, n }) =>
-        `<button class="chip ${pe.trayArticle === a.id ? "on" : ""}" onclick="planAlarmArticle('${a.id}')">${esc(a.name)} × ${n}</button>`).join("")}</div>` : ""}
-      ${alarmGrid(dev ? pe.alarmType : null, false)}`;
+    el.innerHTML = planLeft(left) + alarmGrid(dev ? pe.alarmType : null, false);
     return;
   }
   const want = new Map();
@@ -6879,16 +7038,32 @@ function planTray() {
     want.set(a.id, (want.get(a.id) || 0) + (parseFloat(it.qty) || 1));
   }
   const left = [...want].map(([id, n]) => ({ a: state.stock.find((s) => s.id === id), n: n - pe.p.cams.filter((c) => c.article_id === id).length })).filter((x) => x.n > 0);
-  el.innerHTML = left.length ? `<div class="pl-trayrow"><span class="muted nw">${T("On the offer", "Во понудата")}:</span>${left.map(({ a, n }) =>
-    `<button class="chip ${pe.trayArticle === a.id ? "on" : ""}" onclick="planTrayPick('${a.id}')">${esc(a.name)} × ${n}</button>`).join("")}</div>` : "";
+  el.innerHTML = planLeft(left);
 }
+// What the offer still has to be placed: one line saying how much, opened to the products. Their names are
+// long; side by side they pushed the drawing off the screen, and in one row most of them were out of sight.
+function planLeft(left) {
+  if (!left.length) return "";
+  const open = pe.trayOpen ?? left.length < 3, on = left.find((x) => x.a.id === pe.trayArticle);
+  const n = left.reduce((s, x) => s + x.n, 0);
+  return `<div class="pl-left">
+    <button class="pl-lefttop" aria-expanded="${open}" onclick="planLeftToggle(${!open})"><span>${on && !open
+      ? T("Placing", "Се поставува") + `: <b>${esc(on.a.name)}</b> × ${on.n}`
+      : T(`On the offer, still to place: <b>${n}</b>`, `Од понудата, уште за поставување: <b>${n}</b>`)}</span><span class="muted">${open ? "▴" : "▾"}</span></button>
+    ${open ? left.map(({ a, n }) => `<button class="pl-leftrow ${pe.trayArticle === a.id ? "on" : ""}" onclick="planLeftPick('${a.id}')">
+      <span>${esc(a.name)}</span><b>× ${n}</b></button>`).join("") : ""}
+  </div>`;
+}
+function planLeftPick(id) { if (pe.layer === "alarm") planAlarmArticle(id); else planTrayPick(id); }
+function planLeftToggle(open) { pe.trayOpen = open; planTray(); }
 function planAlarmPick(ty) { planTool("device"); pe.alarmType = ty; pe.trayArticle = null; planTool("device"); }
 function planAlarmArticle(id) {
   const a = state.stock.find((x) => x.id === id);
   planTool("device"); pe.trayArticle = id; pe.alarmType = (a && alarmTypeOf(a)) || "pir";
+  if (pe.trayOpen) pe.trayOpen = false;         // chosen: the list closes and the drawing is in sight
   planTray(); $("pl-hint").textContent = T("Tap where it goes: ", "Допри каде оди: ") + (a ? a.name : "");
 }
-function planTrayPick(id) { planTool("camera"); pe.trayArticle = id; planTray(); $("pl-hint").textContent = T("Tap where this camera hangs", "Допри каде виси оваа камера"); }
+function planTrayPick(id) { planTool("camera"); pe.trayArticle = id; if (pe.trayOpen) pe.trayOpen = false; planTray(); $("pl-hint").textContent = T("Tap where this camera hangs", "Допри каде виси оваа камера"); }
 function planPanel(st) {
   const el = $("pl-panel"), p = pe.p, [kind, id] = String(pe.sel || "").split(":");
   if (pe.client) { el.innerHTML = `<p class="muted">${T("This is how the client sees it. Tap Client view again to keep drawing.", "Вака го гледа клиентот. Допри пак за да продолжиш со цртање.")}</p>`; return; }
@@ -6929,7 +7104,7 @@ function planPanel(st) {
     el.innerHTML = `<div class="row" style="justify-content:space-between"><b>${esc(r.label || PLAN_KINDS[r.kind][langMk() ? 1 : 0])} · ${planM(r.w)} × ${planM(r.h)} m</b>${rm}</div>
       <div class="chips">${kinds.map((kk) => `<button class="chip ${r.kind === kk ? "on" : ""}" onclick="planSet('kind','${kk}')">${T(PLAN_KINDS[kk][0], PLAN_KINDS[kk][1])}</button>`).join("")}</div>
       <p class="muted" style="font-size:12.5px;margin:0">${about} ${T("Drag the yellow corner to change its size.", "Повлечи го жолтиот агол за големина.")}</p>
-      ${r.kind === "room" ? `<div class="chips wrap" style="margin-top:8px">${PLAN_ROOMS.map(([en, mkn]) => `<button class="chip sm ${r.label === mkn ? "on" : ""}" onclick="planSet('label','${mkn}')">${T(en, mkn)}</button>`).join("")}</div>` : ""}
+      ${r.kind === "room" ? `<div class="chips" style="margin-top:8px">${PLAN_ROOMS.map(([en, mkn]) => `<button class="chip sm ${r.label === mkn ? "on" : ""}" onclick="planSet('label','${mkn}')">${T(en, mkn)}</button>`).join("")}</div>` : ""}
       <label>${T("Name on the plan (opt.)", "Име на планот (опц.)")}</label><input id="pl-rlabel" value="${esc(r.label || "")}" oninput="planSet('label',this.value)">
       <div class="grid2"><div><label>${T("Width", "Ширина")} <span style="text-transform:none">(m)</span></label><input type="number" inputmode="decimal" step="0.25" value="${r.w}" oninput="planSetNum('w',Math.max(0.5,parseFloat(this.value)||0.5))"></div>
         <div><label>${T("Depth", "Длабочина")} <span style="text-transform:none">(m)</span></label><input type="number" inputmode="decimal" step="0.25" value="${r.h}" oninput="planSetNum('h',Math.max(0.5,parseFloat(this.value)||0.5))"></div></div>
@@ -6966,7 +7141,7 @@ function planPanel(st) {
       ${planProductPick(d.article_id, "al")}
       ${zoned ? `<div class="grid2"><div><label>${T("Zone number", "Број на зона")}</label><input type="number" inputmode="numeric" min="1" max="999" value="${d.n ?? ""}" oninput="planAlarmNum('n',parseInt(this.value,10))"></div>
         <div><label>${T("Partition (opt.)", "Партиција (опц.)")}</label><input value="${esc(d.part || "")}" oninput="planAlarmSet('part',this.value)" placeholder="${T("e.g. House", "пр. Куќа")}"></div></div>
-        <label>${T("Zone type", "Тип на зона")}</label><div class="chips wrap">${Object.keys(ALARM_ZONES).map((z) => `<button class="chip ${d.zone === z ? "on" : ""}" onclick="planAlarmSet('zone','${z}')">${T(ALARM_ZONES[z][0], ALARM_ZONES[z][1])}</button>`).join("")}</div>` : ""}
+        <label>${T("Zone type", "Тип на зона")}</label><div class="chips">${Object.keys(ALARM_ZONES).map((z) => `<button class="chip ${d.zone === z ? "on" : ""}" onclick="planAlarmSet('zone','${z}')">${T(ALARM_ZONES[z][0], ALARM_ZONES[z][1])}</button>`).join("")}</div>` : ""}
       ${t.cov ? `<div class="row" style="gap:8px;align-items:center;margin-top:10px"><label style="margin:0">${T("Range", "Опсег")}</label>
         <input type="number" inputmode="decimal" step="0.5" min="1" max="100" value="${d.range ?? t.range}" style="width:90px" oninput="planAlarmNum('range',parseFloat(this.value))">
         <span class="muted">m${t.cov === "fan" ? ` · ${d.angle ?? t.angle}°` : ""} · ${T("check the model's", "провери кај моделот")}</span></div>` : ""}
@@ -7229,6 +7404,7 @@ async function savePlan() {
   } catch { return; }
   pe.saved = JSON.stringify(pe.p);
   sheetDirty = false;
+  morePut("plan:" + id, { row: { ...pe.row, ...row, id, plan: JSON.parse(pe.saved) }, img: pe.bgUrl || "" });
   await refreshAll(["plans"]);
   if (state.tab === "elaks") renderElaks();
   toast(T("Plan saved", "Планот е зачуван"));
@@ -7527,7 +7703,7 @@ function planCvPanel() {
       <span class="pl-sw" style="opacity:.15"></span><span>${T("Activity seen to", "Се гледа што се случува до")}</span><b>${planM(r[2])} m</b>
     </div>
     <label>${T("Lens", "Објектив")}</label><div class="chips">${lenses.map((l) => `<button class="chip ${c.lens === l ? "on" : ""}" onclick="planCvLens(${l})">${l} mm</button>`).join("")}</div>
-    <label>${T("The photo was taken with", "Сликата е направена со")}</label><div class="chips wrap">${takes.map(([v, l, f]) =>
+    <label>${T("The photo was taken with", "Сликата е направена со")}</label><div class="chips">${takes.map(([v, l, f]) =>
       `<button class="chip ${ph.src === v ? "on" : ""}" onclick="planCvTake('${v}')">${l} · ${deg(f)}°</button>`).join("")}</div>
     <div class="grid2"><div><label>${T("Mounted at", "Висина на монтажа")} <span style="text-transform:none">(m)</span></label>
       <input type="number" inputmode="decimal" step="0.1" min="0.5" max="20" value="${c.mh ?? 2.7}" oninput="planCvMh(this.value)"></div>
@@ -7642,7 +7818,7 @@ const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js
 let p3 = null;   // { THREE, renderer, scene, camera, stat, dyn, mode, orbit, ptrs, drag, raf }
 async function planOpen3d(mode) {
   planSubOpen(`${planSubHead(T("3D view", "3D поглед"))}
-    <div class="chips wrap" id="p3-modes"></div>
+    <div class="chips" id="p3-modes"></div>
     <div class="p3-wrap" id="p3-wrap"><div class="p3-hint" id="p3-hint">${T("Loading the 3D view…", "Се вчитува 3D погледот…")}</div></div>
     <div id="p3-panel"></div>`);
   try { await scriptOnce(THREE_URL); }
@@ -8329,7 +8505,7 @@ async function openReportSheet(month) {
     ${row(T("of that in cash", "од тоа во кеш"), fmt(inCash) + " ден.")}
     ${row(T("Jobs fully settled", "Целосно платени работи"), settled.length)}
     <div class="sec">ДДВ</div>
-    <div class="chips wrap" style="margin-bottom:4px">
+    <div class="chips" style="margin-bottom:4px">
       <button class="chip ${by === "invoice" ? "on" : ""}" onclick="setVatBy('invoice')">${T("Invoices issued", "Издадени фактури")}</button>
       <button class="chip ${by === "paid" ? "on" : ""}" onclick="setVatBy('paid')">${T("Jobs paid", "Платени работи")}</button>
     </div>
@@ -8403,7 +8579,7 @@ function openOrderSheet() {
   const map = {};
   for (const a of low) {
     if (orderQty[a.id] === undefined) orderQty[a.id] = Math.max(1, Math.ceil((a.min_stock || 0) * 2 - (a.stock || 0)));
-    const s = a.supplier || "No supplier";
+    const s = a.supplier || T("No supplier", "Без добавувач");
     (map[s] = map[s] || []).push(a);
   }
   orderGroups = Object.entries(map).map(([supplier, items]) => ({ supplier, items }));
@@ -8432,17 +8608,17 @@ function orderLines(gi) {
 }
 async function copyOrder(gi) {
   const g = orderGroups[gi], lines = orderLines(gi);
-  if (!lines.length) return toast("All quantities are zero");
+  if (!lines.length) return toast(T("All quantities are zero", "Сите количини се нула"));
   const text = `Побарување за нарачка — ЕЛАКС\n${g.supplier}\n${dmy()}\n\n`
     + lines.map((l, i) => `${i + 1}. ${l.a.name}${l.a.code ? " (" + l.a.code + ")" : ""} — ${fmt(l.qty)} ${unitLbl(l.a.unit)}`).join("\n");
   try {
     await navigator.clipboard.writeText(text);
-    toast("Order copied — paste it into Viber or e-mail");
+    toast(T("Order copied — paste it into Viber or e-mail", "Нарачката е ископирана — залепи ја во Viber или е-пошта"));
   } catch { say(text); }
 }
 async function printOrder(gi) {
   const g = orderGroups[gi], lines = orderLines(gi);
-  if (!lines.length) return toast("All quantities are zero");
+  if (!lines.length) return toast(T("All quantities are zero", "Сите количини се нула"));
   await printDoc(`
     <div class="rp-h1">Побарување за нарачка</div>
     <div class="rp-sub">${esc(g.supplier)} · ${dmy()}</div>
@@ -8501,12 +8677,12 @@ function imgDims(src) {
 async function generateDocx(o) {
   const metersOpen = (o.items || []).map((it, i) => ({ it, n: i + 1 })).filter((x) => x.it.unit === "m" && !metred(x.it));
   try {
-    if (!window.PizZip || !window.docxtemplater) throw new Error("Document libraries did not load — check connection and reload the app");
+    if (!window.PizZip || !window.docxtemplater) throw new Error(T("Document libraries did not load — check connection and reload the app", "Деловите за документи не се вчитаа — провери ја врската и отвори ја апликацијата пак"));
     const res = await fetch("Ponuda_TEMPLATE.docx", { cache: "no-store" });
-    if (!res.ok) throw new Error("Template not found on server (HTTP " + res.status + ")");
+    if (!res.ok) throw new Error(T("Template not found on server", "Образецот не е најден на серверот") + " (HTTP " + res.status + ")");
     const buf = await res.arrayBuffer();
     const head = new Uint8Array(buf.slice(0, 2));
-    if (head[0] !== 0x50 || head[1] !== 0x4B) throw new Error("Template file on server is not a valid .docx");
+    if (head[0] !== 0x50 || head[1] !== 0x4B) throw new Error(T("Template file on server is not a valid .docx", "Образецот на серверот не е исправен .docx"));
     // product photos: fetch and measure (inserted into the document after rendering)
     const ids = [...new Set((o.items || []).filter((it) => it.article_id).map((it) => it.article_id))];
     const photo = {};   // article_id -> { dataUrl, w, h }
@@ -8562,7 +8738,7 @@ async function generateDocx(o) {
     const det = (e.properties && e.properties.errors)
       ? e.properties.errors.map((x) => x.properties && x.properties.explanation).filter(Boolean).join("\n")
       : e.message;
-    say("Could not generate the offer document:\n\n" + det);
+    say(T("Could not generate the offer document:\n\n", "Документот за понудата не може да се направи:\n\n") + det);
     return false;
   }
 }
@@ -8654,20 +8830,20 @@ async function finishAccept(id) {
 async function deductStock(id, silent) {
   const o = state.offers.find((x) => x.id === id);
   if (!o) return;
-  if (o.stock_deducted) return toast("Already taken out of stock");
-  if (!silent && !await ask("Take this offer's items out of stock?")) return;
+  if (o.stock_deducted) return toast(T("Already taken out of stock", "Веќе е разнижено од магацин"));
+  if (!silent && !await ask(T("Take this offer's items out of stock?", "Да се разнижат ставките од понудата од магацин?"))) return;
   const rows = deductLines(o)
     .map((it) => ({ article_id: it.article_id, type: "out", qty: it.qty || 0, ref: o.number, note: "Offer " + o.number }));
   try {
-    if (rows.length) await dbq(db.from("movements").insert(rows), "Stock not updated");
-    await dbq(db.from("offers").update({ stock_deducted: true }).eq("id", id), "Offer not updated");
+    if (rows.length) await dbq(db.from("movements").insert(rows), T("Stock not updated", "Магацинот не е ажуриран"));
+    await dbq(db.from("offers").update({ stock_deducted: true }).eq("id", id), T("Offer not updated", "Понудата не е сменета"));
   } catch { return; }
   closeSheet(); await refreshAll(["offers", "stock"]); render();
-  toast(`Taken out of stock · ${rows.length} article(s)`);
+  toast(T(`Taken out of stock · ${rows.length} article${rows.length === 1 ? "" : "s"}`, `Разнижено од магацин · артикли: ${rows.length}`));
 }
 async function delOffer(id) {
   const row = state.offers.find((x) => x.id === id);
-  if (!row || !await ask("Delete this offer?")) return;
+  if (!row || !await ask(T("Delete this offer?", "Да се избрише понудата?"))) return;
   await deleteUndoable("offers", row, T("Offer deleted", "Понудата е избришана"), ["offers", "payments"]);
 }
 async function createJobTask(id) {
@@ -8682,10 +8858,10 @@ async function createJobTask(id) {
     context: "elaks", due_date: todayStr(), remind: false,
     offer_id: o.id, client_id: o.client_id || null,
     checklist: checklist.length ? checklist : null,
-    notes: `Offer ${o.number}${o.system ? " · " + o.system : ""}`,
+    notes: T("Offer ", "Понуда ") + `${o.number}${o.system ? " · " + o.system : ""}`,
   };
   taskSave([{ t: "tasks", do: "insert", row: { id: newId(), ...row } }]);
-  closeSheet(); tab("today"); toast("Installation task created");
+  closeSheet(); tab("today"); toast(T("Installation task created", "Задачата за монтажа е создадена"));
 }
 let payMethod = "cash";
 function paymentsBlock(o) {
@@ -8701,10 +8877,10 @@ function paymentsBlock(o) {
         <span class="mono" style="color:var(--personal)">${fmt(paid)} ден.</span></div>
       <div class="row bankrow"><span class="muted nw">${label}</span>
         <span class="mono"><b style="color:${colour}">${fmt(Math.abs(bal))}</b> ден.</span></div>
-      ${rows.length ? `<div class="sec" style="margin-top:10px">Entries <span class="muted" style="font-weight:400">· tap to remove</span></div>` : ""}
+      ${rows.length ? `<div class="sec" style="margin-top:10px">Entries <span class="muted" style="font-weight:400">· ${T("tap to remove", "допри за отстранување")}</span></div>` : ""}
       ${rows.map((p) => `<div class="mov tapp" role="button" tabindex="0" onclick="delPayment('${p.id}')">
         <span><b class="mono" style="color:${(parseFloat(p.amount) || 0) < 0 ? "var(--danger)" : "var(--personal)"}">${fmt(p.amount)}</b>
-          ${p.method === "cash" ? "cash" : (p.method === "bank" ? "bank" : esc(p.method))}${p.note ? " · " + esc(p.note) : ""}</span>
+          ${p.method === "cash" ? T("cash", "кеш") : (p.method === "bank" ? T("bank", "банка") : esc(p.method))}${p.note ? " · " + esc(ownNote(p.note)) : ""}</span>
         <span class="muted">${dmy(p.paid_on)} ›</span></div>`).join("")}
       <button class="btn sm ghost" style="margin-top:10px" onclick="payOfferSheet('${o.id}')">
         ${rows.length ? T("+ Add another payment", "+ Додај уште едно плаќање") : T("+ Record a payment / deposit", "+ Запиши плаќање / аванс")}</button>
@@ -8718,7 +8894,7 @@ function payOfferSheet(id) {
   const bal = offerBalance(o);
   openSheet(`
     <h2>Record a payment</h2>
-    <p class="muted">${o.number}${client ? " · " + esc(client.name) : ""} · total ${fmt(o.grand_total)} ден.</p>
+    <p class="muted">${o.number}${client ? " · " + esc(client.name) : ""} · ${T("total", "вкупно")} ${fmt(o.grand_total)} ден.</p>
     <label>Paid by</label>
     <div class="chips" id="pay-m">
       <button class="chip on" onclick="setPayMethod('cash')">Cash</button>
@@ -8731,8 +8907,8 @@ function payOfferSheet(id) {
       <button class="chip" onclick="$('pay-amt').value=${Math.max(0, Math.round(bal * 100) / 100)}">Full balance</button>
     </div>
     <label>Date</label><input id="pay-date" type="date" value="${todayStr()}">
-    <label>Note (opt.)</label><input id="pay-note" placeholder="e.g. аванс">
-    <p class="muted" id="pay-hint">Cash payments go into the register at full value.${seesCosts() ? ` Profit on this offer: ${fmt(pr.value)} ден.${pr.pending ? " + meters" : ""}` : ""}</p>
+    <label>Note (opt.)</label><input id="pay-note" placeholder="${T("e.g. deposit", "пр. аванс")}">
+    <p class="muted" id="pay-hint">${T("Cash payments go into the register at full value.", "Плаќањата во кеш влегуваат во касата во полн износ.")}${seesCosts() ? ` ${T("Profit on this offer:", "Заработка на оваа понуда:")} ${fmt(pr.value)} ден.${pr.pending ? T(" + meters", " + метри") : ""}` : ""}</p>
     <button class="btn" onclick="savePayment('${id}')">Save payment</button>
   `);
 }
@@ -8740,45 +8916,46 @@ function setPayMethod(m) {
   payMethod = m;
   [...$("pay-m").querySelectorAll(".chip")].forEach((b, i) => b.classList.toggle("on", (i === 0) === (m === "cash")));
   $("pay-hint").textContent = m === "cash"
-    ? "This payment goes into the cash register."
-    : "Recorded as a bank payment — the cash register is not touched.";
+    ? T("This payment goes into the cash register.", "Ова плаќање влегува во касата.")
+    : T("Recorded as a bank payment — the cash register is not touched.", "Се запишува како плаќање преку банка — касата не се менува.");
 }
 async function savePayment(id) {
   const o = state.offers.find((x) => x.id === id);
   const client = state.clients.find((c) => c.id === o.client_id);
   const amt = parseFloat($("pay-amt").value);
-  if (!amt || amt === 0) return toast("Enter the amount received");
+  if (!amt || amt === 0) return toast(T("Enter the amount received", "Внеси го примениот износ"));
   const date = $("pay-date").value || todayStr();
   const note = $("pay-note").value.trim() || null;
   try {
     const pay = await dbq(db.from("offer_payments")
       .insert({ offer_id: id, amount: amt, method: payMethod, paid_on: date, note })
-      .select().single(), "Payment not saved");
+      .select().single(), T("Payment not saved", "Уплатата не е зачувана"));
     if (payMethod === "cash") {
       await dbq(db.from("elaks_cash").insert({
         amount: amt, offer_id: id, payment_id: pay.id,
         note: `Offer ${o.number}${client ? " · " + client.name : ""}${note ? " · " + note : ""}`,
-      }), "Cash entry not saved");
+      }), T("Cash entry not saved", "Ставката во каса не е зачувана"));
     }
     await syncOfferPaid(id);
   } catch { return; }
   closeSheet(); await refreshAll(["offers", "payments", "cash", "cashTotal", "invoices"]); render();
-  toast(payMethod === "cash" ? "Payment added to the register" : "Payment recorded");
+  toast(payMethod === "cash" ? T("Payment added to the register", "Уплатата е додадена во касата") : T("Payment recorded", "Уплатата е запишана"));
   const pending = needsDeduct(state.offers.find((x) => x.id === id) || {});
   setTimeout(() => (pending ? promptDeduct(id) : openOfferSheet(id)), 300);
 }
 async function delPayment(pid) {
   const p = state.payments.find((x) => x.id === pid);
   if (!p) return;
-  if (!await ask(`Remove this payment of ${fmt(p.amount)} ден.?${p.method === "cash" ? "\n\nIts cash register entry goes with it." : ""}`)) return;
+  if (!await ask(T(`Remove this payment of ${fmt(p.amount)} ден.?`, `Да се отстрани плаќањето од ${fmt(p.amount)} ден.?`)
+    + (p.method === "cash" ? T("\n\nIts cash register entry goes with it.", "\n\nСо него се отстранува и ставката во касата.") : ""))) return;
   try {
-    await dbq(db.from("elaks_cash").delete().eq("payment_id", pid), "Cash entry not removed");
-    await dbq(db.from("offer_payments").delete().eq("id", pid), "Not removed");
+    await dbq(db.from("elaks_cash").delete().eq("payment_id", pid), T("Cash entry not removed", "Ставката од касата не е отстранета"));
+    await dbq(db.from("offer_payments").delete().eq("id", pid), T("Not removed", "Не е отстрането"));
     await syncOfferPaid(p.offer_id);
   } catch { return; }
   closeSheet(); await refreshAll(["offers", "payments", "cash", "cashTotal", "invoices"]); render();
   setTimeout(() => openOfferSheet(p.offer_id), 240);
-  toast("Payment removed");
+  toast(T("Payment removed", "Уплатата е отстранета"));
 }
 function reconcileSheet(id, paid, total) {
   const o = state.offers.find((x) => x.id === id);
@@ -8786,12 +8963,12 @@ function reconcileSheet(id, paid, total) {
   const owed = diff > 0;
   openSheet(`
     <h2>Payment needs checking</h2>
-    <p class="muted">${o.number} — the total changed when the job was closed.</p>
+    <p class="muted">${o.number} — ${T("the total changed when the job was closed.", "вкупниот износ се смени кога се затвори работата.")}</p>
     <div class="row bankrow"><span class="muted nw">Already paid</span><span class="mono">${fmt(paid)} ден.</span></div>
     <div class="row bankrow"><span class="muted nw">New total</span><span class="mono">${fmt(total)} ден.</span></div>
-    <div class="row bankrow"><span class="muted nw">${owed ? "Client still owes" : "To give back"}</span>
+    <div class="row bankrow"><span class="muted nw">${owed ? T("Client still owes", "Клиентот уште должи") : T("To give back", "За враќање")}</span>
       <span class="mono"><b style="color:${owed ? "var(--amber)" : "var(--danger)"}">${fmt(Math.abs(diff))}</b> ден.</span></div>
-    <button class="btn" onclick="settleDiff('${id}', ${diff}, true)">${owed ? "Got it in cash — add to register" : "Refunded in cash — take from register"}</button>
+    <button class="btn" onclick="settleDiff('${id}', ${diff}, true)">${owed ? T("Got it in cash — add to register", "Примено во кеш — внеси во каса") : T("Refunded in cash — take from register", "Вратено во кеш — извади од каса")}</button>
     <button class="btn ghost" onclick="settleDiff('${id}', ${diff}, false)">Settled by bank — just record it</button>
     <button class="btn ghost" onclick="closeSheet()">Leave the balance open</button>
   `);
@@ -8802,14 +8979,14 @@ async function settleDiff(id, diff, cash) {
     const pay = await dbq(db.from("offer_payments").insert({
       offer_id: id, amount: diff, method: cash ? "cash" : "bank",
       paid_on: todayStr(), note: "Balance after job closed",
-    }).select().single(), "Payment not saved");
+    }).select().single(), T("Payment not saved", "Уплатата не е зачувана"));
     if (cash) await dbq(db.from("elaks_cash").insert({
       amount: diff, offer_id: id, payment_id: pay.id,
       note: `Offer ${o.number} · balance after job closed`,
-    }), "Cash entry not saved");
+    }), T("Cash entry not saved", "Ставката во каса не е зачувана"));
     await syncOfferPaid(id);
   } catch { return; }
-  closeSheet(); await refreshAll(["offers", "payments", "cash", "cashTotal", "invoices"]); render(); toast("Balance recorded");
+  closeSheet(); await refreshAll(["offers", "payments", "cash", "cashTotal", "invoices"]); render(); toast(T("Balance recorded", "Остатокот е запишан"));
 }
 // The copy goes into the new sheet as it is drawn. Filling it in afterwards
 // lost it: the new sheet waits for its number first, then starts empty.
@@ -9991,9 +10168,9 @@ function renderDocs() {
     .map((id) => ({ id, name: docClientName(id) })).filter((c) => c.name)
     .sort((a, b) => a.name.localeCompare(b.name));
   $("doc-client").innerHTML = withDocs.length > 1
-    ? [["all", T("Any client", "Сите клиенти")], ...withDocs.map((c) => [c.id, c.name])]
-        .map(([v, l]) => `<button class="chip ${state.docClient === v ? "on" : ""}"
-          onclick="state.docClient='${v}';renderDocs()">${esc(l)}</button>`).join("")
+    ? `<select aria-label="${T("Client", "Клиент")}" onchange="state.docClient=this.value;renderDocs()">${
+        [["all", T("Any client", "Сите клиенти")], ...withDocs.map((c) => [c.id, c.name])]
+          .map(([v, l]) => `<option value="${v}" ${state.docClient === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`
     : "";
 
   let list = state.docs;
@@ -10502,9 +10679,9 @@ async function saveClient(id) {
   const row = { name: $("cl-name").value.trim(), contact: $("cl-contact").value.trim() || null,
     phone: $("cl-phone").value.trim() || null, email: $("cl-email").value.trim() || null,
     address: $("cl-address").value.trim() || null, note: $("cl-note").value.trim() || null };
-  if (!row.name) return toast("Enter a name");
+  if (!row.name) return toast(T("Enter a name", "Внеси име"));
   let made;
-  try { made = await dbq(id ? db.from("clients").update(row).eq("id", id) : db.from("clients").insert(row).select().single(), "Client not saved"); } catch { return; }
+  try { made = await dbq(id ? db.from("clients").update(row).eq("id", id) : db.from("clients").insert(row).select().single(), T("Client not saved", "Клиентот не е зачуван")); } catch { return; }
   closeSheet(); await refreshAll(["clients"]); renderClients(); toast(T("Saved", "Зачувано"));
   const cid = id || (made && made.id);
   if (cid) setTimeout(() => openClientCard(cid), 260);
@@ -10512,7 +10689,7 @@ async function saveClient(id) {
 
 async function loadTeam() {
   const { data, error } = await db.from("user_roles").select("*").order("role");
-  if (error) { console.error(error); toast("Could not load the team list"); return; }
+  if (error) { console.error(error); toast(T("Could not load the team list", "Списокот на тимот не може да се вчита")); return; }
   state.team = data ?? [];
   renderTeam();
 }
@@ -10525,21 +10702,21 @@ function permSummary(r) {
       + (hidden.length ? ` · ${T("put away", "склонето")}: ${hidden.join(", ")}` : "");
   }
   const parts = [];
-  if ((r.task_contexts || []).length) parts.push("Tasks: " + r.task_contexts.map((c) => CTX[c]).join(", "));
+  if ((r.task_contexts || []).length) parts.push(T("Tasks: ", "Задачи: ") + r.task_contexts.map((c) => CTX[c]).join(", "));
   if (r.see_elaks) parts.push("Elaks");
   if (r.see_apts) parts.push(!r.apts_own_only ? "Apts"
     : (r.apt_ids || []).length ? T(`Apts (own + ${r.apt_ids.length})`, `Станови (свои + ${r.apt_ids.length})`)
     : T("Apts (own)", "Станови (свои)"));
   if (r.see_insurance) parts.push(T("Insurance", "Осигурување"));
   if ((r.personal_access || []).includes(state.uid)) parts.push(T("my personal list", "моја лична листа"));
-  return parts.join(" · ") || "No access yet";
+  return parts.join(" · ") || T("No access yet", "Сè уште нема пристап");
 }
 function renderTeam() {
   const el = $("team-list");                  // only exists while the Team sheet is open
   if (!el) return;
   el.innerHTML = state.team.map((r) => `
     <div class="card row" role="button" tabindex="0" onclick="openPermSheet('${r.user_id}')">
-      <div style="flex:1"><b>${esc(r.display_name || "Unnamed")}</b>${
+      <div style="flex:1"><b>${esc(r.display_name || T("Unnamed", "Без име"))}</b>${
         r.user_id === state.uid ? ` <span class="muted">· ${T("you", "ти")}</span>` : ""}
         <div class="muted">${permSummary(r)}</div></div>
       <span class="muted">›</span>
@@ -10620,7 +10797,7 @@ function renderPermBoxes(owner) {
   $("pm-ctx").innerHTML = Object.keys(CTX).map((c) => `
     <div class="row" style="margin-bottom:6px">
       <button class="clbox ${permDraft.ctx.includes(c) ? "on" : ""}" onclick="permToggleCtx('${c}')">${permDraft.ctx.includes(c) ? "✓" : ""}</button>
-      <span>${CTX[c]} tasks</span></div>`).join("");
+      <span>${T(`${CTX[c]} tasks`, `Задачи: ${CTX[c]}`)}</span></div>`).join("");
   $("pm-biz").innerHTML = [
     ["elaks", T("Elaks (jobs, offers, stock, clients — not buy prices, margins, cash or supplier bills)",
       "Елакс (работи, понуди, магацин, клиенти — без набавни цени, маржи, каса и сметки од добавувачи)")],
@@ -10701,8 +10878,8 @@ async function savePerm(uid) {
   toast(uid === state.uid ? T("Saved", "Зачувано") : T("Permissions saved", "Дозволите се зачувани"));
 }
 async function removePerm(uid) {
-  if (!await ask("Remove all access for this person? Their login stays but they will see nothing.")) return;
-  try { await dbq(db.from("user_roles").update({ task_contexts: [], see_elaks: false, see_apts: false }).eq("user_id", uid), "Not saved"); } catch { return; }
+  if (!await ask(T("Remove all access for this person? Their login stays but they will see nothing.", "Да се одземе целиот пристап на ова лице? Ќе може да се најави, но нема да гледа ништо."))) return;
+  try { await dbq(db.from("user_roles").update({ task_contexts: [], see_elaks: false, see_apts: false }).eq("user_id", uid), T("Not saved", "Не е зачувано")); } catch { return; }
   closeSheet(); await loadTeam();
 }
 
@@ -10752,6 +10929,7 @@ async function keepPushAlive() {
     const r = await db.from("push_subscriptions")
       .upsert({ endpoint: sub.endpoint, sub: sub.toJSON(), user_id: state.uid }, { onConflict: "endpoint" });
     if (r.error) console.warn("push sign-up not saved", r.error);
+    else keepPushLang(sub.endpoint);
     // with no signal it is not known either way: no warning, and asked again once there is one
     state.pushSaved = !r.error ? true : netFailed(r) ? undefined : false;
   } catch (e) {
@@ -10760,6 +10938,20 @@ async function keepPushAlive() {
   }
   updatePushState();
   if (state.tab === "home") renderHome();
+}
+// Notifications come in the language the app is in on this phone: it is kept with the phone's
+// sign-up, where the server reads it. Written only when it changes.
+async function keepPushLang(ep) {
+  const lang = langMk() ? "mk" : "en", mark = lang + " " + ep;
+  try { if (localStorage.getItem("centrala_push_lang") === mark) return; } catch { /* asked each time then */ }
+  const r = await db.from("push_subscriptions").select("prefs").eq("endpoint", ep).maybeSingle();
+  if (r.error || !r.data) return;                    // no signal, or a database before 0011: the next time
+  const prefs = r.data.prefs || {};
+  if (prefs.lang !== lang) {
+    const w = await db.from("push_subscriptions").update({ prefs: { ...prefs, lang } }).eq("endpoint", ep);
+    if (w.error) return;
+  }
+  try { localStorage.setItem("centrala_push_lang", mark); } catch { /* asked each time then */ }
 }
 async function enablePush() {
   try {
@@ -10850,7 +11042,7 @@ function openSetSheet(kind) {
       <label>Daily summary at</label>
       <div class="row"><input id="digest-hour" type="time" value="${setting("digest_hour", "07:30")}" style="flex:1">
         <button class="btn sm" onclick="saveDigestHour()">Save</button></div>
-      <p class="muted" style="font-size:12.5px">One message each morning with what is due — plus reminders for tasks with a time, guest arrivals the day before, and unpaid bills.</p>
+      <p class="muted" style="font-size:12.5px">${T("One message each morning with what is due — plus reminders for tasks with a time, guest arrivals the day before, and unpaid bills.", "Една порака секое утро со тоа што е за денес — плус потсетници за задачи со време, за гости ден пред пристигнување и за неплатени сметки.")}</p>
       <div class="sec">${T("What this phone gets", "Што добива овој телефон")}</div>
       <div id="push-kinds"><p class="muted">…</p></div>`);
     updatePushState();
@@ -10858,7 +11050,7 @@ function openSetSheet(kind) {
     keepPushAlive();
   } else if (kind === "templates") {
     openSheet(`<h2>Checklist templates</h2><div id="tpl-list"></div>
-      <p class="muted" style="font-size:12.5px">Build a checklist on any task, then use "Save this checklist as a template" to reuse it.</p>`);
+      <p class="muted" style="font-size:12.5px">${T("Build a checklist on any task, then use “Save this checklist as a template” to reuse it.", "Направи листа на која било задача, па допри „Зачувај ја листата како шаблон“ за да ја користиш пак.")}</p>`);
     renderTemplates();
   } else if (kind === "company") {
     openSheet(`<h2>${T("Company details", "Податоци за фирма")}</h2>
@@ -10889,13 +11081,13 @@ function openSetSheet(kind) {
       <button class="btn ghost" onclick="exportCsv('articles')">Articles and stock</button>
       <button class="btn ghost" onclick="exportCsv('movements')">Stock movements</button>
       <button class="btn ghost" onclick="exportCsv('offers')">Offers</button>
-      <p class="muted" style="font-size:12.5px">Opens in Excel — useful for your accountant, or for checking figures outside the app.</p>`);
+      <p class="muted" style="font-size:12.5px">${T("Opens in Excel — useful for your accountant, or for checking figures outside the app.", "Се отвора во Excel — корисно за сметководителот, или за проверка на бројките надвор од апликацијата.")}</p>`);
   } else if (kind === "apts") {
     openSheet(`<h2>Apartments</h2>
       <div class="sec" style="margin-top:0">${T("What the platforms keep", "Што задржуваат платформите")}</div>
       <div class="grid2">
         ${["Booking.com", "Airbnb", "Direct", "Other"].map((s) => `<div>
-          <label>${s} %</label>
+          <label>${srcLbl(s)} %</label>
           <input id="cm-${s.replace(/[^a-z]/gi, "")}" type="number" inputmode="decimal" step="any"
             value="${commissionRates()[s] ?? 0}"></div>`).join("")}
       </div>
@@ -10938,16 +11130,16 @@ function openSetSheet(kind) {
       <div class="card">
         <div class="row" style="justify-content:space-between">
           <b>${on ? "Key saved" : "No key yet"}</b>
-          <span class="${on ? "hok" : "muted"}">${on ? "ready" : "not set"}</span></div>
+          <span class="${on ? "hok" : "muted"}">${on ? T("ready", "подготвен") : T("not set", "не е поставен")}</span></div>
         <div class="muted" style="font-size:12.5px;margin-top:4px">
-          The key is stored so that only the server can read it — the app writes it and cannot read it back, and neither can anyone signed in.</div>
+          ${T("The key is stored so that only the server can read it — the app writes it and cannot read it back, and neither can anyone signed in.", "Клучот се чува така што може да го прочита само серверот — апликацијата го запишува, но не може да го прочита, ниту пак некој што е најавен.")}</div>
       </div>
       <label>API key</label>
       <input id="ai-key" type="password" autocomplete="off" spellcheck="false"
-        placeholder="${on ? "Enter a new key to replace the saved one" : "sk-ant-..."}">
+        placeholder="${on ? T("Enter a new key to replace the saved one", "Внеси нов клуч наместо зачуваниот") : "sk-ant-..."}">
       <button class="btn" onclick="saveAiKey()">${on ? "Replace key" : "Save key"}</button>
       ${on ? '<button class="btn danger" onclick="removeAiKey()">Remove key</button>' : ""}
-      <p class="muted" style="font-size:12.5px">Create one at console.anthropic.com → API keys. Reading a note costs a fraction of a denar; you are billed by Anthropic, not through Centrala.</p>`);
+      <p class="muted" style="font-size:12.5px">${T("Create one at console.anthropic.com → API keys. Reading a note costs a fraction of a denar; you are billed by Anthropic, not through Centrala.", "Направи клуч на console.anthropic.com → API keys. Читање една испратница чини дел од денар; наплаќа Anthropic, не Centrala.")}</p>`);
   } else if (kind === "theme") {
     openSheet(`<h2>${T("Appearance", "Изглед")}</h2>
       <div class="chips" id="theme-chips">
@@ -10962,13 +11154,13 @@ function openSetSheet(kind) {
         <button class="chip ${!langMk() ? "on" : ""}" onclick="setLang(false)">English</button>
         <button class="chip ${langMk() ? "on" : ""}" onclick="setLang(true)">Македонски</button>
       </div>
-      <p class="muted" style="font-size:12.5px">The app reloads when you switch. Macedonian covers the screens and buttons; things you typed yourself — names, notes, articles — always stay as you wrote them. Anything not yet translated stays in English.</p>`);
+      <p class="muted" style="font-size:12.5px">${T("The app reloads when you switch. Things you typed yourself — names, notes, articles — always stay as you wrote them.", "Апликацијата се отвора пак по промената. Тоа што си го напишал — имиња, белешки, артикли — секогаш останува како што е.")}</p>`);
   } else if (kind === "about") {
     openSheet(`<h2>Centrala</h2>
       <div class="hrow"><span class="muted">Version</span><b class="mono">${BUILD}</b></div>
       <div class="hrow"><span class="muted">Signed in as</span><b>${esc(state.email || "")}</b></div>
-      <div class="hrow"><span class="muted">Access</span><b>${[state.perm.elaks ? "Elaks" : "", state.perm.apts ? "Apartments" : ""].filter(Boolean).join(" · ") || "Tasks only"}</b></div>
-      <button class="btn ghost" style="margin-top:14px" onclick="lastBuildCheck=0;checkForUpdate();toast('Checking…')">Check for updates</button>
+      <div class="hrow"><span class="muted">Access</span><b>${[state.perm.elaks ? T("Elaks", "Елакс") : "", state.perm.apts ? T("Apartments", "Станови") : "", state.perm.ins ? T("Insurance", "Осигурување") : ""].filter(Boolean).join(" · ") || T("Tasks only", "Само задачи")}</b></div>
+      <button class="btn ghost" style="margin-top:14px" onclick="lastBuildCheck=0;checkForUpdate();toast(T('Checking…', 'Се проверува…'))">Check for updates</button>
       <button class="btn ghost" onclick="whatsNew(true)">${T("What's new", "Што е ново")}</button>`);
   }
 }
@@ -11124,21 +11316,21 @@ async function loadActivity() {
     q("purchases", "id, supplier, doc_no, total, created_at, created_by", "created_at"),
     q("bills", "id, kind, amount, apartment_id, created_at, created_by", "created_at"),
   ]);
-  const artName = (id) => (state.stock.find((a) => a.id === id) || {}).name || "article";
-  const aptName = (id) => (state.apartments.find((a) => a.id === id) || {}).name || "apartment";
+  const artName = (id) => (state.stock.find((a) => a.id === id) || {}).name || T("article", "артикл");
+  const aptName = (id) => (state.apartments.find((a) => a.id === id) || {}).name || T("apartment", "стан");
   const rows = [];
   for (const r of cash.data || []) rows.push({ at: r.created_at, by: r.created_by,
-    what: `${(parseFloat(r.amount) || 0) >= 0 ? "Cash in" : "Cash out"} ${fmt(Math.abs(r.amount))} ден.${r.note ? " · " + r.note : ""}` });
+    what: `${(parseFloat(r.amount) || 0) >= 0 ? T("Cash in", "Кеш влез") : T("Cash out", "Кеш излез")} ${fmt(Math.abs(r.amount))} ден.${r.note ? " · " + ownNote(r.note) : ""}` });
   for (const r of movs.data || []) rows.push({ at: r.created_at, by: r.created_by,
-    what: `${r.type === "in" ? "Stock in" : "Stock out"} ${fmt(Math.abs(r.qty))} · ${artName(r.article_id)}` });
+    what: `${r.type === "in" ? T("Stock in", "Влез во магацин") : T("Stock out", "Излез од магацин")} ${fmt(Math.abs(r.qty))} · ${artName(r.article_id)}` });
   for (const r of stays.data || []) rows.push({ at: r.created_at, by: r.created_by,
-    what: `Booking · ${r.guest_name} · ${aptName(r.apartment_id)} from ${dmy(r.check_in)}` });
+    what: `${T("Booking", "Резервација")} · ${r.guest_name} · ${aptName(r.apartment_id)} ${T("from", "од")} ${dmy(r.check_in)}` });
   for (const r of offers.data || []) rows.push({ at: r.created_at, by: r.created_by,
-    what: `Offer ${r.number}${r.title ? " · " + r.title : ""}` });
+    what: `${T("Offer", "Понуда")} ${r.number}${r.title ? " · " + r.title : ""}` });
   for (const r of purch.data || []) rows.push({ at: r.created_at, by: r.created_by,
-    what: `Purchase ${r.supplier}${r.doc_no ? " · " + r.doc_no : ""} · ${fmt(r.total)} ден.` });
+    what: `${T("Purchase", "Набавка")} ${r.supplier}${r.doc_no ? " · " + r.doc_no : ""} · ${fmt(r.total)} ден.` });
   for (const r of bills.data || []) rows.push({ at: r.created_at, by: r.created_by,
-    what: `Bill ${r.kind} · ${aptName(r.apartment_id)} · ${fmt(r.amount)} ден.` });
+    what: `${T("Bill", "Сметка")} ${r.kind} · ${aptName(r.apartment_id)} · ${fmt(r.amount)} ден.` });
 
   rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   if (!rows.length) return (el.innerHTML = '<p class="muted">Nothing recorded in the last two weeks.</p>');
@@ -11147,7 +11339,7 @@ async function loadActivity() {
   for (const r of rows.slice(0, 120)) {
     const d = String(r.at).slice(0, 10);
     if (d !== day) { html += `<div class="sec">${dmy(d)}</div>`; day = d; }
-    const who = (!r.by || r.by === state.uid) ? "you" : (personName(r.by) || "someone");
+    const who = (!r.by || r.by === state.uid) ? T("you", "ти") : (personName(r.by) || T("someone", "некој"));
     html += `<div class="mov"><span>${esc(r.what)}</span>
       <span class="muted nw">${esc(who)} · ${String(r.at).slice(11, 16)}</span></div>`;
   }
@@ -11156,21 +11348,21 @@ async function loadActivity() {
 
 async function saveAiKey() {
   const key = ($("ai-key").value || "").trim();
-  if (!key) return toast("Paste the key first");
+  if (!key) return toast(T("Paste the key first", "Прво залепи го клучот"));
   if (!/^sk-ant-/.test(key)) {
-    if (!await ask("That does not look like an Anthropic key (they start with sk-ant-).\n\nSave it anyway?")) return;
+    if (!await ask(T("That does not look like an Anthropic key (they start with sk-ant-).\n\nSave it anyway?", "Ова не изгледа како клуч од Anthropic (почнуваат со sk-ant-).\n\nДа се зачува сепак?"))) return;
   }
   // goes through a function that runs with the database's own rights, so the
   // key can be written to a table nothing signed in is allowed to read
-  try { await dbq(db.rpc("set_secret", { p_name: "anthropic_api_key", p_value: key }), "Not saved"); }
+  try { await dbq(db.rpc("set_secret", { p_name: "anthropic_api_key", p_value: key }), T("Not saved", "Не е зачувано")); }
   catch { return; }
-  closeSheet(); await refreshAll(["settings"]); render(); toast("Key saved");
+  closeSheet(); await refreshAll(["settings"]); render(); toast(T("Key saved", "Клучот е зачуван"));
 }
 async function removeAiKey() {
-  if (!await ask("Remove the saved key? Reading photographed notes will stop working.")) return;
-  try { await dbq(db.rpc("clear_secret", { p_name: "anthropic_api_key" }), "Not removed"); }
+  if (!await ask(T("Remove the saved key? Reading photographed notes will stop working.", "Да се отстрани зачуваниот клуч? Читањето сликани белешки ќе престане да работи."))) return;
+  try { await dbq(db.rpc("clear_secret", { p_name: "anthropic_api_key" }), T("Not removed", "Не е отстрането")); }
   catch { return; }
-  closeSheet(); await refreshAll(["settings"]); render(); toast("Key removed");
+  closeSheet(); await refreshAll(["settings"]); render(); toast(T("Key removed", "Клучот е отстранет"));
 }
 
 async function saveCompany() {
@@ -11193,8 +11385,8 @@ async function saveAptSettings() {
     { key: "stay_remind_time", value: $("stay-time").value || "09:00" },
     { key: "bills_day", value: String(parseInt($("bills-day").value) || 5) },
   ];
-  try { await dbq(db.from("app_settings").upsert(rows, { onConflict: "key" }), "Not saved"); } catch { return; }
-  closeSheet(); await refreshAll(["settings"]); render(); toast("Saved");
+  try { await dbq(db.from("app_settings").upsert(rows, { onConflict: "key" }), T("Not saved", "Не е зачувано")); } catch { return; }
+  closeSheet(); await refreshAll(["settings"]); render(); toast(T("Saved", "Зачувано"));
 }
 
 function renderTemplates() {
@@ -11202,8 +11394,8 @@ function renderTemplates() {
   if (!el) return;
   el.innerHTML = state.templates.length
     ? state.templates.map((tp) => `<div class="mov">
-        <span><b>${esc(tp.name)}</b> <span class="muted">${(tp.checklist || []).length} item(s)</span></span>
-        <button style="color:var(--danger);font-size:17px;padding:4px" onclick="delTemplate('${tp.id}')" aria-label="delete">✕</button>
+        <span><b>${esc(tp.name)}</b> <span class="muted">${T(`${(tp.checklist || []).length} item${(tp.checklist || []).length === 1 ? "" : "s"}`, `ставки: ${(tp.checklist || []).length}`)}</span></span>
+        <button style="color:var(--danger);font-size:17px;padding:4px" onclick="delTemplate('${tp.id}')" aria-label="${T("Delete", "Избриши")}">✕</button>
       </div>`).join("")
     : '<p class="muted">No templates yet.</p>';
 }
@@ -11215,22 +11407,22 @@ async function delTemplate(id) {
 }
 async function saveCheckoutTime() {
   const t = $("apt-checkout").value || "11:00";
-  try { await dbq(db.from("app_settings").upsert({ key: "checkout_time", value: t }, { onConflict: "key" }), "Not saved"); } catch { return; }
-  await refreshAll(["settings"]); render(); toast("Saved");
+  try { await dbq(db.from("app_settings").upsert({ key: "checkout_time", value: t }, { onConflict: "key" }), T("Not saved", "Не е зачувано")); } catch { return; }
+  await refreshAll(["settings"]); render(); toast(T("Saved", "Зачувано"));
 }
 async function saveStayTime() {
   const t = $("stay-time").value || "09:00";
-  try { await dbq(db.from("app_settings").upsert({ key: "stay_remind_time", value: t }, { onConflict: "key" }), "Not saved"); } catch { return; }
-  toast("Saved");
+  try { await dbq(db.from("app_settings").upsert({ key: "stay_remind_time", value: t }, { onConflict: "key" }), T("Not saved", "Не е зачувано")); } catch { return; }
+  toast(T("Saved", "Зачувано"));
 }
 async function saveBillsDay() {
   const d = Math.min(28, Math.max(1, parseInt($("bills-day").value) || 5));
-  try { await dbq(db.from("app_settings").upsert({ key: "bills_day", value: String(d) }, { onConflict: "key" }), "Not saved"); } catch { return; }
-  toast("Saved");
+  try { await dbq(db.from("app_settings").upsert({ key: "bills_day", value: String(d) }, { onConflict: "key" }), T("Not saved", "Не е зачувано")); } catch { return; }
+  toast(T("Saved", "Зачувано"));
 }
 async function saveDigestHour() {
-  try { await dbq(db.from("app_settings").update({ value: $("digest-hour").value }).eq("key", "digest_hour"), "Not saved"); } catch { return; }
-  toast("Saved");
+  try { await dbq(db.from("app_settings").update({ value: $("digest-hour").value }).eq("key", "digest_hour"), T("Not saved", "Не е зачувано")); } catch { return; }
+  toast(T("Saved", "Зачувано"));
 }
 
 /* ============================================================
@@ -11290,7 +11482,7 @@ async function saveAccount(id) {
   const real = parseFloat($("ac-real").value);
   const row = { payout_delay_days: Math.max(0, parseInt($("ac-delay").value) || 0) };
   if (Number.isFinite(real)) row.opening_balance = Math.round((real - fromMovements) * 100) / 100;
-  try { await dbq(db.from("accounts").update(row).eq("id", id), "Not saved"); } catch { return; }
+  try { await dbq(db.from("accounts").update(row).eq("id", id), T("Not saved", "Не е зачувано")); } catch { return; }
   closeSheet(); await refreshAll(["accounts"]); render(); toast(T("Saved", "Зачувано"));
 }
 
@@ -11324,7 +11516,7 @@ function openMoneyRoutes() {
     <p class="muted">${T("A booking's payment counts in the account chosen on it. Where none was chosen, the platform decides:",
       "Плаќањето за резервација се брои во сметката избрана на неа. Каде нема избрано, одлучува платформата:")}</p>
     ${["Airbnb", "Booking.com", "Direct", "Other"].map((src, i) => `<div class="row" style="gap:10px;align-items:center;margin-top:8px">
-      <span style="flex:1">${src === "Direct" ? T("Direct", "Директно") : src === "Other" ? T("Other", "Друго") : src}</span>
+      <span style="flex:1">${srcLbl(src)}</span>
       <select id="mr-src-${i}" data-src="${src}" style="flex:1;margin:0">${opt(map[src] || "")}</select></div>`).join("")}
     <button class="btn" onclick="saveMoneyRoutes()">${T("Save", "Зачувај")}</button>
     <div class="sec" style="margin-top:18px">${T("Filed under Cash by that default", "Заведени во кеш по тоа правило")}</div>
@@ -11437,8 +11629,8 @@ function openFlatAccountSheet(flatId, acctId) {
   openSheet(`
     <h2>${esc(f.name)} · ${esc(a.name)}</h2>
     <div class="card">
-      <div class="row bankrow" style="margin-top:0"><span class="muted nw">${T("From its bookings, rent, bills and spending", "Од резервации, кирија, сметки и трошоци")}</span>
-        <span class="mono">${fmt(shown - open)} ден.</span></div>
+      <div class="row bankrow" style="margin-top:0"><span class="muted">${T("From its bookings, rent, bills and spending", "Од резервации, кирија, сметки и трошоци")}</span>
+        <span class="mono nw">${fmt(shown - open)} ден.</span></div>
       <div class="row bankrow"><span class="muted nw">${T("Its starting amount here", "Почетна состојба тука")}</span>
         <span class="mono">${fmt(open)} ден.</span></div>
       <div class="row bankrow"><span class="muted nw">${T("Shown now", "Прикажано сега")}</span>
@@ -11666,14 +11858,16 @@ function renderApt() {
   if (noStays && state.aptView === "stays") state.aptView = "rent";
   $("apt-tabs").innerHTML = [...(noStays ? [] : [["stays", "Stays"]]), ["calendar", "Calendar"], ...(withRent ? [["rent", T("Rent", "Кирија")]] : []),
     ["bills", "Bills"], ["apartments", "Apartments"]].map(([v, l]) =>
-    `<button class="chip ${state.aptView === v ? "on" : ""}" onclick="state.aptView='${v}';renderApt()">${l}</button>`).join("");
+    `<button class="${state.aptView === v ? "on" : ""}" onclick="state.aptView='${v}';renderApt()">${l}</button>`).join("");
   // With more than a couple of apartments, stacking every one makes the page
   // unreadable — so choose which you are looking at.
   const filterEl = $("apt-filter");
-  if (filterEl) filterEl.innerHTML = state.apartments.length < 2 ? "" :
-    state.apartments.map((a) => [a.id, a.name])
-      .map(([v, l]) => `<button class="chip ${state.aptFilter === v ? "on" : ""}"
-        onclick="setAptFilter('${v}')">${esc(l)}</button>`).join("");
+  // a few are buttons; more than that would fill the screen before anything is said, so they are a list to pick from
+  if (filterEl) filterEl.innerHTML = state.apartments.length < 2 ? "" : state.apartments.length > 6
+    ? `<select aria-label="${T("Apartment", "Стан")}" onchange="setAptFilter(this.value)">${state.apartments.map((a) =>
+        `<option value="${a.id}" ${state.aptFilter === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`
+    : state.apartments.map((a) => `<button class="chip ${state.aptFilter === a.id ? "on" : ""}"
+        onclick="setAptFilter('${a.id}')">${esc(a.name)}</button>`).join("");
   syncFab();
   if (state.aptView === "stays") renderStays();
   else if (state.aptView === "calendar") renderCalendar();
@@ -11707,7 +11901,7 @@ function renderCalendar() {
     <p class="muted" style="margin-bottom:4px">Tap a free day to book it, a booked day to open the stay.</p>`;
   // Monday-first month grid: the whole month is visible without scrolling sideways
   const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
-  const headRow = `<div class="cal-head">${["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+  const headRow = `<div class="cal-head">${(langMk() ? ["По", "Вт", "Ср", "Че", "Пе", "Са", "Не"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"])
     .map((d, i) => `<span class="${i > 4 ? "we" : ""}">${d}</span>`).join("")}</div>`;
   for (const a of shownApartments()) {
     if (isMonthly(a)) {
@@ -11728,10 +11922,10 @@ function renderCalendar() {
       const cls = "cal-d" + (st ? " bk" : "") + (ds === today ? " now" : "");
       const act = st ? `openStaySheet('${st.id}')` : `openStaySheet(null, { apartment_id: '${a.id}', check_in: '${ds}' })`;
       const who = st ? `<small>${esc(initials(st.guest_name))}</small>` : "";
-      cells += `<button class="${cls}" onclick="${act}" title="${st ? esc(st.guest_name) : "free"}">${d}${who}</button>`;
+      cells += `<button class="${cls}" onclick="${act}" title="${st ? esc(st.guest_name) : T("free", "слободно")}">${d}${who}</button>`;
     }
     html += `<div class="cal-apt"><span>${esc(a.name)}</span>
-      <span class="muted" style="font-weight:400;white-space:nowrap">${nights}/${days} nights</span></div>
+      <span class="muted" style="font-weight:400;white-space:nowrap">${nights}/${days} ${T("nights", "ноќи")}</span></div>
       ${headRow}<div class="cal-grid">${cells}</div>`;
   }
   $("apt-body").innerHTML = html;
@@ -11750,7 +11944,7 @@ function stayRow(s) {
         : "";
   return `<div class="card offer row" role="button" tabindex="0" onclick="openStaySheet('${s.id}')">
     <div style="flex:1;min-width:0"><b>${esc(s.guest_name)}</b>
-      <div class="o-num">${esc(s.apartments?.name || "?")} · ${dm(s.check_in)} → ${dm(s.check_out)} · ${nightsBetween(s.check_in, s.check_out)}n${s.source && s.source !== "Direct" ? " · " + esc(s.source) : ""}${s.external_uid ? " · synced" : ""}${authorTag(s.created_by)}${mark}</div></div>
+      <div class="o-num">${esc(s.apartments?.name || "?")} · ${dm(s.check_in)} → ${dm(s.check_out)} · ${nightsShort(nightsBetween(s.check_in, s.check_out))}${s.source && s.source !== "Direct" ? " · " + esc(srcLbl(s.source)) : ""}${s.external_uid ? T(" · synced", " · синхронизирано") : ""}${authorTag(s.created_by)}${mark}</div></div>
     ${arrivingToday(s)
       ? `<button class="chip on" style="flex:none" onclick="event.stopPropagation();markArrived('${s.id}')">${T("Arrived", "Пристигна")}</button>`
       : `<div style="text-align:right;flex:none">
@@ -12010,8 +12204,8 @@ function renderStays() {
 
   let html = "";
   if (dupes.length) html += `<div class="card" style="border-color:var(--danger)">
-    <b style="color:var(--danger)">${dupes.length} overlapping booking(s)</b>
-    <div class="muted">Two records cover the same nights in one apartment — open each and delete the one you don't want.</div>
+    <b style="color:var(--danger)">${T(`${dupes.length} overlapping booking${dupes.length === 1 ? "" : "s"}`, `Преклопени резервации: ${dupes.length}`)}</b>
+    <div class="muted">${T("Two records cover the same nights in one apartment — open each and delete the one you don't want.", "Два записа се за исти ноќи во ист стан — отвори ги и избриши го вишокот.")}</div>
     ${dupes.slice(0, 5).map(([a, b]) => `<div class="mov">
       <span class="tapp" role="button" tabindex="0" onclick="openStaySheet('${a.id}')">${esc(a.guest_name)} ${dm(a.check_in)}→${dm(a.check_out)}${a.external_uid ? " · synced" : " · typed"} ›</span>
       <span class="tapp" role="button" tabindex="0" onclick="openStaySheet('${b.id}')">${esc(b.guest_name)} ${dm(b.check_in)}→${dm(b.check_out)}${b.external_uid ? " · synced" : " · typed"} ›</span>
@@ -12024,7 +12218,7 @@ function renderStays() {
 }
 function openStaySheet(id, pre) {
   const s0 = id ? state.stays.find((x) => x.id === id) : null;
-  if (s0 && s0.external_uid) toast("This booking comes from " + (s0.source || "a calendar") + " — dates may be overwritten");
+  if (s0 && s0.external_uid) toast(T(`This booking comes from ${s0.source || "a calendar"} — dates may be overwritten`, `Резервацијата доаѓа од ${s0.source || "календар"} — датумите може пак да се сменат`));
   // guests are for the flats let by the night; one already on a flat since
   // let by the month keeps it, so editing does not move it
   const flats = state.apartments.filter((a) => !isMonthly(a) || (s0 && a.id === s0.apartment_id));
@@ -12053,7 +12247,7 @@ function openStaySheet(id, pre) {
     </div>
     <div class="grid2">
       <div><label>Booked via</label><select id="st-src" onchange="stayAcct()">
-        ${["Direct", "Booking.com", "Airbnb", "Other"].map((x) => `<option ${((s.source || "Direct") === x) ? "selected" : ""}>${x}</option>`).join("")}
+        ${["Direct", "Booking.com", "Airbnb", "Other"].map((x) => `<option value="${x}" ${((s.source || "Direct") === x) ? "selected" : ""}>${srcLbl(x)}</option>`).join("")}
       </select></div>
       <div><label>Amount paid (ден.)</label><input id="st-amt" type="number" inputmode="decimal" value="${s.amount ?? ""}" oninput="this.dataset.touched=1"></div>
     </div>
@@ -12159,6 +12353,7 @@ function stayInMoved() {
   inEl.dataset.was = inEl.value;
   stayCalc();
 }
+const nightsShort = (n) => langMk() ? n + (n === 1 ? " ноќ" : " ноќи") : n + "n";
 function stayCalc() {
   const n = nightsBetween($("st-in").value, $("st-out").value);
   const a = state.apartments.find((x) => x.id === $("st-apt").value);
@@ -12167,7 +12362,7 @@ function stayCalc() {
   if (n > 0 && a && a.nightly_rate && !amt.dataset.touched && (!amt.value || amt.dataset.auto)) { amt.value = n * a.nightly_rate; amt.dataset.auto = "1"; }
   if ($("st-n")) $("st-n").textContent = n > 0 ? n : "–";
   $("st-nights").textContent = n > 0
-    ? `${n} night${n > 1 ? "s" : ""}${a && a.nightly_rate ? ` · rate ${fmt(a.nightly_rate)} ден./night` : ""}`
+    ? T(`${n} night${n > 1 ? "s" : ""}`, nightsShort(n)) + (a && a.nightly_rate ? " · " + T(`rate ${fmt(a.nightly_rate)} ден./night`, `цена ${fmt(a.nightly_rate)} ден. за ноќ`) : "")
     : "";
 }
 const stayHasTask = (id) => !id ? true : state.tasks.some((t) => t.stay_id === id);
@@ -12191,7 +12386,7 @@ async function syncStayTask(stay, want) {
     const row = {
       title: `Check-in: ${stay.guest_name}${apt ? " · " + apt.name : ""}`,
       context: "apts", due_date: due, due_time: time, remind: true,
-      notes: `Arrives ${stay.check_in} · leaves ${stay.check_out} · ${nights} night(s)`
+      notes: T(`Arrives ${dmy(stay.check_in)} · leaves ${dmy(stay.check_out)} · ${nights} night${nights === 1 ? "" : "s"}`, `Доаѓа ${dmy(stay.check_in)} · заминува ${dmy(stay.check_out)} · ноќи: ${nights}`)
         + (stay.source && stay.source !== "Direct" ? " · " + stay.source : ""),
       // the flat as well as the booking, so the task follows who may see that flat
       stay_id: stay.id, apartment_id: stay.apartment_id,
@@ -12205,7 +12400,7 @@ async function syncStayTask(stay, want) {
     return { ok: true, on: due };
   } catch (e) {
     console.error("stay task", e);
-    return { ok: false, msg: e && e.message ? e.message : "unknown error" };
+    return { ok: false, msg: e && e.message ? e.message : T("unknown error", "непозната грешка") };
   }
 }
 async function saveStay(id) {
@@ -12220,28 +12415,28 @@ async function saveStay(id) {
     // only sent once the column is there, so a save never asks for one that is missing
     ...(state.stayPhoneCol ? { guest_phone: (($("st-phone") || {}).value || "").trim() || null } : {}),
   };
-  if (!row.apartment_id) return toast("Add an apartment first");
-  if (!row.guest_name) return toast("Enter guest name");
-  if (!row.check_in || !row.check_out || row.check_out <= row.check_in) return toast("Check-out must be after check-in");
+  if (!row.apartment_id) return toast(T("Add an apartment first", "Прво додај стан"));
+  if (!row.guest_name) return toast(T("Enter guest name", "Внеси име на гостинот"));
+  if (!row.check_in || !row.check_out || row.check_out <= row.check_in) return toast(T("Check-out must be after check-in", "Заминувањето мора да биде по пристигнувањето"));
   const clash = state.stays.find((x) => x.id !== id && x.apartment_id === row.apartment_id
     && x.check_in < row.check_out && row.check_in < x.check_out);
-  if (clash) return say(`Those dates overlap an existing booking:\n\n${clash.guest_name} · ${clash.check_in} → ${clash.check_out}`);
+  if (clash) return say(`${T("Those dates overlap an existing booking:", "Тие датуми се преклопуваат со друга резервација:")}\n\n${clash.guest_name} · ${dmy(clash.check_in)} → ${dmy(clash.check_out)}`);
   const wantTask = $("st-task").classList.contains("on");
   let saved;
   try {
     saved = await dbq(id
       ? db.from("stays").update(row).eq("id", id).select().single()
-      : db.from("stays").insert(row).select().single(), "Stay not saved");
+      : db.from("stays").insert(row).select().single(), T("Stay not saved", "Престојот не е зачуван"));
   } catch (e) {
-    if (e && (e.code === "23P01" || String(e.message || "").includes("stays_no_overlap"))) say("Those dates are already booked for this apartment.");
+    if (e && (e.code === "23P01" || String(e.message || "").includes("stays_no_overlap"))) say(T("Those dates are already booked for this apartment.", "Тие датуми се веќе зафатени за овој стан."));
     return;
   }
   const res = await syncStayTask(saved, wantTask);
   closeSheet(); await refreshAll(["stays", "tasks", "aptCash"]); renderApt();
-  if (res && res.ok) toast("Saved · reminder on " + dmy(res.on));
-  else if (res && res.msg) say("The stay was saved, but its reminder task could not be created:\n\n" + res.msg
-    + "\n\nIf this mentions a missing column, the tasks migration has not been run yet.");
-  else toast("Saved");
+  if (res && res.ok) toast(T("Saved · reminder on ", "Зачувано · потсетник на ") + dmy(res.on));
+  else if (res && res.msg) say(T("The stay was saved, but its reminder task could not be created:\n\n", "Престојот е зачуван, но задачата за потсетник не може да се создаде:\n\n") + res.msg
+    + T("\n\nIf this mentions a missing column, the tasks migration has not been run yet.", "\n\nАко се спомнува колона што недостига, SQL-от за задачите сè уште не е пуштен."));
+  else toast(T("Saved", "Зачувано"));
 }
 async function delStay(id) {
   const row = state.stays.find((x) => x.id === id);
@@ -12455,13 +12650,13 @@ async function setBill(aptId, type, field, value) {
   row[field] = value;
   if (field === "paid") row.paid_on = value ? todayStr() : null;
   if (field === "paid" && value && !(parseFloat(row.amount) > 0)) row.amount = billLast(aptId, type);
-  try { await dbq(db.from("bills").upsert(row, { onConflict: "apartment_id,month,type" }), "Bill not saved"); } catch { return; }
+  try { await dbq(db.from("bills").upsert(row, { onConflict: "apartment_id,month,type" }), T("Bill not saved", "Сметката не е зачувана")); } catch { return; }
   await refreshAll(["bills", "aptCash"]); renderApt();
 }
 
 function renderAptList() {
   const how = (a) => {
-    if (!isMonthly(a)) return a.nightly_rate ? " · " + fmt(a.nightly_rate) + " ден./night" : "";
+    if (!isMonthly(a)) return a.nightly_rate ? " · " + fmt(a.nightly_rate) + T(" ден./night", " ден. за ноќ") : "";
     const l = leaseOn(a.id), next = !l && leaseNext(a.id);
     return " · " + T("monthly rent", "месечна кирија") + (l ? " · " + esc(l.tenant_name)
       : next ? " · " + esc(next.tenant_name) + " " + T("from", "од") + " " + dm(next.start_date) : "");
@@ -12513,7 +12708,7 @@ function openAptStatement(id, year) {
       <button class="chip" onclick="openAptStatement('${id}', ${y - 1})">‹</button><b>${y}</b>
       <button class="chip" onclick="openAptStatement('${id}', ${y + 1})">›</button>
     </div>
-    <div class="totalbar"><span>Net ${y}</span><span class="mono">${fmt(ti - tb - te)} ден.</span></div>
+    <div class="totalbar"><span>${T("Net", "Нето")} ${y}</span><span class="mono">${fmt(ti - tb - te)} ден.</span></div>
     <div class="hrow" style="margin-top:8px"><span class="muted">Income</span><b class="mono">${fmt(ti)} ден.</b></div>
     <div class="hrow"><span class="muted">Bills</span><b class="mono">${fmt(tb)} ден.</b></div>
     ${te ? `<div class="hrow"><span class="muted">${T("One-off spending", "Еднократни трошоци")}</span><b class="mono" style="color:var(--amber)">${fmt(te)} ден.</b></div>` : ""}
@@ -12534,7 +12729,7 @@ function openAptStatement(id, year) {
 function openAptSheet(id) {
   const a = id ? state.apartments.find((x) => x.id === id) : {};
   openSheet(`
-    <h2>${id ? "Edit apartment" : "New apartment"}</h2>
+    <h2>${id ? T("Edit apartment", "Уреди стан") : T("New apartment", "Нов стан")}</h2>
     <label>Name</label><input id="ap-name" value="${esc(a.name || "")}" placeholder="e.g. Apartment Center 1">
     <label>Address</label><input id="ap-addr" value="${esc(a.address || "")}">
     <div class="grid2">
@@ -12563,7 +12758,7 @@ function openAptSheet(id) {
         onclick="this.parentNode.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));this.classList.add('on');aptModeChanged()">${l}</button>`).join("")}</div>
     <div id="ap-monthly" style="display:none">
       <label>${T("The bills", "Сметките")}</label>
-      <div class="chips" id="ap-bills" style="flex-wrap:wrap">${[
+      <div class="chips" id="ap-bills">${[
         ["me", T("I pay them", "Јас ги плаќам")],
         ["tenant", T("The tenant pays them directly", "Закупецот ги плаќа директно")],
         ["back", T("I pay them, the tenant pays me back with the next rent", "Јас ги плаќам, закупецот ми ги враќа со следната кирија")],
@@ -12590,7 +12785,7 @@ function openAptSheet(id) {
     <label>Notes (opt.)</label><input id="ap-notes" value="${esc(a.notes || "")}">
     <button class="btn" onclick="saveApt('${id || ""}')">Save</button>
     ${id ? outFeedBlock(a) : ""}
-    ${id ? feedBlock(id) : '<p class="muted" style="font-size:12.5px">Save the apartment first, then you can connect Booking.com and Airbnb to it.</p>'}
+    ${id ? feedBlock(id) : `<p class="muted" style="font-size:12.5px">${T("Save the apartment first, then you can connect Booking.com and Airbnb to it.", "Прво зачувај го станот, па поврзи ги Booking.com и Airbnb.")}</p>`}
     ${id ? `<button class="btn danger" onclick="delApt('${id}')">Deactivate</button>` : ""}
   `);
   aptModeChanged();
@@ -12613,13 +12808,13 @@ function outFeedBlock(a) {
     <div class="muted" style="font-size:11.5px;word-break:break-all">${esc(url)}</div>
     <div class="muted" style="font-size:12.5px;margin-top:4px">${why}</div></div>`;
   return `<div class="sec">Your calendar (give these to the platforms)</div>
-    ${link("For Booking.com", base + "&for=booking", "Paste into Extranet → Calendar sync → Import calendar.")}
-    ${link("For Airbnb", base + "&for=airbnb", "Paste into Calendar → Availability → Import calendar.")}
-    <p class="muted" style="font-size:12.5px">Each link leaves out that platform's own bookings, so nothing bounces back. The feed shows only which nights are busy — never a guest's name or price. Keep the links private.</p>`;
+    ${link("For Booking.com", base + "&for=booking", T("Paste into Extranet → Calendar sync → Import calendar.", "Залепи ја во Extranet → Calendar sync → Import calendar."))}
+    ${link("For Airbnb", base + "&for=airbnb", T("Paste into Calendar → Availability → Import calendar.", "Залепи ја во Calendar → Availability → Import calendar."))}
+    <p class="muted" style="font-size:12.5px">${T("Each link leaves out that platform's own bookings, so nothing bounces back. The feed shows only which nights are busy — never a guest's name or price. Keep the links private.", "Во секоја врска ги нема резервациите од самата платформа, па ништо не се враќа назад. Се гледа само кои ноќи се зафатени — никогаш името или цената. Не давај ги врските на други.")}</p>`;
 }
 async function copyText(t) {
-  try { await navigator.clipboard.writeText(t); toast("Link copied"); }
-  catch { await askText("Copy this link", t); }
+  try { await navigator.clipboard.writeText(t); toast(T("Link copied", "Врската е ископирана")); }
+  catch { await askText(T("Copy this link", "Копирај ја врската"), t); }
 }
 
 /* ---------- monthly rent ----------
@@ -13320,6 +13515,21 @@ function messageGuest(id) {
 }
 
 /* ---------- Booking.com / Airbnb calendar feeds ---------- */
+// The server notes each run in English ("2 new, 0 changed, 1 cancelled"); said here in the app's language,
+// and without the parts that are none.
+function feedStatus(s) {
+  const failed = /^Failed: (.*)$/.exec(s);
+  if (failed) return T("could not be read: ", "не може да се прочита: ") + failed[1];
+  const WORDS = [[/^(\d+) new$/, ["new", "нови"]], [/^(\d+) changed$/, ["changed", "сменети"]], [/^(\d+) cancelled$/, ["cancelled", "откажани"]],
+    [/^(\d+) duplicate block\(s\) ignored$/, ["repeated blocks left out", "повторени блокирања изоставени"]],
+    [/^(\d+) block\(s\) replaced by a booking$/, ["blocks replaced by a booking", "блокирања заменети со резервација"]],
+    [/^(\d+) clash with an existing booking$/, ["clash with a booking already here", "се судираат со постоечка резервација"]]];
+  const out = s.split(", ").map((x) => {
+    const w = WORDS.map(([re, l]) => [re.exec(x), l]).find(([m]) => m);
+    return !w ? x : w[0][1] === "0" ? "" : w[0][1] + " " + T(w[1][0], w[1][1]);
+  }).filter(Boolean);
+  return out.length ? out.join(", ") : T("nothing new", "ништо ново");
+}
 function feedBlock(aptId) {
   const mine = state.feeds.filter((f) => f.apartment_id === aptId);
   return `<div class="sec">Calendar sync</div>
@@ -13329,13 +13539,13 @@ function feedBlock(aptId) {
         <button class="chip" onclick="delFeed('${f.id}')">Remove</button></div>
       <div class="muted" style="word-break:break-all;font-size:11.5px">${esc((f.url || "").slice(0, 60))}…</div>
       <div class="muted">${f.last_sync
-        ? "Last checked " + dmyTime(f.last_sync) + (f.last_status ? " · " + esc(f.last_status) : "")
+        ? T("Last checked ", "Последна проверка ") + dmyTime(f.last_sync) + (f.last_status ? " · " + esc(feedStatus(f.last_status)) : "")
         : T("Not checked yet — the first sync runs within the hour", "Сè уште не е проверено — првото синхронизирање е во текот на часот")}</div>
     </div>`).join("")}
     <div class="card">
       <label>Add a calendar</label>
       <div class="chips" id="fd-src">
-        ${["Booking.com", "Airbnb", "Other"].map((s, i) => `<button class="chip ${i === 0 ? "on" : ""}" onclick="setFeedSrc('${s}')">${s}</button>`).join("")}
+        ${["Booking.com", "Airbnb", "Other"].map((s, i) => `<button class="chip ${i === 0 ? "on" : ""}" data-s="${s}" onclick="setFeedSrc('${s}')">${srcLbl(s)}</button>`).join("")}
       </div>
       <input id="fd-url" placeholder="https://…/calendar/ical/….ics" style="margin-top:8px">
       <button class="btn sm" style="margin-top:8px" onclick="addFeed('${aptId}')">Connect</button>
@@ -13344,20 +13554,20 @@ function feedBlock(aptId) {
 let feedSrc = "Booking.com";
 function setFeedSrc(s) {
   feedSrc = s;
-  [...$("fd-src").querySelectorAll(".chip")].forEach((b) => b.classList.toggle("on", b.textContent === s));
+  [...$("fd-src").querySelectorAll(".chip")].forEach((b) => b.classList.toggle("on", b.dataset.s === s));
 }
 async function addFeed(aptId) {
   const url = $("fd-url").value.trim();
-  if (!/^https?:\/\//i.test(url)) return toast("Paste the full link, starting with https://");
-  try { await dbq(db.from("ical_feeds").insert({ apartment_id: aptId, source: feedSrc, url }), "Not saved"); } catch { return; }
+  if (!/^https?:\/\//i.test(url)) return toast(T("Paste the full link, starting with https://", "Залепи ја целата врска, почнува со https://"));
+  try { await dbq(db.from("ical_feeds").insert({ apartment_id: aptId, source: feedSrc, url }), T("Not saved", "Не е зачувано")); } catch { return; }
   await refreshAll(["feeds"]);
   closeSheet(); setTimeout(() => openAptSheet(aptId), 240);
-  toast("Connected · first check within the hour");
+  toast(T("Connected · first check within the hour", "Поврзано · првата проверка е во рок од еден час"));
 }
 async function delFeed(id) {
   const f = state.feeds.find((x) => x.id === id);
-  if (!await ask("Stop syncing this calendar?\n\nBookings already imported stay where they are.")) return;
-  try { await dbq(db.from("ical_feeds").delete().eq("id", id), "Not removed"); } catch { return; }
+  if (!await ask(T("Stop syncing this calendar?\n\nBookings already imported stay where they are.", "Да се запре синхронизацијата со овој календар?\n\nВеќе внесените резервации остануваат."))) return;
+  try { await dbq(db.from("ical_feeds").delete().eq("id", id), T("Not removed", "Не е отстрането")); } catch { return; }
   await refreshAll(["feeds"]);
   closeSheet(); setTimeout(() => openAptSheet(f.apartment_id), 240);
 }
@@ -13384,9 +13594,9 @@ async function saveApt(id) {
     row.tenant_pays_bills = bills === "tenant";
     if (state.billsBackCol) row.bills_back_from = bills === "back" ? ((($("ap-bbfrom") || {}).value || curYm()) + "-01") : null;
   }
-  if (!row.name) return toast("Enter a name");
-  try { await dbq(id ? db.from("apartments").update(row).eq("id", id) : db.from("apartments").insert(row), "Not saved"); } catch { return; }
-  closeSheet(); await refreshAll(["apartments", "aptCash"]); renderApt(); toast("Saved");
+  if (!row.name) return toast(T("Enter a name", "Внеси име"));
+  try { await dbq(id ? db.from("apartments").update(row).eq("id", id) : db.from("apartments").insert(row), T("Not saved", "Не е зачувано")); } catch { return; }
+  closeSheet(); await refreshAll(["apartments", "aptCash"]); renderApt(); toast(T("Saved", "Зачувано"));
   // a flat just set to monthly rent has no tenant yet: offer to add one
   const aid = id || (state.apartments.find((a) => a.name === row.name) || {}).id;
   if (row.rent_mode === "monthly" && aid && (state.leases || []).every((l) => l.apartment_id !== aid)) {
@@ -13401,8 +13611,8 @@ async function saveApt(id) {
   }
 }
 async function delApt(id) {
-  if (!await ask("Deactivate this apartment?")) return;
-  try { await dbq(db.from("apartments").update({ active: false }).eq("id", id), "Not deactivated"); } catch { return; }
+  if (!await ask(T("Deactivate this apartment?", "Да се деактивира станот?"))) return;
+  try { await dbq(db.from("apartments").update({ active: false }).eq("id", id), T("Not deactivated", "Не е деактивирано")); } catch { return; }
   closeSheet(); await refreshAll(["apartments", "aptCash"]); renderApt();
 }
 
@@ -13547,7 +13757,7 @@ const VOICE_SILENCE_MS = 4000;   // how long a pause may last before it counts a
 const VOICE_MAX_MS = 90000;      // hard ceiling
 
 function startVoice() {
-  if (!SR) return say("This phone's browser cannot listen.\n\nUse the microphone on your keyboard instead: tap +, then the mic key while typing the title.");
+  if (!SR) return say(T("This phone's browser cannot listen.\n\nUse the microphone on your keyboard instead: tap +, then the mic key while typing the title.", "Прелистувачот на овој телефон не може да слуша.\n\nКористи го микрофонот на тастатурата: допри +, па копчето за микрофон додека го пишуваш насловот."));
   voiceText = ""; voiceFinal = ""; voiceSession = ""; voiceParsed = null; voiceStopping = false; voiceErr = "";
   voiceStart = Date.now();
   openSheet(voiceSheetHtml("listening"));
@@ -13584,8 +13794,8 @@ function launchRec() {
     rec.onerror = (e) => {
       if (e.error === "no-speech" || e.error === "aborted") return;   // a pause, not a failure
       voiceErr = e.error === "not-allowed"
-        ? "Microphone permission is off for this app. Allow it in the browser's site settings and try again."
-        : "Listening failed: " + e.error;
+        ? T("Microphone permission is off for this app. Allow it in the browser's site settings and try again.", "Микрофонот не е дозволен за апликацијата. Дозволи го во поставките на прелистувачот и обиди се пак.")
+        : T("Listening failed: ", "Слушањето не успеа: ") + e.error;
       finishVoice(true);
     };
     rec.onend = () => {
@@ -13603,7 +13813,7 @@ function launchRec() {
     rec.start();
     resetSilence();
   } catch (e) {
-    voiceErr = "Could not start listening: " + e.message;
+    voiceErr = T("Could not start listening: ", "Слушањето не може да почне: ") + e.message;
     finishVoice(true);
   }
 }
@@ -13643,7 +13853,7 @@ function finishVoice(force) {
   const m = $("mic"); if (m) m.classList.remove("rec");
   if (!sheetOpen) return;
   if (voiceErr) return renderVoiceSheet("error", voiceErr);
-  if (!voiceText.trim()) return renderVoiceSheet("error", "I didn't hear anything.");
+  if (!voiceText.trim()) return renderVoiceSheet("error", T("I didn't hear anything.", "Не слушнав ништо."));
   voiceParsed = parseSpoken(voiceText);
   renderVoiceSheet("ready");
 }
@@ -13657,7 +13867,7 @@ function voiceSheetHtml(mode, msg) {
     ${langChips}
     <div class="vbig" id="v-text"><span class="dim">Take your time — pauses are fine. For example:<br>
       "Јави се на Марко утре во 14:30 елакс"<br>"Call the supplier tomorrow at 9 work"</span></div>
-    <p class="vhint">It keeps listening until you tap Done, or about four seconds after you stop talking.</p>
+    <p class="vhint">${T("It keeps listening until you tap Done, or about four seconds after you stop talking.", "Слуша додека не допреш „Готово“, или околу четири секунди откако ќе престанеш да зборуваш.")}</p>
     <button class="btn" onclick="stopVoice()">Done speaking</button>
     <button class="btn ghost" onclick="voiceStopping=true;stopVoice();closeSheet()">Cancel</button>`;
   if (mode === "error") return `<h2>Nothing recorded</h2>${langChips}
@@ -13668,13 +13878,14 @@ function voiceSheetHtml(mode, msg) {
   const willRemind = !!(p.due_time && p.remind !== false);
   return `<h2>New task</h2>
     <div class="vbig">${esc(p.title || "")}</div>
-    <div class="vhint">${p.priority ? "★ important · " : ""}${p.context ? CTX[p.context] : "no area"} ·
-      ${p.due_date ? dmy(p.due_date) : "no date"}${p.due_time ? " · " + p.due_time : ""}</div>
+    <div class="vhint">${p.priority ? T("★ important · ", "★ важно · ") : ""}${p.context ? CTX[p.context] : T("no area", "без област")} ·
+      ${p.due_date ? dmy(p.due_date) : T("no date", "без датум")}${p.due_time ? " · " + p.due_time : ""}</div>
     <div class="row" style="margin-top:12px">
       <button class="clbox ${willRemind ? "on" : ""}" id="v-rem" onclick="toggleVoiceRemind()">${willRemind ? "\u2713" : ""}</button>
       <span>${willRemind
-        ? `Notify me at ${p.due_time}${p.due_date && p.due_date !== todayStr() ? " on " + dmy(p.due_date) : ""}`
-        : "Notify me — tap, or say a time like \"во 14:30\""}</span>
+        ? T(`Notify me at ${p.due_time}${p.due_date && p.due_date !== todayStr() ? " on " + dmy(p.due_date) : ""}`,
+          `Извести ме во ${p.due_time}${p.due_date && p.due_date !== todayStr() ? " на " + dmy(p.due_date) : ""}`)
+        : T("Notify me — tap, or say a time like “at 14:30”", "Извести ме — допри, или кажи време, на пр. „во 14:30“")}</span>
     </div>
     <button class="btn" style="margin-top:14px" onclick="saveSpokenTask()">Save task</button>
     <button class="btn ghost" onclick="editSpokenTask()">Edit before saving</button>
@@ -13704,7 +13915,7 @@ function speak(txt) {
 }
 function saveSpokenTask() {
   const p = voiceParsed;
-  if (!p || !p.title) return toast("Nothing to save");
+  if (!p || !p.title) return toast(T("Nothing to save", "Нема што да се зачува"));
   const row = {
     id: newId(), title: p.title, context: p.context || defaultCtx(),
     due_date: p.due_date, due_time: p.due_time,
@@ -13713,7 +13924,7 @@ function saveSpokenTask() {
   taskSave([{ t: "tasks", do: "insert", row }]);
   closeSheet(); render();
   const rem = !!(p.due_time && p.remind !== false);
-  toast("Saved: " + p.title + (rem ? " · reminder " + p.due_time : ""));
+  toast(T("Saved: ", "Зачувано: ") + p.title + (rem ? T(" · reminder ", " · потсетник ") + p.due_time : ""));
   speak(voiceLang().startsWith("mk")
     ? (rem ? "Зачувано, потсетник во " + p.due_time : "Зачувано")
     : (rem ? "Saved, reminder at " + p.due_time : "Saved"));
@@ -13799,7 +14010,7 @@ function renderHome() {
       B.undated.length ? `${areas.length ? " · " : ""}${T("no date", "без датум")} <b>${B.undated.length}</b>` : ""}</div>
     ${upNext.slice(0, 3).map((t) => `<div class="hrow">
       <span style="display:flex;align-items:center;gap:9px;min-width:0">
-        <button class="tick sm" onclick="event.stopPropagation();toggleTask('${t.id}',null,this)" aria-label="done"></button>
+        <button class="tick sm" onclick="event.stopPropagation();toggleTask('${t.id}',null,this)" aria-label="${T("done", "готово")}"></button>
         <span class="led ${t.context}"></span>
         <span class="htxt">${t.priority ? '<span style="color:var(--amber)">★ </span>' : ""}${esc(t.title)}</span></span>
       <span class="muted mono" style="display:flex;align-items:center;gap:7px;flex:none">
@@ -14038,7 +14249,7 @@ function readDocPhoto(input) {
   input.value = "";
   if (!f) return;
   if (setting("ai_key_set", "") !== "yes")
-    return say("Add your API key first: Settings → Document reading.");
+    return say(T("Add your API key first: Settings → Document reading.", "Прво додај го API клучот: Поставки → Читање документи."));
   const fr = new FileReader();
   fr.onload = () => {
     const im = new Image();
@@ -14054,7 +14265,7 @@ function readDocPhoto(input) {
       const b64 = c.toDataURL("image/jpeg", 0.85).split(",")[1];
       await sendDocForReading(b64);
     };
-    im.onerror = () => toast("Could not read that photo");
+    im.onerror = () => toast(T("Could not read that photo", "Сликата не може да се прочита"));
     im.src = fr.result;
   };
   fr.readAsDataURL(f);
@@ -14063,7 +14274,7 @@ function readDocPhoto(input) {
 async function sendDocForReading(b64) {
   openSheet(`<h2>Reading the note…</h2>
     <div class="skel tall"></div><div class="skel"></div><div class="skel"></div>
-    <p class="muted">This takes a few seconds. Nothing is saved until you confirm.</p>`);
+    <p class="muted">${T("This takes a few seconds. Nothing is saved until you confirm.", "Трае неколку секунди. Ништо не се зачувува додека не потврдиш.")}</p>`);
   try {
     const { data: sess } = await db.auth.getSession();
     const res = await fetch(CONFIG.SUPABASE_URL + "/functions/v1/read-doc", {
@@ -14076,12 +14287,12 @@ async function sendDocForReading(b64) {
       body: JSON.stringify({ image: b64, mediaType: "image/jpeg" }),
     });
     const out = await res.json();
-    if (!res.ok || out.error) throw new Error(out.error || ("Reading failed (" + res.status + ")"));
+    if (!res.ok || out.error) throw new Error(out.error || (T("Reading failed", "Читањето не успеа") + " (" + res.status + ")"));
     showReadResult(out);
   } catch (e) {
     console.error(e);
     openSheet(`<h2>Could not read it</h2>
-      <p class="muted">${esc(e.message || "Something went wrong.")}</p>
+      <p class="muted">${esc(e.message || T("Something went wrong.", "Нешто тргна наопаку."))}</p>
       <div class="grid2">
         <button class="btn" style="width:100%" onclick="$('doc-cam').click()">Photograph again</button>
         <button class="btn ghost" style="width:100%" onclick="$('doc-file').click()">From gallery</button>
@@ -14109,18 +14320,18 @@ function showReadResult(d) {
               due_date: d.due_date || "", notes: d.notes || "" };
   openSheet(`
     <h2>Check the note</h2>
-    <p class="muted">${esc(docRead.supplier || "supplier not read")}${docRead.doc_no ? " · " + esc(docRead.doc_no) : ""}
-      · ${purItems.length} line(s)</p>
+    <p class="muted">${esc(docRead.supplier || T("supplier not read", "добавувачот не е прочитан"))}${docRead.doc_no ? " · " + esc(docRead.doc_no) : ""}
+      · ${T(`${purItems.length} line${purItems.length === 1 ? "" : "s"}`, `ставки: ${purItems.length}`)}</p>
     <div class="card" style="border-color:${ok === false ? "var(--danger)" : "var(--personal)"}">
       <div class="row bankrow" style="margin-top:0"><span class="muted nw">Lines add up to</span>
         <span class="mono">${fmt(computed)} ден.</span></div>
       <div class="row bankrow"><span class="muted nw">Printed on the note</span>
-        <span class="mono">${Number.isFinite(printed) ? fmt(printed) + " ден." : "not read"}</span></div>
+        <span class="mono">${Number.isFinite(printed) ? fmt(printed) + " ден." : T("not read", "не е прочитано")}</span></div>
       <div class="muted" style="margin-top:4px">${ok === true
-        ? "✓ They match — the lines below were read correctly."
+        ? T("✓ They match — the lines below were read correctly.", "✓ Се совпаѓаат — ставките се точно прочитани.")
         : ok === false
-          ? "These do not match. A line has been misread — check the quantities and prices below before saving."
-          : "The printed total could not be read, so it could not be checked. Compare it yourself."}</div>
+          ? T("These do not match. A line has been misread — check the quantities and prices below before saving.", "Не се совпаѓаат. Некоја ставка е погрешно прочитана — провери ги количините и цените пред да зачуваш.")
+          : T("The printed total could not be read, so it could not be checked. Compare it yourself.", "Испишаниот вкупен износ не може да се прочита, па не е проверен. Спореди го сам.")}</div>
     </div>
     ${d.notes ? `<p class="muted" style="font-size:12.5px">${esc(d.notes)}</p>` : ""}
     <button class="btn" onclick="openParsedPurchase()">Open as a purchase</button>
@@ -14145,7 +14356,7 @@ function openParsedPurchase() {
       if ($("pu-due")) $("pu-due").value = d.due_date || "";
       if ($("pu-note") && d.notes) $("pu-note").value = d.notes;
       renderPurItems();
-      toast("Check the lines, then Save");
+      toast(T("Check the lines, then Save", "Провери ги редовите, па Зачувај"));
     }, 140);
   }, 240);
 }
@@ -14200,12 +14411,12 @@ async function sendProductPhoto(im) {
       body: JSON.stringify({ kind: "product", image: b64, mediaType: "image/jpeg", width: c.width, height: c.height, categories: CATS }),
     });
     const out = await res.json();
-    if (!res.ok || out.error) throw new Error(out.error || ("Reading failed (" + res.status + ")"));
+    if (!res.ok || out.error) throw new Error(out.error || (T("Reading failed", "Читањето не успеа") + " (" + res.status + ")"));
     showProductRead(out, im, c.width, c.height);
   } catch (e) {
     console.error(e);
     openSheet(`<h2>${T("Could not read it", "Не може да се прочита")}</h2>
-      <p class="muted">${esc(e.message || "Something went wrong.")}</p>
+      <p class="muted">${esc(e.message || T("Something went wrong.", "Нешто тргна наопаку."))}</p>
       <button class="btn" onclick="pickProductPhoto()">${T("Choose another picture", "Избери друга слика")}</button>
       <button class="btn ghost" onclick="closeSheet()">${T("Close", "Затвори")}</button>`);
   }
@@ -14378,7 +14589,6 @@ function renderProductRead() {
         </div>`}</div>`; }).join("")}</div>
     ${pending.length ? `<button class="btn" id="pr-go" onclick="addProducts()">${go}</button>` : ""}
     <button class="btn ghost" onclick="pickProductPhoto()">${T("Another picture", "Друга слика")}</button>`;
-  translatePage(el);
 }
 function prodVat(v) { prodRead.vat = v; prodRead.vatHow = null; renderProductRead(); }
 function prodSellBy(v) { prodRead.sell = v; renderProductRead(); }
@@ -14475,7 +14685,7 @@ function openPurchaseSheet(id) {
   purItems = JSON.parse(JSON.stringify(p.items || []));
   const bal = id ? purchaseBalance(p) : 0;
   openSheet(`
-    <h2>${id ? esc(p.supplier) : "New purchase"}</h2>
+    <h2>${id ? esc(p.supplier) : T("New purchase", "Нова набавка")}</h2>
     ${id ? `<p class="muted">${esc(p.doc_no || T("no number", "без број"))} · ${dmy(p.doc_date)}</p>` : ""}
     <label>${T("Supplier", "Добавувач")}</label>
     ${supplierSelect("pu-sup", p.supplier || "")}
@@ -14495,7 +14705,7 @@ function openPurchaseSheet(id) {
     <div class="lhead nomove"><span>${T("Name", "Име")}</span><span>${T("Qty", "Кол.")}</span><span>${T("Price", "Цена")}</span><span>${T("Total", "Вкупно")}</span><span></span></div>
     <div id="pu-items"></div>
     <button class="btn sm ghost" style="margin-top:8px" onclick="addPurLine()">+ Add a line by hand</button>
-    <p class="muted" style="font-size:12.5px">Prices are what the supplier charges you, со ДДВ. A line that isn't linked to an article yet becomes a new article when you receive it into stock.</p>
+    <p class="muted" style="font-size:12.5px">${T("Prices are what the supplier charges you, со ДДВ. A line that isn't linked to an article yet becomes a new article when you receive it into stock.", "Цените се тие од добавувачот, со ДДВ. Ставка што не е поврзана со артикл станува нов артикл кога ќе ја примиш во магацин.")}</p>
 
     <div class="totalbar"><span>Total</span><span class="mono" id="pu-total">0 ден.</span></div>
     <div class="row" style="justify-content:space-between;margin-top:6px">
@@ -14504,7 +14714,7 @@ function openPurchaseSheet(id) {
     <label>Note (opt.)</label><input id="pu-note" value="${esc(p.note || "")}">
     <button class="btn" onclick="savePurchase('${id || ""}')">Save</button>
     ${id ? (purFullyArrived(p)
-      ? `<p class="muted">Everything has arrived${p.received_at ? " · " + dmy(p.received_at) : ""}.</p>`
+      ? `<p class="muted">${T("Everything has arrived", "Сè е пристигнато")}${p.received_at ? " · " + dmy(p.received_at) : ""}.</p>`
       : `<div class="card">
            <div class="row" style="justify-content:space-between"><b>Waiting to arrive</b>
              <span class="mono">${purArrivedCount(p)}/${(p.items || []).length} ${T("lines in", "ставки стигнати")}</span></div>
@@ -14513,11 +14723,11 @@ function openPurchaseSheet(id) {
            <button class="btn amber" style="margin-top:10px" onclick="receiveSheet('${id}')">They arrived →</button>
          </div>`) : ""}
     ${id ? (bal > 0.005
-      ? `<button class="btn ghost" onclick="payPurchaseSheet('${id}')">Mark as paid${p.due_date ? " · " + fmt(bal) + " ден." : ""}</button>`
+      ? `<button class="btn ghost" onclick="payPurchaseSheet('${id}')">${T("Mark as paid", "Означи како платено")}${p.due_date ? " · " + fmt(bal) + " ден." : ""}</button>`
       : `<div class="card" style="border-color:var(--personal)">
            <div class="row" style="justify-content:space-between"><b style="color:var(--personal)">Paid</b>
              <span class="mono">${fmt(p.paid_amount)} ден.</span></div>
-           <div class="muted">${p.paid_at ? dmy(p.paid_at) : ""} · ${p.paid_method === "cash" ? "cash — taken from the register" : "bank"}</div>
+           <div class="muted">${p.paid_at ? dmy(p.paid_at) : ""} · ${p.paid_method === "cash" ? T("cash — taken from the register", "кеш — од касата") : T("bank", "банка")}</div>
            <button class="btn sm ghost" style="margin-top:8px" onclick="undoPurchasePayment('${id}')">Undo payment</button>
          </div>`) : ""}
     ${id ? `<button class="btn danger" onclick="delPurchase('${id}')">Delete purchase</button>` : ""}
@@ -14531,8 +14741,8 @@ function renderPurPicker() {
     a.name.toLowerCase().includes(q) || (a.code || "").toLowerCase().includes(q)).slice(0, 6)
     .map((a) => `<div class="card row" role="button" tabindex="0" onclick="addPurLine('${a.id}')">
       <div style="flex:1"><b>${esc(a.name)}</b>
-        <div class="muted">${esc(a.code || "")} · last cost ${fmt(a.purchase_price)} ден. · stock ${fmt(a.stock)}</div></div>
-    </div>`).join("") || '<p class="muted">Nothing found — add it by hand and it will be created on receipt.</p>';
+        <div class="muted">${esc(a.code || "")} · ${T("last cost", "последна набавна")} ${fmt(a.purchase_price)} ден. · ${T("stock", "залиха")} ${fmt(a.stock)}</div></div>
+    </div>`).join("") || `<p class="muted">${T("Nothing found — add it by hand and it will be created on receipt.", "Ништо не е најдено — додај го рачно и ќе се создаде кога ќе го примиш.")}</p>`;
 }
 function addPurLine(articleId) {
   const a = articleId ? state.stock.find((x) => x.id === articleId) : null;
@@ -14585,16 +14795,16 @@ async function savePurchase(id) {
   try {
     const saved = await dbq(id
       ? db.from("purchases").update(row).eq("id", id).select().single()
-      : db.from("purchases").insert(row).select().single(), "Purchase not saved");
-    closeSheet(); await refreshAll(["purchases"]); renderPurchases(); toast("Saved");
+      : db.from("purchases").insert(row).select().single(), T("Purchase not saved", "Набавката не е зачувана"));
+    closeSheet(); await refreshAll(["purchases"]); renderPurchases(); toast(T("Saved", "Зачувано"));
     if (!id && purItems.length) setTimeout(() => openPurchaseSheet(saved.id), 240);
   } catch { return; }
 }
 async function delPurchase(id) {
   const p = state.purchases.find((x) => x.id === id);
-  if (!await ask("Delete this purchase?" + (p.received_at ? "\n\nThe stock it added stays — remove those movements from the articles if they were wrong." : ""))) return;
-  try { await dbq(db.from("purchases").delete().eq("id", id), "Not deleted"); } catch { return; }
-  closeSheet(); await refreshAll(["purchases"]); renderPurchases(); toast("Deleted");
+  if (!await ask(T("Delete this purchase?", "Да се избрише набавката?") + (p.received_at ? T("\n\nThe stock it added stays — remove those movements from the articles if they were wrong.", "\n\nЗалихата што ја додаде останува — отстрани ги тие движења од артиклите ако биле погрешни.") : ""))) return;
+  try { await dbq(db.from("purchases").delete().eq("id", id), T("Not deleted", "Не е избришано")); } catch { return; }
+  closeSheet(); await refreshAll(["purchases"]); renderPurchases(); toast(T("Deleted", "Избришано"));
 }
 // Receiving does three things: creates any article that doesn't exist yet,
 // refreshes the cost on the ones that do, and books the stock in.
@@ -14602,12 +14812,12 @@ let recvQty = {};
 function receiveSheet(id) {
   const p = state.purchases.find((x) => x.id === id);
   const pend = purPending(p);
-  if (!pend.length) return toast("Everything has already arrived");
+  if (!pend.length) return toast(T("Everything has already arrived", "Сè веќе пристигна"));
   recvQty = {};
   (p.items || []).forEach((it, i) => { recvQty[i] = linePending(p, it); });
   openSheet(`
     <h2>What arrived?</h2>
-    <p class="muted">${esc(p.supplier)}${p.doc_no ? " · " + esc(p.doc_no) : ""} — leave a line at 0 if it still hasn't come.</p>
+    <p class="muted">${esc(p.supplier)}${p.doc_no ? " · " + esc(p.doc_no) : ""} — ${T("leave a line at 0 if it still hasn't come.", "остави 0 кај тоа што сè уште не е стигнато.")}</p>
     <div class="ohead" style="grid-template-columns:1fr 62px 62px"><span>Article</span><span>Ordered</span><span>Arrived</span></div>
     ${(p.items || []).map((it, i) => {
       const pen = linePending(p, it);
@@ -14627,7 +14837,7 @@ async function confirmArrival(id) {
   const items = p.items || [];
   const arriving = items.map((it, i) => ({ it, i, n: Math.min(Math.max(0, recvQty[i] || 0), linePending(p, it)) }))
     .filter((x) => x.n > 0.0001);
-  if (!arriving.length) return toast("Nothing marked as arrived");
+  if (!arriving.length) return toast(T("Nothing marked as arrived", "Ништо не е означено како пристигнато"));
   // link anything that already exists, so a second delivery does not make a twin
   let matched = 0;
   for (const x of arriving) {
@@ -14636,9 +14846,9 @@ async function confirmArrival(id) {
     if (hit) { x.it.article_id = hit.id; x.matchedName = hit.name; matched++; }
   }
   const fresh = arriving.filter((x) => !x.it.article_id && (x.it.name || "").trim());
-  const msg = `Book ${arriving.length} line(s) into stock?`
-    + (matched ? `\n\n${matched} line(s) matched to articles you already have.` : "")
-    + (fresh.length ? `\n\n${fresh.length} new article(s) will be created:\n· ` + fresh.map((f) => f.it.name).join("\n· ") : "");
+  const msg = T(`Book ${arriving.length} line${arriving.length === 1 ? "" : "s"} into stock?`, `Да се внесат во магацин? Ставки: ${arriving.length}`)
+    + (matched ? T(`\n\n${matched} matched to articles you already have.`, `\n\nПоврзани со постоечки артикли: ${matched}.`) : "")
+    + (fresh.length ? T(`\n\n${fresh.length} new article${fresh.length === 1 ? "" : "s"} will be created:`, `\n\nЌе се создадат нови артикли (${fresh.length}):`) + "\n· " + fresh.map((f) => f.it.name).join("\n· ") : "");
   if (!await ask(msg)) return;
   // buy prices that moved, for the sell prices to follow once it is booked
   const moved = [];
@@ -14650,12 +14860,12 @@ async function confirmArrival(id) {
       if (!it.article_id) {
         const parts = splitCode(it.name);
         const made = await dbq(db.from("articles").insert({
-          name: parts.rest || "Unnamed", category: "Other", unit: "ком", min_stock: 0,
+          name: parts.rest || T("Unnamed", "Без име"), category: "Other", unit: "ком", min_stock: 0,
           purchase_price: paid,
           sell_price: paid ? Math.round(paid * (1 + DEFAULT_MARKUP_PCT / 100)) : 0,
           vat_rate: it.vat ?? 18, supplier: p.supplier,
           supplier_code: parts.code || it.code || null, active: true,
-        }).select().single(), "Article not created");
+        }).select().single(), T("Article not created", "Артиклот не е создаден"));
         it.article_id = made.id;
       } else {
         // the article carries the LATEST price paid; earlier ones live in the history
@@ -14663,7 +14873,7 @@ async function confirmArrival(id) {
         const was = a ? parseFloat(a.purchase_price) || 0 : 0, sell = a ? parseFloat(a.sell_price) || 0 : 0;
         if (a && was > 0 && sell > 0 && paid > 0 && Math.abs(paid - was) >= 1 && !moved.some((m) => m.id === a.id))
           moved.push({ id: a.id, name: a.name, unit: a.unit, was, now: paid, sell, pct: (sell / was - 1) * 100 });
-        await dbq(db.from("articles").update({ purchase_price: paid }).eq("id", it.article_id), "Cost not updated");
+        await dbq(db.from("articles").update({ purchase_price: paid }).eq("id", it.article_id), T("Cost not updated", "Набавната цена не е сменета"));
       }
       await db.from("article_prices").insert({
         article_id: it.article_id, price: paid, qty: x.n, supplier: p.supplier,
@@ -14675,20 +14885,20 @@ async function confirmArrival(id) {
       article_id: lines[x.i].article_id, type: "in", qty: x.n,
       ref: p.doc_no || null,
       note: `${p.supplier}${p.doc_no ? " · " + p.doc_no : ""}`,
-    }))), "Stock not updated");
+    }))), T("Stock not updated", "Магацинот не е ажуриран"));
     const done = lines.every((it) => (parseFloat(it.recv) || 0) + 0.0001 >= lineQty(it));
     await dbq(db.from("purchases").update({
       items: lines,
       received_at: done ? todayStr() : null,
-    }).eq("id", id), "Purchase not updated");
+    }).eq("id", id), T("Purchase not updated", "Набавката не е сменета"));
   } catch { return; }
   closeSheet(); await refreshAll(["purchases", "stock"]); render();
   const left = purPending(state.purchases.find((x) => x.id === id) || {}).length;
   const bits = [];
-  if (matched) bits.push(`${matched} matched`);
-  if (fresh.length) bits.push(`${fresh.length} new`);
-  if (left) bits.push(`${left} still to come`);
-  toast("Booked in" + (bits.length ? " · " + bits.join(" · ") : ""));
+  if (matched) bits.push(T(`${matched} matched`, `поврзани: ${matched}`));
+  if (fresh.length) bits.push(T(`${fresh.length} new`, `нови: ${fresh.length}`));
+  if (left) bits.push(T(`${left} still to come`, `уште се чекаат: ${left}`));
+  toast(T("Booked in", "Внесено во магацин") + (bits.length ? " · " + bits.join(" · ") : ""));
   if (moved.length) setTimeout(() => openSellPrices(moved), 300);
 }
 
@@ -14771,35 +14981,35 @@ function setPurPayMethod(m) {
   purPayMethod = m;
   [...$("pp-m").querySelectorAll(".chip")].forEach((b, i) => b.classList.toggle("on", (i === 0) === (m === "cash")));
   $("pp-hint").textContent = m === "cash"
-    ? "Cash payments are taken out of the register."
-    : "Recorded as a bank payment — the cash register is not touched.";
+    ? T("Cash payments are taken out of the register.", "Кеш плаќањата се одземаат од касата.")
+    : T("Recorded as a bank payment — the cash register is not touched.", "Се запишува како плаќање преку банка — касата не се менува.");
 }
 async function savePurchasePayment(id) {
   const p = state.purchases.find((x) => x.id === id);
   const amt = parseFloat($("pp-amt").value);
-  if (!amt || amt <= 0) return toast("Enter the amount");
+  if (!amt || amt <= 0) return toast(T("Enter the amount", "Внеси го износот"));
   try {
     await dbq(db.from("purchases").update({
       paid_at: $("pp-date").value || todayStr(), paid_method: purPayMethod,
       paid_amount: (parseFloat(p.paid_amount) || 0) + amt,
-    }).eq("id", id), "Not saved");
+    }).eq("id", id), T("Not saved", "Не е зачувано"));
     if (purPayMethod === "cash") {
       await dbq(db.from("elaks_cash").insert({
         amount: -Math.abs(amt), purchase_id: id,
         note: `${p.supplier}${p.doc_no ? " · " + p.doc_no : ""}`,
-      }), "Cash entry not saved");
+      }), T("Cash entry not saved", "Ставката во каса не е зачувана"));
     }
   } catch { return; }
   closeSheet(); await refreshAll(["purchases", "cash", "cashTotal"]); render();
-  toast(purPayMethod === "cash" ? "Paid — taken from the register" : "Marked as paid");
+  toast(purPayMethod === "cash" ? T("Paid — taken from the register", "Платено — земено од касата") : T("Marked as paid", "Означено како платено"));
 }
 async function undoPurchasePayment(id) {
-  if (!await ask("Undo this payment? Any cash register entry for it will be removed too.")) return;
+  if (!await ask(T("Undo this payment? Any cash register entry for it will be removed too.", "Да се поништи плаќањето? Ќе се отстрани и ставката во касата."))) return;
   try {
-    await dbq(db.from("elaks_cash").delete().eq("purchase_id", id), "Cash entry not removed");
-    await dbq(db.from("purchases").update({ paid_at: null, paid_method: null, paid_amount: null }).eq("id", id), "Not saved");
+    await dbq(db.from("elaks_cash").delete().eq("purchase_id", id), T("Cash entry not removed", "Ставката од касата не е отстранета"));
+    await dbq(db.from("purchases").update({ paid_at: null, paid_method: null, paid_amount: null }).eq("id", id), T("Not saved", "Не е зачувано"));
   } catch { return; }
-  closeSheet(); await refreshAll(["purchases", "cash", "cashTotal"]); render(); toast("Payment undone");
+  closeSheet(); await refreshAll(["purchases", "cash", "cashTotal"]); render(); toast(T("Payment undone", "Плаќањето е поништено"));
 }
 function renderPurchases() {
   const q = (($("pur-list-search") || {}).value || "").toLowerCase();
@@ -14846,6 +15056,10 @@ function renderPurchases() {
    not in the list simply stays in English.
 ============================================================ */
 const MK = {
+  "Tasks · Stock · Offers": "Задачи · Магацин · Понуди", "Email": "Е-пошта", "Password": "Лозинка", "Sign in": "Најави се",
+  "Could not load data.": "Податоците не се вчитаа.", "A newer version is ready": "Има нова верзија", "Reload": "Отвори ја",
+  "New task by voice": "Нова задача со глас", "Search suppliers…": "Барај добавувачи…",
+  "Direct": "Директно", "Other": "Друго", "Alarm": "Аларм", "Cables": "Кабли",
   "Money": "Пари",
   "Forgot password?": "Ја заборави лозинката?",
   "New guest": "Нов гостин", "Edit stay": "Измени престој", "New article": "Нов артикл",
@@ -15078,10 +15292,15 @@ document.documentElement.lang = langMk() ? "mk" : "en";
 // textareas are left alone — those hold real data, not labels.
 function translatePage(root) {
   if (!langMk()) return;
-  const skip = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, INPUT: 1, OPTION: 1 };
-  const walk = document.createTreeWalker(root || document.body, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.parentNode && skip[n.parentNode.nodeName]) || !n.nodeValue.trim()
-      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  const top = root || document.body;
+  if (top.nodeType === 3) {                           // a bare piece of text: a toast, a heading rewritten
+    const hit = !skipWords(top) && MK[top.nodeValue.trim()];
+    if (hit) top.nodeValue = top.nodeValue.replace(top.nodeValue.trim(), hit);
+    return;
+  }
+  if (top.nodeType !== 1 || top.closest("svg, #printroot")) return;
+  const walk = document.createTreeWalker(top, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (skipWords(n) || !n.nodeValue.trim() ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   const nodes = [];
   for (let n = walk.nextNode(); n; n = walk.nextNode()) nodes.push(n);
@@ -15091,10 +15310,28 @@ function translatePage(root) {
     const hit = MK[t];
     if (hit) n.nodeValue = raw.replace(t, hit);
   }
-  for (const el of (root || document).querySelectorAll("[placeholder]")) {
-    const p = MK[el.getAttribute("placeholder")];
-    if (p) el.setAttribute("placeholder", p);
-  }
+  for (const at of ["placeholder", "aria-label", "title"])
+    for (const el of [top, ...top.querySelectorAll("[" + at + "]")]) {
+      const hit = MK[el.getAttribute(at)];
+      if (hit) el.setAttribute(at, hit);
+    }
+}
+// Not to be touched: code, what is being typed, drawings, a page made for printing. An option's
+// words may change only where its value is written apart from them.
+function skipWords(n) {
+  const e = n.parentNode;
+  if (!e || e.nodeType !== 1) return true;
+  if (/^(SCRIPT|STYLE|TEXTAREA|INPUT)$/.test(e.nodeName)) return true;
+  if (e.nodeName === "OPTION" && !e.hasAttribute("value")) return true;
+  return !!e.closest("svg, #printroot");
+}
+// Whatever is put on the screen, by whichever function, is in the phone's language before it is
+// painted. It used to be done after the main drawing only, so a list drawn again on its own — after
+// a search, a filter, a closed notice — fell back to English.
+if (langMk()) {
+  translatePage();
+  new window.MutationObserver((recs) => { for (const r of recs) for (const n of r.addedNodes) translatePage(n); })
+    .observe(document.body, { childList: true, subtree: true });
 }
 
 /* ---------- installed equipment ---------- */
@@ -15172,9 +15409,6 @@ function renderWork() {
     ["all", T("All", "Сите")],
   ].map(([v, l]) => `<button class="chip ${state.workFilter === v ? "on" : ""}"
     onclick="state.workFilter='${v}';renderWork()">${l}${counts[v] ? ` ${counts[v]}` : ""}</button>`).join("");
-  // the chosen chip in sight, when it was chosen from elsewhere (the nudge below)
-  const onChip = $("work-filter").querySelector(".chip.on");
-  if (onChip && onChip.scrollIntoView) onChip.scrollIntoView({ block: "nearest", inline: "nearest" });
 
   if (state.workFilter === "repeat") {
     const list = (due || []).filter((r) => searchHit("work-search", r.c.name, r.s.name, r.s.address, r.s.recorder));
@@ -16323,7 +16557,7 @@ function openInstallSheet(id, clientId) {
   const i = id ? state.installs.find((x) => x.id === id) : { client_id: clientId, installed_on: todayStr(), warranty_months: 24 };
   const cid = i.client_id || clientId || "";
   openSheet(`
-    <h2>${id ? "Installed equipment" : "Add installed equipment"}</h2>
+    <h2>${id ? T("Installed equipment", "Вградена опрема") : T("Add installed equipment", "Додај вградена опрема")}</h2>
     <label>What is it</label>
     <input id="in-name" list="in-arts" value="${esc(i.name || "")}" placeholder="Hikvision 2MP camera">
     <datalist id="in-arts">${state.stock.slice(0, 200).map((a) => `<option value="${esc(a.name)}">`).join("")}</datalist>
@@ -16359,12 +16593,12 @@ async function saveInstall(id) {
     site_id: $("in-site").value || null,
     notes: $("in-note").value.trim() || null,
   };
-  if (!row.name) return toast("What is it?");
+  if (!row.name) return toast(T("What is it?", "Што е тоа?"));
   try {
     await dbq(id ? db.from("installations").update(row).eq("id", id)
-                 : db.from("installations").insert(row), "Not saved");
+                 : db.from("installations").insert(row), T("Not saved", "Не е зачувано"));
   } catch { return; }
-  closeSheet(); await refreshAll(["installs"]); render(); toast("Saved");
+  closeSheet(); await refreshAll(["installs"]); render(); toast(T("Saved", "Зачувано"));
   if (row.client_id) setTimeout(() => openClientSheet(row.client_id), 240);
 }
 async function delInstall(id) {
@@ -16378,7 +16612,7 @@ async function delInstall(id) {
 // rather than a date nobody noticed.
 function openWarranties() {
   const list = expiringSoon().slice().sort((a, b) => (a.warranty_until || "").localeCompare(b.warranty_until || ""));
-  const clientName = (id) => (state.clients.find((c) => c.id === id) || {}).name || "no client";
+  const clientName = (id) => (state.clients.find((c) => c.id === id) || {}).name || T("no client", "без клиент");
   openSheet(`<h2>Warranties ending</h2>
     <p class="muted">The next 90 days. A good moment to offer a service visit.</p>
     ${list.length ? list.map((i) => `<div class="card row tapp" role="button" tabindex="0" onclick="openInstallSheet('${i.id}')">
