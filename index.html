@@ -592,6 +592,15 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .pl-cab{margin-top:8px}
 .pl-cab summary{font-size:13.5px;color:var(--muted);cursor:pointer;padding:4px 0}
 .po-row select{margin-top:8px}
+/* the client signs: a big clear box, and nothing in it but the line to sign on */
+.ho-pad{position:relative;margin-top:6px;border:2px solid var(--line);border-radius:14px;background:#fff;height:34vh;min-height:190px;max-height:330px;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+.ho-pad svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.ho-pad::after{content:"";position:absolute;left:7%;right:7%;bottom:22%;border-bottom:1.5px dashed #B8C1CC;pointer-events:none}
+.ho-pad .chip{position:absolute;right:8px;top:8px;z-index:2;background:#EEF1F5;color:#1D2733;border-color:#D5DCE4}
+.ho-sig{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-top:6px}
+.ho-sig svg{display:block;width:100%;height:96px}
+.ho-line{padding:12px 14px}
+.ho-line .grid2{grid-template-columns:minmax(0,1fr) 118px;align-items:start}
 /* the alarm's devices: a grid, every one in sight */
 .al-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:6px;margin-top:6px}
 .al-tile{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;padding:7px 3px 6px;min-height:58px;
@@ -665,6 +674,17 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .pv-footer{display:block;margin:10mm auto 0;width:57mm;height:auto}
 .pv-items tr{page-break-inside:avoid}
 .rp-h1{font-size:13pt;font-weight:700;margin:0 0 1mm}
+.rp-h2{font-size:10.5pt;font-weight:700;margin:0 0 1mm}
+.rp-p{font-size:9.5pt;margin:0 0 5mm;white-space:pre-line}
+.rp-tbl.ho-ph{margin-bottom:3mm}
+.rp-tbl.ho-ph td{border:0;padding:0 2mm 2mm 0;vertical-align:top}
+.ho-ph img{width:100%;display:block;border-radius:1.2mm}
+/* both signatures and the footer stay on one page, here and on a printer */
+.rp-tbl.ho-two{margin-bottom:0;break-inside:avoid;break-after:avoid}
+.rp-tbl.ho-two td{border:0;width:50%;vertical-align:bottom;padding:0 6mm 0 0}
+.ho-two .ln{border-top:1px solid #8a8a8a;padding-top:1mm;font-size:9pt;color:#555}
+.ho-two img{height:17mm;max-width:75mm;display:block;margin-bottom:1mm}
+.ho-two + .pv-footer{margin-top:6mm}
 .rp-sub{color:#555;font-size:9.5pt;margin-bottom:6mm}
 .rp-tbl{width:100%;border-collapse:collapse;font-size:9.5pt;margin-bottom:6mm}
 .rp-tbl th{text-align:left;border-bottom:1px solid #8a8a8a;padding:1.8mm 1mm;font-weight:700}
@@ -996,6 +1016,7 @@ const ICON = (() => {
     home: svg('<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9.5 21v-7h5v7"/>'),
     calendar: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/>'),
     check: svg('<path d="M20 6 9 17l-5-5"/>'),
+    pen: svg('<path d="M4 20.5h16"/><path d="m14.5 4.5 4 4L9 18H5v-4z"/>'),
     flame: svg('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4.1 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
     job: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>'),
     phone: svg('<path d="M5 3h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 7.1 7.1l1.4-2.3L21 15.5V19a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>'),
@@ -1014,7 +1035,7 @@ let state = { tab: "today", ctxFilter: "all", catFilter: "all", camType: "all", 
   stock: [], clients: [], offers: [], payments: [], purchases: [], feeds: [], suppliers: [],
   accounts: [], policies: [], polPays: [], statements: [], docs: [], sites: [], jobs: [], invoices: [], expenses: [],
   invFilter: "todo",
-  jobFilter: "upcoming", stayPays: [], oldStays: [], oldCosts: [], plans: [],
+  jobFilter: "upcoming", stayPays: [], oldStays: [], oldCosts: [], plans: [], contracts: null, handovers: [],
   docKind: "all", docClient: "all",
   polFilter: "open", polSort: "ending", insView: "policies", apartments: [], stays: [], bills: [], cash: [],
   cashTotal: 0, aptCash: null, leases: [], rentPays: [], hideApts: new Set(),
@@ -1129,6 +1150,13 @@ function applyOp(o) {
     if (o.do === "update") for (const x of state[o.t]) if (ids.includes(x.id)) Object.assign(x, JSON.parse(JSON.stringify(o.set)));
     if (o.do === "delete") state[o.t] = state[o.t].filter((x) => x.id !== o.id);
   }
+  // what a client signed, and the devices written down with it
+  if (o.t === "job_handovers" || o.t === "installations") {
+    const at = o.t === "installations" ? "installs" : "handovers";
+    state[at] = state[at] || [];
+    if (o.do === "insert") for (const r of opRows(o)) if (!state[at].some((x) => x.id === r.id)) state[at] = at === "handovers" ? [{ ...r }, ...state[at]] : [...state[at], { ...r, warranty_until: addMonths(r.installed_on, r.warranty_months) }];
+    if (o.do === "update") for (const x of state[at]) if (x.id === o.id) Object.assign(x, o.set);
+  }
   if (o.t === "task_completions") {
     const key = (c) => c.task_id + ":" + c.done_on, rows = opRows(o), gone = new Set(rows.map(key));
     state.completions = state.completions.filter((c) => !gone.has(key(c)));
@@ -1211,7 +1239,7 @@ async function sendWaiting() {
   clearTimeout(retryTimer);
   if (late.size) toast("✓ " + T(`${countWords(late)} sent`, `Испратено: ${countWords(late)}`));
   // the server's word on what it refused; and the stock, which the server counts
-  if (refused) { await refreshAll(["tasks", "completions", "jobs", "offers"]); render(); }
+  if (refused) { await refreshAll(["tasks", "completions", "jobs", "offers", "installs", "handovers"]); render(); }
   else if (stockMoved) { await refreshAll(["stock"]); render(); }
 }
 function waitForSignal() {
@@ -1227,6 +1255,7 @@ function keepCopy() {
   // the jobs, and for their cards the clients, the sites and the offers of the ones still to do
   if (state.perm.elaks) {
     const open = new Set(state.jobs.filter((j) => j.status !== "done" && j.status !== "cancelled").map((j) => j.offer_id).filter(Boolean));
+    Object.assign(copy, { has15: has15(), handovers: (state.handovers || []).slice(0, 80).map(({ id, job_id, client_id, title, signed_by, signed_at }) => ({ id, job_id, client_id, title, signed_by, signed_at })) });
     Object.assign(copy, { jobs: state.jobs, sites: state.sites, clients: state.clients,
       jobOffers: state.offers.filter((o) => open.has(o.id)) });
   }
@@ -1247,6 +1276,7 @@ function useKeptCopy() {
   if (k.habitCol !== undefined) state.habitCol = k.habitCol;
   if (state.perm.elaks && k.jobs) {
     state.jobs = k.jobs; state.sites = k.sites || []; state.clients = k.clients || [];
+    state.kept15 = !!k.has15; if (!(state.handovers || []).length) state.handovers = k.handovers || [];
     const have = new Set(state.offers.map((o) => o.id));
     state.offers = state.offers.concat((k.jobOffers || []).filter((o) => !have.has(o.id)));
   }
@@ -1617,6 +1647,10 @@ const LOADERS = {
   jobs:       { need: () => state.perm.elaks,   q: () => whole(() => db.from("jobs").select("*")
     .or(`scheduled_on.gte.${backDays(180)},scheduled_on.is.null,status.in.(scheduled,started)`).order("scheduled_on")) },
   invoices:   { need: () => state.perm.elaks,   q: () => recentAndOpen("invoices") },
+  // service contracts, and what clients signed (migration 0015): the record itself comes when it is opened
+  contracts:  { need: () => state.perm.elaks,   optional: true, q: () => whole(() => db.from("service_contracts").select("*").order("next_on")) },
+  handovers:  { need: () => state.perm.elaks,   optional: true, q: () => whole(() => db.from("job_handovers")
+    .select("id, job_id, client_id, title, signed_by, signed_at").order("signed_at", { ascending: false })) },
   suppliers:  { need: () => state.perm.elaks,   q: () => db.from("suppliers").select("*").eq("active", true).order("name") },
   docs:       { need: () => state.perm.elaks,   q: () => recentAndOpen("docs") },
   policies:   { need: () => state.perm.ins,     q: () => whole(() => db.from("policies").select("*").eq("active", true).order("end_date", { nullsFirst: false })) },
@@ -1657,6 +1691,8 @@ const LOADERS = {
   moneyEntries: { need: () => state.perm.money !== false, optional: true, q: () => allPages((a, b) => db.from("money_entries").select("*")
     .gte("on_date", (new Date().getFullYear() - 1) + "-01-01").order("on_date", { ascending: false }).order("id").range(a, b)) },
 };
+// Whether migration 0015 has been run: until then nothing that needs it is offered.
+const has15 = () => (Array.isArray(state.contracts) ? !(state.noTable && state.noTable.has("contracts")) : !!state.kept15);
 // a table the database does not have yet, as against a load that failed
 const missingTable = (e) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(e.message || ""));
 
@@ -1709,7 +1745,7 @@ async function refreshAll(only) {
   if (keys.includes("tasks") && !failed.includes("tasks")) { state.tasksLoaded = true; state.fromCopy = false; }
   if (["tasks", "completions"].some((k) => keys.includes(k) && failed.includes(k))) { if (!state.tasksLoaded) useKeptCopy(); }
   else if (["tasks", "completions", "people", "templates", "jobs"].some((k) => keys.includes(k))) { applyPending(); keepCopy(); }
-  else if (keys.includes("offers")) applyPending();
+  else if (["offers", "installs", "handovers"].some((k) => keys.includes(k))) applyPending();
   if (keys.includes("stock") && !failed.includes("stock")) morePut("stock", { rows: state.stock });
   if (keys.includes("plans") && !failed.includes("plans")) { morePut("plans", { rows: state.plans }); setTimeout(keepPlans, 4000); }
   if (failed.includes("stock") || failed.includes("plans")) await useKeptMore();
@@ -2009,21 +2045,61 @@ function toastUndo(msg, undo, seconds = 15) {
 
 // Delete, but keep the row in hand so it can be put straight back — and the
 // rows the database takes with it (children: [{ table, rows }]), after it.
-async function deleteUndoable(table, row, label, keys, children = []) {
+// What the database takes along with a row, and what it only cuts loose from it. Undo used to
+// bring back the row alone: a job came back without its photos, a policy without its payments.
+const GOES_WITH = {
+  offers: { gone: [["offer_payments", "offer_id"]], loose: [["jobs", "offer_id"], ["invoices", "offer_id"], ["documents", "offer_id"],
+    ["installations", "offer_id"], ["tasks", "offer_id"], ["elaks_cash", "offer_id"], ["coverage_plans", "offer_id"]] },
+  offer_payments: { loose: [["elaks_cash", "payment_id"]] },
+  jobs: { gone: [["job_photos", "job_id"]], loose: [["invoices", "job_id"], ["coverage_plans", "job_id"], ["job_handovers", "job_id"]] },
+  clients: { gone: [["sites", "client_id"], ["installations", "client_id"]], loose: [["jobs", "client_id"], ["invoices", "client_id"], ["documents", "client_id"],
+    ["policies", "client_id"], ["tasks", "client_id"], ["coverage_plans", "client_id"], ["job_handovers", "client_id"], ["service_contracts", "client_id"]] },
+  sites: { loose: [["jobs", "site_id"], ["installations", "site_id"], ["service_contracts", "site_id"]] },
+  service_contracts: { loose: [["jobs", "contract_id"], ["invoices", "contract_id"]] },
+  documents: { gone: [["document_files", "document_id"]] },
+  policies: { gone: [["policy_payments", "policy_id"], ["policy_photos", "policy_id"], ["statement_items", "policy_id"]], loose: [["policies", "renewed_from"]] },
+  leases: { gone: [["rent_payments", "lease_id"]] },
+  stays: { gone: [["stay_payments", "stay_id"], ["tasks", "stay_id"]] },
+  tasks: { gone: [["task_photos", "task_id"], ["task_completions", "task_id"]] },
+  money_recurring: { loose: [["money_entries", "recurring_id"]] },
+};
+async function goesWith(table, ids) {
+  const g = GOES_WITH[table] || {}, out = [];
+  await Promise.all([...(g.gone || []).map(async ([t, col]) => {
+    const r = await allPages((a, b) => db.from(t).select("*").in(col, ids).order(col).range(a, b));
+    if (r.error) { if (missingTable(r.error)) return; throw r.error; }
+    if (r.data.length) out.push({ t, rows: r.data, then: GOES_WITH[t] ? await goesWith(t, r.data.map((x) => x.id)) : [] });
+  }), ...(g.loose || []).map(async ([t, col]) => {
+    const r = await db.from(t).select("id, " + col).in(col, ids);
+    if (!r.error && (r.data || []).length) out.push({ t, col, links: r.data });   // not theirs to see, or not there yet: nothing to mend
+  })]);
+  return out;
+}
+// views and joined selects add columns the table itself does not have; some the database works out
+const ownColumns = (r) => { const x = { ...r }; ["stock", "clients", "apartments", "articles", "warranty_until"].forEach((k) => delete x[k]); return x; };
+async function bringBack(list) {
+  for (const c of list.filter((x) => x.rows)) {
+    const r = await db.from(c.t).insert(c.rows.map(ownColumns));
+    if (r.error) { console.error("undo", c.t, r.error); continue; }
+    await bringBack(c.then);
+  }
+  await Promise.all(list.filter((x) => x.links).flatMap((c) => [...new Set(c.links.map((l) => l[c.col]))].map(async (v) => {
+    const r = await db.from(c.t).update({ [c.col]: v }).in("id", c.links.filter((l) => l[c.col] === v).map((l) => l.id));
+    if (r.error) console.error("undo", c.t, r.error);
+  })));
+}
+async function deleteUndoable(table, row, label, keys) {
+  let along;
+  try { along = await goesWith(table, [row.id]); }      // read first: what cannot be put back is not deleted
+  catch (e) { toast(T("Not deleted", "Не е избришано") + " — " + plainError(e)); return false; }
   try { await dbq(db.from(table).delete().eq("id", row.id), T("Not deleted", "Не е избришано")); }
   catch { return false; }
   closeSheet();
   await refreshAll(keys); render();
   toastUndo(label, async () => {
-    const copy = { ...row };
-    // views and joined selects add columns the table itself does not have
-    ["stock", "clients", "apartments", "articles", "warranty_until"].forEach((k) => delete copy[k]);
-    const { error } = await db.from(table).insert(copy);
+    const { error } = await db.from(table).insert(ownColumns(row));
     if (error) { console.error(error); return toast(T("Could not undo", "Не може да се врати")); }
-    for (const c of children) {
-      const rows = (c.rows || []).map((r) => { const x = { ...r }; ["stock", "clients", "apartments", "articles", "warranty_until"].forEach((k) => delete x[k]); return x; });
-      if (rows.length) { const r = await db.from(c.table).insert(rows); if (r.error) console.error("undo", c.table, r.error); }
-    }
+    await bringBack(along);
     await refreshAll(keys); render(); toast(T("Restored", "Вратено"));
   });
   return true;
@@ -2077,6 +2153,8 @@ function goBackSilently() { ignorePop = true; history.back(); }
 let sheetHide = 0;
 function openSheet(html) {
   clearTimeout(sheetHide);                 // the one before may still be sliding away, and would take this one with it
+  // another sheet starts at its top; the same one drawn again stays where it was being read
+  const titleOf = () => ($("sheet").querySelector("h2") || {}).textContent, was = sheetOpen ? titleOf() : null, at = $("sheet").scrollTop;
   $("sheet").innerHTML = '<div class="sheet-top" ontouchstart="sheetDragStart(event)" '
     + 'ontouchmove="sheetDragMove(event)" ontouchend="sheetDragEnd(event)">'
     + '<div class="grab"></div>'
@@ -2086,6 +2164,7 @@ function openSheet(html) {
   $("overlay").classList.add("on");
   requestAnimationFrame(() => $("sheet").classList.add("on"));
   $("sheet").style.display = "block";
+  $("sheet").scrollTop = was && was === titleOf() ? at : 0;
   if (!sheetOpen) { sheetOpen = true; history.pushState({ centrala: "sheet" }, ""); }
 }
 function closeSheet(fromBack) {
@@ -2111,6 +2190,7 @@ function closeSheet(fromBack) {
 window.addEventListener("popstate", () => {
   if (ignorePop) { ignorePop = false; return; }
   if (pe && pe.subOpen) { planSubClose(true); return; }
+  if (ho && ho.signing) { hoSignClose(true); return; }
   if (sheetOpen) {
     // typing in it: stay, and ask — the step back is put back until they say
     if (sheetDirty) { history.pushState({ centrala: "sheet" }, ""); closeSheetAsked(); return; }
@@ -5963,7 +6043,8 @@ const offerPdfFile = async (o) => htmlPdfFile(await offerSheetHtml(o), offerFile
 // Any paper document as a PDF file that can be handed to another app: an
 // offer, an invoice. Laid out off screen at A4 width, photographed, and cut
 // into pages between rows rather than through them.
-async function htmlPdfFile(html, name) {
+// fit: a paper that runs over its page by a little is drawn a little smaller, not given a second page
+async function htmlPdfFile(html, name, fit) {
   await Promise.all([
     scriptOnce("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"),
     scriptOnce("https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"),
@@ -5979,9 +6060,11 @@ async function htmlPdfFile(html, name) {
     await imagesLoaded(host);
     const scale = 2;
     const canvas = await window.html2canvas(host, { scale, backgroundColor: "#ffffff", logging: false });
-    const pxPerMm = canvas.width / W, pageH = Math.floor(H * pxPerMm);
+    const pxPerMm = canvas.width / W, page1 = Math.floor(H * pxPerMm);
+    const small = fit && canvas.height > page1 && canvas.height <= page1 * 1.16 && !host.querySelector(".pv-break") ? page1 / canvas.height : 1;
+    const pageH = small < 1 ? canvas.height : page1;
     const top = host.getBoundingClientRect().top;
-    const cuts = [...host.querySelectorAll(".pv > *, .pv-items tr, .rp-tbl tr")]
+    const cuts = [...host.querySelectorAll(".pv > *, .pv-items tr, .rp-tbl tr")].filter((el) => !el.closest(".ho-two"))
       .map((el) => Math.round((el.getBoundingClientRect().bottom - top) * scale)).sort((a, b) => a - b);
     // a page break asked for (the camera plan's page): the page ends there
     const breaks = [...host.querySelectorAll(".pv-break")].map((el) => Math.round((el.getBoundingClientRect().top - top) * scale));
@@ -6009,7 +6092,7 @@ async function htmlPdfFile(html, name) {
       if (repeat) g.drawImage(canvas, 0, head.top, canvas.width, headH, 0, 0, canvas.width, headH);
       g.drawImage(canvas, 0, y, canvas.width, end - y, 0, lift, canvas.width, end - y);
       if (page) pdf.addPage();
-      pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 10, 12, W, slice.height / pxPerMm);
+      pdf.addImage(slice.toDataURL("image/jpeg", 0.92), "JPEG", 10 + (W * (1 - small)) / 2, 12, W * small, (slice.height / pxPerMm) * small);
       y = end;
     }
     return new File([pdf.output("blob")], name, { type: "application/pdf" });
@@ -9107,8 +9190,11 @@ async function deductStock(id, silent) {
 }
 async function delOffer(id) {
   const row = state.offers.find((x) => x.id === id);
-  if (!row || !await ask(T("Delete this offer?", "Да се избрише понудата?"))) return;
-  await deleteUndoable("offers", row, T("Offer deleted", "Понудата е избришана"), ["offers", "payments"]);
+  if (!row) return;
+  // its payments go too: said before, not found out after
+  const got = offerPaid(row);
+  if (!await ask(T("Delete this offer?", "Да се избрише понудата?") + (got > 0 ? "\n\n" + T(`The ${fmt(got)} ден. received on it go too.`, `Се брише и примената уплата од ${fmt(got)} ден.`) : ""))) return;
+  await deleteUndoable("offers", row, T("Offer deleted", "Понудата е избришана"), ["offers", "payments", "jobs", "invoices", "plans"]);
 }
 async function createJobTask(id) {
   const o = state.offers.find((x) => x.id === id);
@@ -10766,7 +10852,7 @@ const activeClients = () => state.clients.filter((c) => c.active !== false);
 const SEARCH_FROM = 7;      // below this a search box is clutter, not help
 function matchesQuery(row, q) {
   if (!q) return true;
-  return ["name", "contact", "phone", "email", "address", "note"]
+  return ["name", "contact", "phone", "email", "address", "note", "edb"]
     .some((k) => String(row[k] || "").toLowerCase().includes(q));
 }
 function searchBox(id, count) {
@@ -10781,8 +10867,12 @@ function renderClients() {
   const hidden = state.clients.filter((c) => c.active === false);
   const pool = state.showHiddenClients ? state.clients : activeClients();
   const q = searchBox("cli-search", pool.length);
-  const list = pool.filter((c) => matchesQuery(c, q));
-  $("cli-list").innerHTML = (list.map((c) => `
+  const list = pool.filter((c) => matchesQuery(c, q)), noEdb = q ? 0 : edbMissing().length;
+  $("cli-list").innerHTML = (noEdb ? `<div class="card row tapp" role="button" tabindex="0" onclick="openEdbSheet()" style="gap:10px">
+      <span class="led" style="background:var(--amber)"></span>
+      <div style="flex:1;min-width:0"><b>${T("Ready for е-Фактура", "Подготовка за е-Фактура")}</b>
+        <div class="muted">${T(`${noEdb} compan${noEdb === 1 ? "y has" : "ies have"} no ЕДБ yet`, noEdb === 1 ? "1 фирма нема внесено ЕДБ" : `${noEdb} фирми немаат внесено ЕДБ`)}</div></div>
+      <span class="muted">›</span></div>` : "") + (list.map((c) => `
     <div class="card row" role="button" tabindex="0" onclick="openClientSheet('${c.id}')"
          style="${c.active === false ? "opacity:.55" : ""}">
       <div style="flex:1"><b>${esc(c.name)}</b>${c.active === false ? ` <span class="muted">· ${T("hidden", "скриен")}</span>` : ""}
@@ -10826,8 +10916,8 @@ function openClientCard(id) {
     c.address ? `<a class="btn sm ghost" style="width:100%" href="${mapsLink(c.address)}" target="_blank" rel="noopener">${ICON.pin}${T("Directions", "Насоки")}</a>` : ""].filter(Boolean);
   openSheet(`
     <h2>${esc(c.name)}${c.active === false ? ` <span class="muted" style="font-size:14px">· ${T("hidden", "скриен")}</span>` : ""}</h2>
-    <p class="muted">${[c.contact, phone, c.email].filter(Boolean).map(esc).join(" · ") || T("No contact details yet.", "Сè уште нема контакт.")}</p>
-    ${c.address ? `<p class="muted" style="margin-top:-6px">${esc(c.address)}</p>` : ""}
+    <p class="muted" style="line-height:1.45">${[[c.contact, phone, c.email].filter(Boolean).map(esc).join(" · ") || (c.address ? "" : T("No contact details yet.", "Сè уште нема контакт.")),
+      esc(c.address || ""), [c.edb ? `ЕДБ <span class="mono">${esc(c.edb)}</span>` : "", c.embs ? `ЕМБС <span class="mono">${esc(c.embs)}</span>` : ""].filter(Boolean).join(" · ")].filter(Boolean).join("<br>")}</p>
     ${acts.length ? `<div class="jc-acts" style="grid-template-columns:repeat(${acts.length},1fr)">${acts.join("")}</div>` : ""}
     ${c.note ? `<p style="margin:10px 0 0">${esc(c.note)}</p>` : ""}
 
@@ -10855,6 +10945,7 @@ function openClientCard(id) {
     ${sitesBlock(id)}
     ${plansBlock(id)}
     ${installsBlock(id)}
+    ${handoversBlock(id)}
     ${docsBlock(id)}
     ${relatedTasks("client_id", id)}
     <div class="sec">${T("Offers", "Понуди")}</div><div id="cl-offers">${clientOffersHtml(offers)}</div>
@@ -10882,6 +10973,62 @@ function messageClient(id) {
     savePhone: async (v) => { await dbq(db.from("clients").update({ phone: v }).eq("id", c.id), T("Number not kept", "Бројот не е зачуван")); c.phone = v; },
   });
 }
+// ЕДБ: thirteen digits, the last worked out from the twelve before it. A wrong one is said, never refused:
+// what is written on the client's own paper is what counts.
+const edbClean = (v) => String(v || "").replace(/^\s*(MK|МК)/i, "").replace(/[\s-]/g, "");
+function edbFault(v) {
+  const s = edbClean(v);
+  if (!s) return "";
+  if (!/^\d{13}$/.test(s)) return T(`ЕДБ has 13 digits — this has ${s.replace(/\D/g, "").length}`, `ЕДБ има 13 цифри — тука се ${s.replace(/\D/g, "").length}`);
+  const sum = [7, 6, 5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((a, w, i) => a + w * Number(s[i]), 0);
+  return ((11 - (sum % 11)) % 11) % 10 === Number(s[12]) ? "" : T("Check this number: one digit does not add up", "Провери го бројот: некоја цифра не се совпаѓа");
+}
+function edbCheck(inp) {
+  const el = $(inp.id + "-hint");
+  if (el) { const f = edbFault(inp.value); el.textContent = f; el.style.display = f ? "" : "none"; }
+}
+const edbField = (id, v) => `<input id="${id}" inputmode="numeric" autocomplete="off" value="${esc(v || "")}" oninput="edbCheck(this)" placeholder="4030000000000">
+  <div id="${id}-hint" class="hflag" style="font-size:12.5px;margin-top:4px;${edbFault(v) ? "" : "display:none"}">${esc(edbFault(v))}</div>`;
+// companies that were invoiced and have no ЕДБ here yet: an е-Фактура will not go out without it
+function edbMissing() {
+  if (!has15()) return [];
+  const billed = new Set(state.invoices.filter((i) => !i.cancelled).map((i) => i.client_id).filter(Boolean));
+  return state.clients.filter((c) => billed.has(c.id) && c.active !== false && !c.is_person && !edbClean(c.edb))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+function openEdbSheet() {
+  const list = edbMissing(), own = edbFault(setting("co_edb", "")) || (edbClean(setting("co_edb", "")) ? "" : T("Your own ЕДБ is not in either", "Ни твојот ЕДБ не е внесен"));
+  openSheet(`<h2>${T("Ready for е-Фактура", "Подготовка за е-Фактура")}</h2>
+    <p class="muted">${T("An е-Фактура needs the buyer's ЕДБ. Type it once here and it is on the client's card and on every invoice.",
+      "За е-Фактура треба ЕДБ на купувачот. Внеси го еднаш тука, па стои кај клиентот и на секоја фактура.")}</p>
+    ${own && state.role === "owner" ? `<div class="mov tapp" role="button" tabindex="0" onclick="closeSheet();setTimeout(()=>openSetSheet('company'),240)"><span class="hflag">${esc(own)}</span><span class="muted">${T("Settings", "Поставки")} ›</span></div>` : ""}
+    ${list.length ? list.map((c) => `<div class="card" id="edb-c-${c.id}"><b>${esc(c.name)}</b>
+      <div class="row" style="gap:8px;margin-top:8px;align-items:flex-start"><div style="flex:1;min-width:0">${edbField("edb-" + c.id, "")}</div>
+        <button class="btn sm" style="margin:0" onclick="saveEdb('${c.id}')">${T("Save", "Зачувај")}</button></div>
+      <button class="btn sm ghost" style="margin-top:8px" onclick="edbPerson('${c.id}')">${T("A private person — has none", "Физичко лице — нема ЕДБ")}</button></div>`).join("")
+      : `<div class="empty">${T("Every company you invoiced has its ЕДБ.", "Секоја фирма што ја фактурираше има ЕДБ.")}</div>`}`);
+}
+async function edbDone(id, set, msg) {
+  const c = state.clients.find((x) => x.id === id), was = { edb: c.edb || null, is_person: !!c.is_person };
+  try { await dbq(db.from("clients").update(set).eq("id", id), T("Not saved", "Не е зачувано")); } catch { return; }
+  Object.assign(c, set);
+  const el = $("edb-c-" + id); if (el) el.remove();
+  if (state.tab === "elaks" && state.elaksView === "cli") renderClients();
+  toastUndo(`${c.name} · ${msg}`, async () => {
+    try { await dbq(db.from("clients").update(was).eq("id", id), T("Could not undo", "Не може да се врати")); } catch { return; }
+    Object.assign(c, was); openEdbSheet(); if (state.elaksView === "cli") renderClients();
+  });
+  sheetDirty = false;
+  if (!edbMissing().length) openEdbSheet();
+}
+async function saveEdb(id) {
+  const v = edbClean($("edb-" + id).value), f = edbFault(v);
+  if (!v) return toast(T("Type the ЕДБ", "Внеси ЕДБ"));
+  if (f && !await ask(f + ".\n\n" + T("Keep it as it is?", "Да остане вака?"), T("Keep it", "Нека остане"))) return;
+  await edbDone(id, { edb: v }, "ЕДБ " + v);
+}
+const edbPerson = (id) => edbDone(id, { is_person: true }, T("private person", "физичко лице"));
+
 function openClientSheet(id, edit) {
   if (id && !edit) return openClientCard(id);
   const c = id ? state.clients.find((x) => x.id === id) : {};
@@ -10894,6 +11041,13 @@ function openClientSheet(id, edit) {
       <div><label>E-mail</label><input id="cl-email" value="${esc(c.email || "")}"></div>
     </div>
     <label>Address</label><input id="cl-address" value="${esc(c.address || "")}">
+    ${has15() ? `<div class="row tapp" role="button" tabindex="0" style="gap:10px;align-items:center;margin-top:14px" onclick="clPerson()">
+        <span class="clbox ${c.is_person ? "on" : ""}" id="cl-person">${c.is_person ? "\u2713" : ""}</span>
+        <span>${T("Private person, not a company", "Физичко лице, не фирма")}</span></div>
+      <div class="grid2" id="cl-firm" style="margin-top:12px;align-items:start;${c.is_person ? "display:none" : ""}">
+        <div><label>ЕДБ</label>${edbField("cl-edb", c.edb)}</div>
+        <div><label>ЕМБС</label><input id="cl-embs" inputmode="numeric" autocomplete="off" value="${esc(c.embs || "")}"></div>
+      </div>` : ""}
     <label>Note</label><input id="cl-note" value="${esc(c.note || "")}">
     <button class="btn" onclick="saveClient('${id || ""}')">${T("Save", "Зачувај")}</button>
     ${id && c.active === false
@@ -10906,6 +11060,12 @@ function clientOffersHtml(list) {
       <span>${esc(o.number)} · ${esc(o.title)} · ${STATUS[o.status] || o.status}</span><span class="mono">${fmt(o.grand_total)} ден. ›</span></div>`).join("")
     : `<p class="muted">${T("No offers yet.", "Сè уште нема понуди.")}</p>`;
 }
+function clPerson() {
+  const b = $("cl-person"), on = !b.classList.contains("on");
+  b.classList.toggle("on", on); b.textContent = on ? "\u2713" : "";
+  $("cl-firm").style.display = on ? "none" : "";
+  sheetDirty = true;
+}
 // A client with history is hidden rather than deleted — deleting would take
 // their offers with it, and those are the record of work you actually did.
 async function unhideClient(id) {
@@ -10915,14 +11075,23 @@ async function unhideClient(id) {
 async function delClient(id) {
   const c = state.clients.find((x) => x.id === id);
   if (!c) return;
-  const offers = state.offers.filter((o) => o.client_id === id).length;
-  const kit = state.installs.filter((i) => i.client_id === id).length;
+  // asked of the server: the app itself holds only the recent offers, invoices and jobs
+  let has = [];
+  try {
+    has = (await Promise.all([["offers", T("offers", "понуди")], ["invoices", T("invoices", "фактури")], ["jobs", T("jobs", "работи")], ["installations", T("pieces of installed equipment", "вградена опрема")],
+      ["service_contracts", T("service contracts", "договори за сервис")], ["job_handovers", T("signed records", "потпишани записници")]].map(async ([t, name]) => {
+      const r = await whole(() => db.from(t).select("id").eq("client_id", id));
+      if (r.error && !missingTable(r.error)) throw r.error;
+      return [(r.data || []).length, name];
+    }))).filter(([n]) => n);
+  } catch (e) { return toast(T("Could not check the client's history", "Историјата на клиентот не може да се провери") + " — " + plainError(e)); }
   const tasks = state.tasks.filter((t) => t.client_id === id && !t.done).length;
 
-  if (offers || kit) {
+  if (has.length) {
+    const list = has.map(([n, name]) => `${name}: ${n}`).join("\n");
     const msg = T(
-      `${c.name} has ${offers} offer(s) and ${kit} piece(s) of installed equipment.\n\nHide the client instead? Their history stays, and they disappear from the list and from new offers.`,
-      `${c.name} има ${offers} понуда(и) и ${kit} вградена опрема.\n\nДа го скриеме наместо да го избришеме? Историјата останува, а исчезнува од листата и од новите понуди.`);
+      `${c.name} has a history:\n\n${list}\n\nHide the client instead of deleting? Their history stays, and they disappear from the list and from new offers.`,
+      `${c.name} има историја:\n\n${list}\n\nДа го скриеме наместо да го избришеме? Историјата останува, а исчезнува од листата и од новите понуди.`);
     if (!await ask(msg, T("Hide client", "Скриј клиент"))) return;
     try { await dbq(db.from("clients").update({ active: false }).eq("id", id), T("Not saved", "Не е зачувано")); } catch { return; }
     closeSheet(); await refreshAll(["clients"]); renderElaks();
@@ -10936,7 +11105,7 @@ async function delClient(id) {
   if (tasks && !await ask(T(`${c.name} has ${tasks} open task(s), which will lose their link.\n\nRemove anyway?`,
     `${c.name} има ${tasks} отворени задачи, кои ќе ја изгубат врската.\n\nСепак да го отстранам?`))) return;
   if (!tasks && !await ask(T("Remove this client?", "Отстрани го овој клиент?"))) return;
-  await deleteUndoable("clients", c, T("Client removed", "Клиентот е отстранет"), ["clients"]);
+  await deleteUndoable("clients", c, T("Client removed", "Клиентот е отстранет"), ["clients", "sites", "installs", "jobs", "invoices", "plans", "tasks", "contracts", "handovers"]);
 }
 
 async function saveClient(id) {
@@ -10944,6 +11113,11 @@ async function saveClient(id) {
     phone: $("cl-phone").value.trim() || null, email: $("cl-email").value.trim() || null,
     address: $("cl-address").value.trim() || null, note: $("cl-note").value.trim() || null };
   if (!row.name) return toast(T("Enter a name", "Внеси име"));
+  if ($("cl-edb")) {
+    row.is_person = $("cl-person").classList.contains("on");
+    row.edb = (!row.is_person && edbClean($("cl-edb").value)) || null;
+    row.embs = (!row.is_person && $("cl-embs").value.trim()) || null;
+  }
   let made;
   try { made = await dbq(id ? db.from("clients").update(row).eq("id", id) : db.from("clients").insert(row).select().single(), T("Client not saved", "Клиентот не е зачуван")); } catch { return; }
   closeSheet(); await refreshAll(["clients"]); renderClients(); toast(T("Saved", "Зачувано"));
@@ -11322,7 +11496,7 @@ function openSetSheet(kind) {
       <label>${T("Name", "Име")}</label><input id="co-name" value="${esc(setting("co_name", ""))}">
       <label>${T("Address", "Адреса")}</label><input id="co-address" value="${esc(setting("co_address", ""))}">
       <div class="grid2">
-        <div><label>ЕДБ</label><input id="co-edb" value="${esc(setting("co_edb", ""))}"></div>
+        <div><label>ЕДБ</label>${edbField("co-edb", setting("co_edb", ""))}</div>
         <div><label>ЕМБС</label><input id="co-embs" value="${esc(setting("co_embs", ""))}"></div>
       </div>
       <div class="grid2">
@@ -11444,8 +11618,10 @@ const BACKUP = [
   ["clients", ["Clients", "Клиенти"]],
   ["sites", ["Client sites", "Локации"]],
   ["articles", ["Articles", "Артикли"]],
+  ["service_contracts", ["Service contracts", "Договори за сервис"]],
   ["offers", ["Offers", "Понуди"]],
   ["jobs", ["Jobs", "Работи"]],
+  ["job_handovers", ["Signed records", "Потпишани записници"]],
   ["invoices", ["Invoices", "Фактури"]],
   ["purchases", ["Purchases", "Набавки"]],
   ["article_prices", ["Buying prices", "Набавни цени"]],
@@ -11578,7 +11754,7 @@ async function loadActivity() {
     q("stays", "id, guest_name, check_in, apartment_id, created_at, created_by", "created_at"),
     q("offers", "id, number, title, created_at, created_by", "created_at"),
     q("purchases", "id, supplier, doc_no, total, created_at, created_by", "created_at"),
-    q("bills", "id, kind, amount, apartment_id, created_at, created_by", "created_at"),
+    q("bills", "id, type, amount, apartment_id, created_at, created_by", "created_at"),
   ]);
   const artName = (id) => (state.stock.find((a) => a.id === id) || {}).name || T("article", "артикл");
   const aptName = (id) => (state.apartments.find((a) => a.id === id) || {}).name || T("apartment", "стан");
@@ -11594,7 +11770,7 @@ async function loadActivity() {
   for (const r of purch.data || []) rows.push({ at: r.created_at, by: r.created_by,
     what: `${T("Purchase", "Набавка")} ${r.supplier}${r.doc_no ? " · " + r.doc_no : ""} · ${fmt(r.total)} ден.` });
   for (const r of bills.data || []) rows.push({ at: r.created_at, by: r.created_by,
-    what: `${T("Bill", "Сметка")} ${r.kind} · ${aptName(r.apartment_id)} · ${fmt(r.amount)} ден.` });
+    what: `${T("Bill", "Сметка")} ${billLbl(r.type)} · ${aptName(r.apartment_id)} · ${fmt(r.amount)} ден.` });
 
   rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   if (!rows.length) return (el.innerHTML = '<p class="muted">Nothing recorded in the last two weeks.</p>');
@@ -12705,9 +12881,7 @@ async function saveStay(id) {
 async function delStay(id) {
   const row = state.stays.find((x) => x.id === id);
   if (!row) return;
-  // its payments and its reminder go with it in the database, so they come back with it
-  await deleteUndoable("stays", row, T("Booking deleted", "Резервацијата е избришана"), ["stays", "stayPays", "tasks", "aptCash"],
-    [{ table: "stay_payments", rows: state.stayPays.filter((p) => p.stay_id === id) }, { table: "tasks", rows: state.tasks.filter((t) => t.stay_id === id) }]);
+  await deleteUndoable("stays", row, T("Booking deleted", "Резервацијата е избришана"), ["stays", "stayPays", "tasks", "completions", "aptCash"]);
 }
 
 function shiftAptMonth(dir) {
@@ -13330,7 +13504,7 @@ async function endLease(id) {
 async function delLease(id) {
   const row = (state.leases || []).find((x) => x.id === id);
   if (!row || !await ask(T("Delete this tenant? Use it for one added by mistake.", "Да се избрише закупецот? За внесен по грешка."))) return;
-  await deleteUndoable("leases", row, T("Tenant deleted", "Закупецот е избришан"), ["leases"]);
+  await deleteUndoable("leases", row, T("Tenant deleted", "Закупецот е избришан"), ["leases", "rentPays"]);
 }
 
 function openRentPay(leaseId, m) {
@@ -15823,6 +15997,7 @@ function invoiceDocHtml(i) {
         ${setting("co_phone", "") ? co("co_phone") : ""}
       </td><td>
         <b>${esc(c.name || "")}</b><br>${esc(c.address || "")}<br>
+        ${c.edb ? "ЕДБ: " + esc(c.edb) + "<br>" : ""}${c.embs ? "ЕМБС: " + esc(c.embs) + "<br>" : ""}
         ${esc(c.contact || "")}${c.phone ? "<br>" + esc(c.phone) : ""}
       </td></tr>
     </table>
@@ -16189,7 +16364,7 @@ function renderJobs() {
       <span class="led" style="background:${jobColour(j)}"></span>
       <div style="flex:1;min-width:0"><b>${esc(j.title)}</b>
         <div class="o-num">${[jobClient(j), jobSiteIfNew(j), j.scheduled_time ? String(j.scheduled_time).slice(0, 5) : "",
-          j.assigned_to && j.assigned_to !== state.uid ? personName(j.assigned_to) : ""].filter(Boolean).map(esc).join(" · ")}</div></div>
+          j.assigned_to && j.assigned_to !== state.uid ? personName(j.assigned_to) : "", j.status === "done" && handoverOf(j.id) ? T("signed", "потпишано") : ""].filter(Boolean).map(esc).join(" · ")}</div></div>
       <span class="muted nw" style="font-size:12px;color:${jobColour(j)}">${jobLabel(j.status)}</span>
     </div>`;
   }
@@ -16354,6 +16529,14 @@ async function openJobCard(id) {
       const pl = plansOf("job_id", id)[0] || (j.offer_id && plansOf("offer_id", j.offer_id)[0]);
       return `<button class="btn sm ghost" style="width:100%;margin-top:8px" onclick="planForJob('${id}')">${ICON.camera}${pl
         ? T("Camera plan", "План на камери") + ` · ${planCountText(pl)}` : T("Draw a camera plan", "Нацртај план на камери")}</button>`;
+    })() : ""}
+
+    ${has15() && j.status !== "cancelled" ? (() => {
+      const h = handoverOf(id);
+      return h ? `<div class="card row tapp" role="button" tabindex="0" style="gap:10px;margin-top:12px" onclick="openHandoverRecord('${h.id}')">
+          <span style="color:var(--personal);font-size:17px">✓</span><div style="flex:1;min-width:0"><b>${T("Signed by the client", "Потпишано од клиентот")}</b>
+          <div class="muted" style="font-size:12.5px">${[h.signed_by, h.signed_at ? dmyTime(h.signed_at) : ""].filter(Boolean).map(esc).join(" · ")}</div></div><span class="muted">›</span></div>`
+        : `<button class="btn sm ghost" style="width:100%;margin-top:8px" onclick="openHandover('${id}')">${ICON.pen}${T("The client signs", "Клиентот потпишува")}</button>`;
     })() : ""}
 
     ${j.status === "scheduled" ? `<button class="btn" style="margin-top:14px" onclick="startJob('${id}')">${T("On site now", "Сега сум таму")}</button>` : ""}
@@ -16547,10 +16730,299 @@ async function finishJob(id) {
   toast(T("Finished — time to invoice", "Завршена — време за фактура"));
 }
 
+/* ---------- the client signs ----------
+   When the work is done: what was done, the devices with their serial numbers and warranty, the photos,
+   and the client's signature on the phone. It is a record of its own (job_handovers, migration 0015) with a
+   copy of everything on it, so it reads the same in two years; it is on the job and on the client's card,
+   and goes out as a PDF. Like the rest of a job it is kept with no signal. No password ever goes on it. */
+let ho = null;   // { jobId, what, note, name, lines, photos, strokes, signing }
+const handoverOf = (jobId) => (state.handovers || []).find((h) => h.job_id === jobId) || null;
+const HO_NOTE = "Системот е испробан и работи. Корисникот е запознаен со користењето.";
+const hoSerials = (v) => String(v || "").split(/[\s,;]+/).filter(Boolean);
+const addMonths = (day, n) => { const d = new Date(day + "T12:00"), was = d.getDate(); d.setMonth(d.getMonth() + (Number(n) || 0)); if (d.getDate() !== was) d.setDate(0); return d.toLocaleDateString("sv-SE"); };
+const hoService = (j) => !!j.contract_id || /сервис|одржув|service/i.test(j.title || "");
+async function openHandover(jobId) {
+  const j = state.jobs.find((x) => x.id === jobId);
+  if (!j) return;
+  const signed = handoverOf(jobId);
+  if (signed) return openHandoverRecord(signed.id);
+  if (j.offer_id) await ensureLoaded("offers", j.offer_id);
+  const o = j.offer_id ? state.offers.find((x) => x.id === j.offer_id) : null, c = state.clients.find((x) => x.id === j.client_id);
+  // devices written down for this offer, or by hand since the work began, are the same ones, not more of them;
+  // those of another offer are another job's, even of the same day
+  const day0 = [String(j.started_at || "").slice(0, 10), j.scheduled_on, todayStr()].filter(Boolean).sort()[0];
+  const had = !j.client_id ? [] : state.installs.filter((i) => i.client_id === j.client_id && (i.offer_id ? !!o && i.offer_id === o.id
+    : i.installed_on >= day0 && (!j.site_id || !i.site_id || i.site_id === j.site_id)));
+  const used = new Set();
+  const lines = (o ? o.items || [] : []).filter((it) => !it.free && it.unit !== "m" && (it.name || "").trim()).map((it) => {
+    const mine = had.filter((i) => !used.has(i.id) && ((it.article_id && i.article_id === it.article_id) || String(i.name).startsWith(it.name)));
+    mine.forEach((i) => used.add(i.id));
+    const a = state.stock.find((x) => x.id === it.article_id);
+    // connectors and small parts have no serial number: listed, not ticked
+    const device = mine.length > 0 || (a ? ["CCTV", "DVR", "Alarm", "Access"].includes(a.category) : CAM_RX.test(it.name) || REC_RX.test(it.name) || !!alarmTypeOf({ name: it.name }));
+    return { on: device, name: it.name, article_id: it.article_id || null, qty: Math.max(1, parseFloat(it.qty) || 1),
+      serials: mine.map((i) => i.serial).filter(Boolean).join(", "), months: mine.length ? mine[0].warranty_months ?? 24 : 24, had: mine.map((i) => i.id) };
+  }).concat(had.filter((i) => !used.has(i.id)).map((i) => ({ on: true, name: i.name, article_id: i.article_id || null, qty: 1, serials: i.serial || "", months: i.warranty_months ?? 24, had: [i.id] })));
+  // the photos: those on the card now (with any still waiting to be sent), else asked for
+  let photos = jobOpenId === jobId ? jobPhotos.filter((x) => x.id) : [];
+  if (!photos.length && !offlineNow()) {
+    const r = await within(8000, db.from("job_photos").select("id, thumb, sort").eq("job_id", jobId).order("sort"), { data: null });
+    photos = (r && r.data) || [];
+  }
+  ho = { jobId, what: j.title + (o ? "" : j.note ? "\n" + j.note : ""), note: hoService(j) ? "" : HO_NOTE, name: (c && (c.contact || c.name)) || "",
+    lines, photos: photos.map((x, i) => ({ id: x.id, thumb: x.thumb || x.full, full: x.full || null, on: i < 6 })), strokes: [], signing: false };
+  hoDraw();
+}
+function hoDraw() {
+  const j = state.jobs.find((x) => x.id === ho.jobId), c = state.clients.find((x) => x.id === j.client_id);
+  openSheet(`<h2>${T("The client signs", "Клиентот потпишува")}</h2>
+    <p class="muted">${esc(j.title)}${c ? " · " + esc(c.name) : ""}</p>
+    <label>${T("What was done", "Што е направено")}</label><textarea id="ho-what" rows="2" oninput="ho.what=this.value">${esc(ho.what)}</textarea>
+    <div class="sec">${T("Devices", "Уреди")}</div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 8px">${c ? T("The ticked ones go on the record, and on the client's card with their warranty.", "Штиклираните одат во записникот, и кај клиентот со нивната гаранција.")
+      : T("The ticked ones go on the record.", "Штиклираните одат во записникот.")}</p>
+    ${ho.lines.map((l, i) => `<div class="card ho-line"><div class="row" style="gap:10px">
+        <button class="clbox ${l.on ? "on" : ""}" aria-label="${T("On the record", "Во записникот")}" onclick="hoTick(${i})">${l.on ? "✓" : ""}</button>
+        ${l.own ? `<input style="flex:1;min-width:0;margin:0" value="${esc(l.name)}" placeholder="${T("What is it", "Што е")}" oninput="ho.lines[${i}].name=this.value">` : `<b style="flex:1;min-width:0">${esc(l.name)}</b>`}
+        ${l.own ? `<button class="chip sm" aria-label="${T("Remove", "Отстрани")}" onclick="hoDrop(${i})">✕</button>` : `<span class="mono nw">× ${fmt(l.qty)}</span>`}</div>
+      ${l.on ? `<div class="grid2"><div><label>${l.qty > 1 ? T("Serial numbers", "Сериски броеви") : T("Serial number", "Сериски број")}</label>
+          <input value="${esc(l.serials)}" autocomplete="off" autocapitalize="characters" placeholder="${l.qty > 1 ? T("one after another, with a comma", "еден по друг, со запирка") : ""}" oninput="ho.lines[${i}].serials=this.value"></div>
+        <div><label>${T("Warranty", "Гаранција")}</label><select onchange="ho.lines[${i}].months=Number(this.value)">${[...new Set([0, 6, 12, 24, 36, 60, l.months])].sort((a, b) => a - b).map((m) =>
+          `<option value="${m}" ${m === l.months ? "selected" : ""}>${m ? m + " " + T("mo.", "мес.") : T("none", "нема")}</option>`).join("")}</select></div></div>` : ""}</div>`).join("")}
+    <button class="btn sm ghost" onclick="hoAdd()">+ ${T("Another device", "Друг уред")}</button>
+    ${ho.photos.length ? `<div class="sec">${T("Photos on the record", "Слики во записникот")}</div>
+      <div class="pgrid">${ho.photos.map((x, i) => `<div class="pcell tapp" role="button" tabindex="0" onclick="hoPhoto(${i})" style="${x.on ? "" : "opacity:.4"}"><img src="${x.thumb}" alt="">
+        <span class="clbox ${x.on ? "on" : ""}" style="position:absolute;right:6px;top:6px">${x.on ? "✓" : ""}</span></div>`).join("")}</div>` : ""}
+    <label>${T("Also on the record", "Уште во записникот")}</label><textarea id="ho-note" rows="3" oninput="ho.note=this.value">${esc(ho.note)}</textarea>
+    <button class="btn amber" style="margin-top:14px" onclick="hoSign()">${T("Hand the phone to the client", "Дај му го телефонот на клиентот")} ›</button>`);
+}
+const hoAgain = () => { const at = $("sheet").scrollTop; hoDraw(); sheetDirty = true; $("sheet").scrollTop = at; };
+function hoTick(i) { ho.lines[i].on = !ho.lines[i].on; hoAgain(); }
+function hoDrop(i) { ho.lines.splice(i, 1); hoAgain(); }
+function hoPhoto(i) { ho.photos[i].on = !ho.photos[i].on; hoAgain(); }
+function hoAdd() { ho.lines.push({ own: true, on: true, name: "", article_id: null, qty: 1, serials: "", months: 24, had: [] }); hoAgain(); }
+const hoLines = () => ho.lines.filter((l) => l.on && l.name.trim()).map((l) => ({ name: l.name.trim(), qty: Math.max(l.qty, hoSerials(l.serials).length), serials: hoSerials(l.serials), months: l.months,
+  until: l.months ? addMonths(todayStr(), l.months) : null }));
+/* What the client sees: in Macedonian whatever the phone's language, only what they are signing for, and
+   a box to sign in. Over the sheet, with a step in the history, so Back returns to the form. */
+function hoSign() {
+  if (!ho.what.trim()) return toast(T("Write what was done", "Напиши што е направено"));
+  if (document.activeElement) document.activeElement.blur();
+  const el = document.createElement("div"), j = state.jobs.find((x) => x.id === ho.jobId);
+  el.className = "pl-subscreen"; el.id = "ho-screen";
+  el.innerHTML = `<div class="pl-subhead"><button class="chip" onclick="hoSignClose()">← ${T("Back", "Назад")}</button><h2>${hoService(j) ? "Извршен сервис" : "Примопредавање"}</h2></div>
+    <div class="card"><b style="white-space:pre-line">${esc(ho.what)}</b>
+      ${hoLines().map((l) => `<div class="mov" style="align-items:flex-start"><span>${esc(l.name)}${l.qty > 1 ? ` × ${fmt(l.qty)}` : ""}</span><span class="muted nw" style="font-size:12.5px">${l.until ? "гаранција до " + dmy(l.until) : ""}</span></div>`).join("")}
+      ${ho.note.trim() ? `<p class="muted" style="margin:8px 0 0;white-space:pre-line">${esc(ho.note)}</p>` : ""}</div>
+    <label>Име и презиме</label><input id="ho-name" value="${esc(ho.name)}" autocomplete="off" oninput="ho.name=this.value">
+    <label>Потпис</label>
+    <div class="ho-pad" id="ho-pad"><svg id="ho-svg" xmlns="http://www.w3.org/2000/svg"></svg><button class="chip sm" onclick="hoClear()">Избриши</button></div>
+    <button class="btn amber" id="ho-ok" style="margin-top:14px" disabled onclick="hoSave()">Потврдувам и потпишувам</button>`;
+  document.body.appendChild(el);
+  history.pushState({ centrala: "sign" }, "");
+  ho.signing = true; ho.strokes = [];
+  const pad = $("ho-pad");
+  // in thousandths of the box's width, so it is the same drawing on any screen
+  const at = (e) => { const r = pad.getBoundingClientRect(), k = 1000 / r.width; return [Math.round((e.clientX - r.left) * k), Math.round((e.clientY - r.top) * k)]; };
+  pad.onpointerdown = (e) => { if (e.target.closest("button")) return; e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch { /* the finger is followed anyway */ } ho.pen = e.pointerId; ho.strokes.push([at(e)]); hoInk(); };
+  pad.onpointermove = (e) => {
+    if (ho.pen !== e.pointerId) return;
+    const s = ho.strokes[ho.strokes.length - 1];
+    for (const m of (e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e])) { const q = at(m), last = s[s.length - 1]; if (Math.abs(q[0] - last[0]) + Math.abs(q[1] - last[1]) > 2) s.push(q); }
+    hoInk();
+  };
+  pad.onpointerup = pad.onpointercancel = () => { ho.pen = null; hoInk(); };
+}
+const hoPath = (strokes) => strokes.map((s) => "M" + s.map((q) => q.join(" ")).join("L") + (s.length === 1 ? "l1 1" : "")).join("");
+// a dot is not a signature: some length of line is
+const hoSigned = () => ho.strokes.reduce((n, s) => n + s.slice(1).reduce((m, q, i) => m + Math.hypot(q[0] - s[i][0], q[1] - s[i][1]), 0), 0) > 150;
+function hoInk() {
+  const svg = $("ho-svg"), r = $("ho-pad").getBoundingClientRect();
+  svg.setAttribute("viewBox", `0 0 1000 ${Math.round((1000 * r.height) / r.width)}`);
+  svg.innerHTML = `<path d="${hoPath(ho.strokes)}" fill="none" stroke="#14284B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`;
+  $("ho-ok").disabled = !hoSigned();
+}
+function hoClear() { ho.strokes = []; hoInk(); }
+function hoSignClose(fromBack) {
+  const el = $("ho-screen"); if (el) el.remove();
+  if (!ho || !ho.signing) return;
+  ho.signing = false;
+  if (!fromBack) goBackSilently();
+}
+// the strokes cut to their own size, as a drawing or as a picture for the paper
+function hoBox(path) {
+  const n = String(path || "").match(/-?\d+(\.\d+)?/g) || [], xs = [], ys = [];
+  for (let i = 0; i + 1 < n.length; i += 2) { const x = +n[i], y = +n[i + 1]; if (x === 1 && y === 1) continue; xs.push(x); ys.push(y); }
+  if (!xs.length) return null;
+  const x0 = Math.min(...xs) - 12, y0 = Math.min(...ys) - 12;
+  return [x0, y0, Math.max(...xs) + 12 - x0, Math.max(...ys) + 12 - y0];
+}
+const hoSvg = (path) => { const b = hoBox(path); return b ? `<svg viewBox="${b.join(" ")}" preserveAspectRatio="xMinYMid meet"><path d="${esc(path)}" fill="none" stroke="#14284B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>` : ""; };
+function hoPng(path) {
+  const b = hoBox(path);
+  if (!b) return "";
+  const k = Math.min(1200 / b[2], 500 / b[3]), cv2 = document.createElement("canvas"), g = cv2.getContext("2d");
+  cv2.width = Math.round(b[2] * k); cv2.height = Math.round(b[3] * k);
+  g.scale(k, k); g.translate(-b[0], -b[1]);
+  g.strokeStyle = "#14284B"; g.lineWidth = 7; g.lineCap = g.lineJoin = "round"; g.stroke(new window.Path2D(path));
+  return cv2.toDataURL("image/png");
+}
+function hoSave() {
+  const j = state.jobs.find((x) => x.id === ho.jobId);
+  if (!j || !hoSigned()) return;
+  if (!ho.name.trim()) return toast("Внеси име и презиме");
+  const o = j.offer_id ? state.offers.find((x) => x.id === j.offer_id) : null, c = state.clients.find((x) => x.id === j.client_id), site = state.sites.find((x) => x.id === j.site_id);
+  const of = "job:" + j.id, ops = [], made = [];
+  // the devices, on the client's card: one for each serial number, the rest of a line together
+  if (c) for (const l of ho.lines.filter((x) => x.on && x.name.trim())) {
+    const old = l.had.map((id) => state.installs.find((i) => i.id === id)).filter(Boolean), fresh = hoSerials(l.serials).filter((s) => !old.some((i) => i.serial === s));
+    for (const i of old.filter((x) => !x.serial)) if (fresh.length) ops.push({ t: "installations", do: "update", id: i.id, set: { serial: fresh.shift() }, of });
+    const row = (extra) => ({ id: newId(), client_id: c.id, site_id: j.site_id || null, article_id: l.article_id, offer_id: j.offer_id || null, name: l.name.trim(), serial: null, installed_on: todayStr(), warranty_months: l.months, ...extra });
+    const rows = fresh.map((serial) => row({ serial })), rest = l.qty - old.length - rows.length;
+    if (rest > 0) rows.push(row({ name: l.name.trim() + (rest > 1 ? ` × ${fmt(rest)}` : "") }));
+    if (rows.length) { ops.push({ t: "installations", do: "insert", row: rows, of }); made.push(...rows.map((r) => r.id)); }
+  }
+  const row = { id: newId(), job_id: j.id, client_id: j.client_id || null, title: j.title, signed_by: ho.name.trim(), signature: hoPath(ho.strokes), signed_at: new Date().toISOString(), doc: {
+    v: 1, service: hoService(j), what: ho.what.trim(), note: ho.note.trim(), offer: o ? o.number : null, by: personName(state.uid) || "",
+    client: c ? { name: c.name, contact: c.contact || "", address: c.address || "", edb: c.edb || "" } : null, place: [site && site.name, j.address || (site && site.address)].filter(Boolean).join(", "),
+    lines: hoLines(), cable: o ? (o.items || []).filter((it) => it.unit === "m" && metred(it) && it.consumed > 0).map((it) => ({ name: it.name, m: it.consumed })) : [],
+    photos: ho.photos.filter((x) => x.on).map((x) => x.id), made } };
+  ops.push({ t: "job_handovers", do: "insert", row, of });
+  // signed is finished — unless the cable used is still to be entered: that finishes it, as always
+  const metres = o && j.status !== "done" && metersOpenOf(o.items).length;
+  if (j.status !== "done" && !metres) ops.push({ t: "jobs", do: "update", id: j.id, set: { status: "done", done_at: new Date().toISOString() }, of });
+  taskSave(ops);
+  hoSignClose(); ho = null;
+  closeSheet(); render();
+  if (metres) { toast(T("Signed. Now the cable used", "Потпишано. Сега потрошениот кабел")); return void setTimeout(() => closeJobSheet(o.id), 260); }
+  setTimeout(() => openHandoverRecord(row.id), 260);
+  toast(T("Signed — the record is kept", "Потпишано — записникот е зачуван"));
+}
+// the whole record: the list holds only who signed and when
+async function handoverFull(id) {
+  const h = (state.handovers || []).find((x) => x.id === id);
+  if (h && h.doc) return h;
+  const r = await within(15000, db.from("job_handovers").select("*").eq("id", id).maybeSingle(), { error: { message: "timed out" } });
+  if (r.error || !r.data) { toast(offlineNow() || r.error ? T("The record needs a signal to open", "Записникот бара сигнал за да се отвори") : T("That record is no longer there", "Тој записник повеќе го нема")); return null; }
+  return h ? Object.assign(h, r.data) : r.data;
+}
+const handoverTitle = (h) => (h.doc && h.doc.service ? "Записник за извршен сервис" : "Записник за примопредавање");
+async function openHandoverRecord(id) {
+  const h = await handoverFull(id);
+  if (!h) return;
+  const d = h.doc || {}, j = state.jobs.find((x) => x.id === h.job_id), c = state.clients.find((x) => x.id === h.client_id);
+  openSheet(`<h2>${handoverTitle(h)}</h2>
+    <p class="muted">${[d.client && d.client.name, dmyTime(h.signed_at)].filter(Boolean).map(esc).join(" · ")}</p>
+    <div class="card"><b style="white-space:pre-line">${esc(d.what || h.title || "")}</b>
+      ${(d.lines || []).map((l) => `<div class="mov" style="align-items:flex-start"><span>${esc(l.name)}${l.qty > 1 ? ` × ${fmt(l.qty)}` : ""}${l.serials && l.serials.length ? `<span class="muted mono" style="display:block;font-size:12px;overflow-wrap:anywhere">SN ${l.serials.map(esc).join(", ")}</span>` : ""}</span>
+        <span class="muted nw" style="font-size:12.5px">${l.until ? T("to ", "до ") + dmy(l.until) : ""}</span></div>`).join("")}
+      ${d.note ? `<p class="muted" style="margin:8px 0 0;white-space:pre-line">${esc(d.note)}</p>` : ""}
+      ${(d.photos || []).length ? `<p class="muted" style="margin:8px 0 0">${T("Photos", "Слики")}: ${d.photos.length}</p>` : ""}</div>
+    <div class="sec">${T("Signed", "Потпишано")}</div>
+    <div class="ho-sig">${hoSvg(h.signature)}</div><p class="muted" style="margin-top:4px">${esc(h.signed_by || "")}</p>
+    <button class="btn amber" onclick="messageHandover('${id}')">${ICON.share}${T("Send it to the client", "Испрати до клиентот")}</button>
+    <button class="btn ghost" onclick="printHandover('${id}')">${T("Print / Save as PDF", "Печати / Зачувај PDF")}</button>
+    ${j || c ? `<div class="grid2">${j ? `<button class="btn ghost" style="width:100%" onclick="openJobCard('${j.id}')">${T("The job", "Работата")}</button>` : ""}
+      ${c ? `<button class="btn ghost" style="width:100%" onclick="openClientCard('${c.id}')">${T("The client", "Клиентот")}</button>` : ""}</div>` : ""}
+    <button class="btn danger" onclick="delHandover('${id}')">${T("Delete the record", "Избриши го записникот")}</button>`);
+}
+// a photo at three by two, so a row of them is even; the paper cannot crop them itself
+async function hoCrop(src) {
+  const im = await loadImg(src);
+  if (!im) return null;
+  const W = 780, H = 520, k = Math.max(W / im.naturalWidth, H / im.naturalHeight), cv2 = document.createElement("canvas");
+  cv2.width = W; cv2.height = H;
+  cv2.getContext("2d").drawImage(im, (W - im.naturalWidth * k) / 2, (H - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+  return cv2.toDataURL("image/jpeg", 0.85);
+}
+async function handoverHtml(h) {
+  const d = h.doc || {}, co = (k) => esc(setting(k, "")), pics = [];
+  if ((d.photos || []).length) {
+    // one just taken and still on its way is in the queue, not on the server yet
+    const waiting = new Map([...sentLately, ...outbox].filter((x) => x.t === "job_photos" && x.do === "insert").flatMap(opRows).map((r) => [r.id, r.data]));
+    const ask = d.photos.filter((x) => !waiting.has(x));
+    const r = ask.length ? await db.from("job_photos").select("id, data").in("id", ask) : { data: [] };
+    if (r.error) throw new Error(T("the photos need a signal", "сликите бараат сигнал"));
+    for (const x of d.photos) { const src = waiting.get(x) || ((r.data || []).find((y) => y.id === x) || {}).data, pic = src && await hoCrop(src); if (pic) pics.push(pic); }
+  }
+  // three to a row, or four when there are more, so the devices and the signature keep their room
+  const rows = [], n = pics.length > 3 ? 4 : 3;
+  for (let i = 0; i < pics.length; i += n) rows.push(`<tr>${Array.from({ length: n }, (_, k) => `<td style="width:${100 / n}%">${pics[i + k] ? `<img src="${pics[i + k]}" alt="">` : ""}</td>`).join("")}</tr>`);
+  const cl = d.client || {};
+  return `<div class="rp-h1">${handoverTitle(h)}</div>
+    <div class="rp-sub">Датум: ${dmy(String(h.signed_at).slice(0, 10))}${d.offer ? " · Понуда бр. " + esc(d.offer) : ""}</div>
+    <table class="rp-tbl" style="margin-bottom:4mm"><tr><th style="width:50%">Изведувач</th><th>Нарачател</th></tr>
+      <tr><td><b>${co("co_name")}</b><br>${co("co_address")}${setting("co_edb", "") ? "<br>ЕДБ: " + co("co_edb") : ""}${setting("co_phone", "") ? "<br>" + co("co_phone") : ""}</td>
+        <td><b>${esc(cl.name || "")}</b>${cl.address ? "<br>" + esc(cl.address) : ""}${cl.edb ? "<br>ЕДБ: " + esc(cl.edb) : ""}${d.place ? "<br>Место: " + esc(d.place) : ""}</td></tr></table>
+    <div class="rp-h2">Што е направено</div><div class="rp-p">${esc(d.what || "")}</div>
+    ${(d.lines || []).length || (d.cable || []).length ? `<table class="rp-tbl"><thead><tr><th style="width:7mm">#</th><th>Уред</th><th class="r" style="width:14mm">Кол.</th><th style="width:52mm">Сериски број</th><th class="r" style="width:26mm">Гаранција до</th></tr></thead><tbody>
+      ${(d.lines || []).map((l, i) => `<tr><td>${i + 1}</td><td>${esc(l.name)}</td><td class="r">${fmt(l.qty)}</td><td style="overflow-wrap:anywhere">${(l.serials || []).map(esc).join(", ")}</td><td class="r">${l.until ? dmy(l.until) : "—"}</td></tr>`).join("")}
+      ${(d.cable || []).map((x, i) => `<tr><td>${(d.lines || []).length + i + 1}</td><td>${esc(x.name)}</td><td class="r">${fmt(x.m)} м</td><td></td><td class="r"></td></tr>`).join("")}</tbody></table>` : ""}
+    ${d.note ? `<div class="rp-p">${esc(d.note)}</div>` : ""}
+    ${rows.length ? `<div class="rp-h2">Слики</div><table class="rp-tbl ho-ph">${rows.join("")}</table>` : ""}
+    <table class="rp-tbl ho-two"><tr><td>Предал</td><td>Примил</td></tr>
+      <tr><td></td><td>${h.signature ? `<img src="${hoPng(h.signature)}" alt="">` : ""}</td></tr>
+      <tr><td><div class="ln">${esc(d.by || "")}</div></td><td><div class="ln">${esc(h.signed_by || "")} · ${dmyTime(h.signed_at)}</div></td></tr></table>`;
+}
+async function printHandover(id) {
+  const h = await handoverFull(id);
+  if (!h) return;
+  toast(T("Preparing the PDF…", "Се подготвува PDF…"));
+  try { await printDoc(await handoverHtml(h)); } catch (e) { console.error(e); say(T("Could not make the PDF: ", "Не можев да го направам PDF: ") + e.message); }
+}
+async function messageHandover(id) {
+  const h = await handoverFull(id);
+  if (!h) return;
+  const c = state.clients.find((x) => x.id === h.client_id), d = h.doc || {}, co = setting("co_name", ""), day = dmy(String(h.signed_at).slice(0, 10));
+  const kit = (d.lines || []).length > 0;
+  openMessage({
+    title: handoverTitle(h), to: (c && c.name) || (d.client && d.client.name) || "", phone: (c && c.phone) || "", phone0: (c && c.phone) || "",
+    text: (lang) => msgLines(lang === "mk"
+      ? ["Почитувани,", `во прилог ви го испраќаме записникот од ${day}${kit ? ", со сериските броеви и гаранцијата на уредите" : ""}. Зачувајте го.`, "", "Ви благодариме за довербата,", co]
+      : ["Hello,", `please find attached the signed record of ${day}${kit ? ", with the serial numbers and the warranty of the devices" : ""}. Please keep it.`, "", "Thank you for your trust,", co]),
+    makeFile: async () => htmlPdfFile(docShell(await handoverHtml(h)), `Записник ${day} ${String((d.client && d.client.name) || h.title || "").replace(/[\\/:*?"<>|]+/g, "-").slice(0, 60)}.pdf`.replace(/\s+/g, " "), true),
+    savePhone: c ? async (v) => { await dbq(db.from("clients").update({ phone: v }).eq("id", c.id), T("Number not kept", "Бројот не е зачуван")); c.phone = v; } : null,
+  });
+}
+// signed by mistake, or to try it: the record alone, or with the devices that were written down with it
+async function delHandover(id) {
+  const h = await handoverFull(id);
+  if (!h) return;
+  const kit = state.installs.filter((i) => ((h.doc && h.doc.made) || []).includes(i.id));
+  if (!kit.length) return hoDelete(id, false);
+  openSheet(`<h2>${T("Delete the record?", "Да се избрише записникот?")}</h2>
+    <p class="muted">${T(`${kit.length} device${kit.length === 1 ? " was" : "s were"} written on the client's card when this was signed.`, `Кога се потпиша, кај клиентот се запишани уреди: ${kit.length}.`)}</p>
+    <button class="btn danger" onclick="hoDelete('${id}',false)">${T("Only the record — the devices stay", "Само записникот — уредите остануваат")}</button>
+    <button class="btn danger" onclick="hoDelete('${id}',true)">${T("The record and the devices", "Записникот и уредите")}</button>
+    <button class="btn ghost" onclick="openHandoverRecord('${id}')">${T("Cancel", "Откажи")}</button>`);
+}
+async function hoDelete(id, withKit) {
+  const h = await handoverFull(id);
+  if (!h) return;
+  const kit = withKit ? state.installs.filter((i) => ((h.doc && h.doc.made) || []).includes(i.id)) : [], keys = ["handovers", "installs"];
+  try {
+    await dbq(db.from("job_handovers").delete().eq("id", id), T("Not deleted", "Не е избришано"));
+    if (kit.length) await dbq(db.from("installations").delete().in("id", kit.map((i) => i.id)), T("The devices were not deleted", "Уредите не се избришани"));
+  } catch { return; }
+  sentLately = sentLately.filter((o) => !["job_handovers", "installations"].includes(o.t));      // or it would be laid back over the list
+  closeSheet(); await refreshAll(keys); render();
+  toastUndo(kit.length ? T("Record and devices deleted", "Записникот и уредите се избришани") : T("Record deleted", "Записникот е избришан"), async () => {
+    const { id: _, ...rest } = h, r = await db.from("job_handovers").insert({ id: _, ...rest });
+    const q = kit.length ? await db.from("installations").insert(kit.map(ownColumns)) : {};
+    if (r.error || q.error) { console.error(r.error || q.error); return toast(T("Could not undo", "Не може да се врати")); }
+    await refreshAll(keys); render(); toast(T("Restored", "Вратено"));
+  });
+}
+function handoversBlock(clientId) {
+  const list = (state.handovers || []).filter((h) => h.client_id === clientId);
+  return list.length ? `<div class="sec">${T("Signed records", "Потпишани записници")}</div>${list.map((h) => `<div class="mov tapp" role="button" tabindex="0" onclick="openHandoverRecord('${h.id}')">
+    <span>${esc(h.title || "")}</span><span class="muted nw">${dmy(String(h.signed_at).slice(0, 10))} ›</span></div>`).join("")}` : "";
+}
+
 async function delJob(id) {
   const j = state.jobs.find((x) => x.id === id);
   if (!await ask(T("Remove this job?", "Отстрани ја работата?"))) return;
-  await deleteUndoable("jobs", j, T("Job removed", "Работата е отстранета"), ["jobs"]);
+  await deleteUndoable("jobs", j, T("Job removed", "Работата е отстранета"), ["jobs", "invoices", "plans", "handovers"]);
 }
 
 /* ---------- what is installed at a site, and how to get into it ---------- */
@@ -16763,7 +17235,7 @@ async function saveSite(id) {
 async function delSite(id) {
   const s = state.sites.find((x) => x.id === id);
   if (!await ask(T("Remove this site? The equipment filed here stays.", "Отстрани ја локацијата? Опремата останува."))) return;
-  await deleteUndoable("sites", s, T("Site removed", "Локацијата е отстранета"), ["sites", "installs"]);
+  await deleteUndoable("sites", s, T("Site removed", "Локацијата е отстранета"), ["sites", "installs", "jobs", "contracts"]);
 }
 
 // A faulty camera in your hand: type the serial and find out whose it is.
