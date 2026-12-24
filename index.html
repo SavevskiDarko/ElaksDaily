@@ -483,10 +483,10 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .aptcard-top{cursor:pointer}
 .aptcard-chev{margin-left:6px;color:var(--muted)}
 .acct-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:14px 0 2px}
-.acct{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:8px 10px;cursor:pointer}
+.acct{background:var(--paper);border:1px solid var(--line);border-radius:11px;padding:8px 7px;cursor:pointer}
 .acct:active{opacity:.65}
 .acct{display:flex;flex-direction:column;justify-content:space-between}
-.acct span{display:block;font-size:11.5px;color:var(--muted);line-height:1.25;overflow-wrap:anywhere}
+.acct span{display:block;font-size:11px;color:var(--muted);line-height:1.25;overflow-wrap:anywhere}
 .acct b{display:block;font-family:var(--mono);font-size:14.5px;margin-top:1px}
 .stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;padding-top:11px;border-top:1px solid var(--line)}
 .stat-row.top{margin-top:0;padding-top:0;border-top:0}
@@ -609,7 +609,7 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .occ span{width:100%;max-width:24px;height:100%;display:flex;flex-direction:column-reverse;gap:2px;background:var(--line);border-radius:4px 4px 0 0;overflow:hidden}
 .occ span.none{background:none;box-shadow:inset 0 -1px 0 var(--line)}
 .occ i,.occ-bar i,.occ-key i{display:block;flex:none;background:var(--personal)}
-.occ i.ahead,.occ-bar i.ahead,.occ-key i.ahead{background:color-mix(in srgb,var(--personal) 45%,var(--card))}
+.occ i.ahead,.occ-bar i.ahead,.occ-key i.ahead{background:var(--personal);background:color-mix(in srgb,var(--personal) 45%,var(--card))}
 .occ i:last-child{border-radius:4px 4px 0 0}
 .occ-l{font-size:10.5px;color:var(--muted);margin-top:3px}
 .occ-row{display:grid;grid-template-columns:34px minmax(0,1fr) 46px 58px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
@@ -1021,6 +1021,8 @@ function dmy(v) {
   return isNaN(d) ? "" : `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}`;
 }
 const dm = (v) => dmy(v).slice(0, 5);
+// in a line that can wrap a date stays in one piece: "02-01-" and "2027" under it read badly
+const inOne = (html) => String(html).replace(/(^|[^\d-])(\d\d-\d\d(?:-\d{4})?)(?![\d-])/g, '$1<span class="nw">$2</span>');
 // dates may arrive as "2026-08-03" or a full timestamp; compare on the day only
 const dOnly = (v) => String(v || "").slice(0, 10);
 const nowHM = () => { const d = new Date(); return p2(d.getHours()) + ":" + p2(d.getMinutes()); };
@@ -1876,7 +1878,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20261224-091413";
+const BUILD = "20261224-110000";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2748,6 +2750,31 @@ async function noteGo(at) {
 
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
+  { build: "20261224-110000", en: [
+    "Elaks has a shorter menu: Work, Offers, Jobs, Stock and Plans on top, the rest under More. You choose what stays on top: More → Change the menu.",
+    "Service contracts (More → Service): the app schedules each visit by itself and makes the invoice when the visit is finished. You only send it.",
+    "The client signs on your phone when the job is done (open the job → The client signs). They get a PDF with the work, photos, serial numbers and warranty, and it stays on their card.",
+    "Offers with no answer: who to ask today, with the message ready to send. And when an offer is lost, note why.",
+    "An offer from a plan: cameras, recorder and metres of cable are counted for you.",
+    "Reserved stock: what an accepted offer needs is reserved, and leaves the stock by itself when the work is finished. Take out now is still there.",
+    "Excel file for the accountant, in the monthly report: invoices, purchases and ДДВ of the month. The report itself can count ДДВ by invoices issued or by jobs paid.",
+    "ЕДБ of clients and suppliers, checked as you type — ready for е-Фактура.",
+    "Apartments: how full each one was, month by month, and the average price of a night.",
+    "App lock: Settings → App lock. A fingerprint or a PIN opens the app.",
+    "Plans and stock open with no signal, and the app uses less mobile data.",
+  ], mk: [
+    "Елакс има пократко мени: горе се Работа, Понуди, Работи, Магацин и Планови, а останатото е во Повеќе. Ти избираш што да стои горе: Повеќе → Смени го менито.",
+    "Договори за сервис (Повеќе → Сервис): апликацијата сама ја закажува секоја посета и ја прави фактурата кога посетата ќе заврши. Ти само ја праќаш.",
+    "Клиентот потпишува на твојот телефон кога работата е готова (отвори ја работата → Клиентот потпишува). Добива PDF со работата, слики, сериски броеви и гаранција, а записот останува на картичката на клиентот.",
+    "Понуди без одговор: кого да прашаш денес, со готова порака. А кога понуда е одбиена, запиши зошто.",
+    "Понуда од план: камерите, рекордерот и метрите кабел се бројат сами.",
+    "Резервирано во магацин: она што ѝ треба на прифатена понуда се резервира и само се разнижува кога работата ќе заврши. Разнижи сега и натаму постои.",
+    "Excel за сметководителот, во месечниот извештај: фактури, набавки и ДДВ за месецот. Извештајот брои ДДВ по издадени фактури или по платени работи — ти избираш.",
+    "ЕДБ на клиенти и добавувачи, со проверка додека пишуваш — подготовка за е-Фактура.",
+    "Станови: колку беше зафатен секој стан, месец по месец, и просечната цена за ноќ.",
+    "Заклучување: Поставки → Заклучување. Апликацијата се отвора со отпечаток или PIN.",
+    "Плановите и магацинот се отвораат и без сигнал, а апликацијата троши помалку интернет.",
+  ] },
   { build: "20261122-235800", en: [
     "360° fisheye for ceiling cameras: pick 360° as a camera's lens. It sees all round, cut by the walls; how far a face, a person and activity are seen follows its megapixels and the ceiling's height. In 3D it hangs from the ceiling and looks straight down.",
   ], mk: [
@@ -5563,7 +5590,7 @@ function followCard(o) {
       <div style="flex:1;min-width:0"><b>${esc(o.title || o.number)}</b>
         <div class="muted" style="font-size:13px">${esc((c && c.name) || T("no client", "без клиент"))} · ${esc(o.number)}</div>
         <div class="muted" style="font-size:13px">${n <= 0 ? T("sent today", "испратена денес") : n === 1 ? T("sent yesterday", "испратена вчера") : T(`sent ${n} days ago`, `испратена пред ${n} дена`)}${
-          offerExpired(o) ? ` · <span class="hflag">${T("expired", "истече")} ${dm(until)}</span>` : ""}${o.follow_count ? ` · ${T("reminded", "потсетувања")}: ${o.follow_count}` : ""}</div></div>
+          offerExpired(o) ? ` · <span class="hflag nw">${T("expired", "истече")} ${dm(until)}</span>` : ""}${o.follow_count ? ` · ${T("reminded", "потсетувања")}: ${o.follow_count}` : ""}</div></div>
       <span class="o-total mono">${fmt(o.grand_total)}</span></div>
     <div class="fo-acts">
       <button class="btn sm" onclick="messageFollow('${o.id}')">${ICON.share}${T("Message", "Порака")}</button>
@@ -7004,7 +7031,7 @@ function renderPlans() {
     ${list.map((x) => `<div class="card row tapp" role="button" tabindex="0" onclick="openPlan('${x.id}')">
       <div style="flex:1;min-width:0"><b>${esc(x.title || T("Camera plan", "План на камери"))}</b>
         <div class="muted">${[cname(x.client_id) ? esc(cname(x.client_id)) : T("no client", "без клиент"), onum(x.offer_id) ? esc(onum(x.offer_id)) : "",
-          planCountText(x), dmy(String(x.updated_at || x.created_at || "").slice(0, 10))].filter(Boolean).join(" · ")}</div></div>
+          planCountText(x), inOne(dmy(String(x.updated_at || x.created_at || "").slice(0, 10)))].filter(Boolean).join(" · ")}</div></div>
       <span class="muted">›</span></div>`).join("")
       || `<div class="empty">${q ? T("No plan matches.", "Нема таков план.")
         : T("No camera plan yet. Draw one here, or from a client, an offer or a job.", "Сè уште нема план. Нацртај го тука или од клиент, понуда или работа.")}</div>`}`;
@@ -9148,7 +9175,8 @@ async function openReportSheet(month) {
     const a = state.stock.find((x) => x.id === aid);
     return { name: a ? a.name : T("(removed article)", "(отстранет артикл)"), qty: q, unit: a ? unitLbl(a.unit) : "" };
   }).sort((a, b) => b.qty - a.qty).slice(0, 8);
-  const owed = state.offers.filter((o) => o.status === "accepted" && offerBalance(o) > 0.005);
+  const owed = [...state.offers.filter((o) => o.status === "accepted" && offerBalance(o) > 0.005).map((o) => ({ no: o.number, left: offerBalance(o), client_id: o.client_id, open: `openOfferSheet('${o.id}')` })),
+    ...invOwed().map((i) => ({ no: T("Invoice ", "Фактура ") + i.number, left: parseFloat(i.total) || 0, client_id: i.client_id, open: `openInvoiceSheet('${i.id}')` }))];
   const vatIn = buys.reduce((s, p) => s + purchaseTotals(p.items).vat, 0);
   const buySum = sumBy(buys, (p) => p.total);
   const issued = invs.filter((i) => !i.cancelled).length;
@@ -9187,9 +9215,9 @@ async function openReportSheet(month) {
     ${top.length ? top.map((t) => `<div class="mov"><span>${esc(t.name)}</span>
         <span class="mono">${fmt(t.qty)} ${t.unit}</span></div>`).join("") : `<p class="muted">${T("Nothing left stock this month.", "Ништо не излегло од магацин овој месец.")}</p>`}
     <div class="sec">${T("Outstanding (all time)", "Неплатено (вкупно)")}</div>
-    ${owed.length ? owed.map((o) => `<div class="mov tapp" role="button" tabindex="0" onclick="openOfferSheet('${o.id}')">
-        <span>${o.number} · ${esc((state.clients.find((c) => c.id === o.client_id) || {}).name || T("no client", "без клиент"))}</span>
-        <span class="mono" style="color:var(--amber)">${fmt(offerBalance(o))} ден. ›</span></div>`).join("")
+    ${owed.length ? owed.map((o) => `<div class="mov tapp" role="button" tabindex="0" onclick="${o.open}">
+        <span>${esc(o.no)} · ${esc((state.clients.find((c) => c.id === o.client_id) || {}).name || T("no client", "без клиент"))}</span>
+        <span class="mono nw" style="color:var(--amber)">${fmt(o.left)} ден. ›</span></div>`).join("")
       : `<p class="muted">${T("Everything accepted has been paid.", "Сè прифатено е платено.")}</p>`}
     <button class="btn" onclick="openBooksSheet('${mo}')">${ICON.doc}${T("Excel file for the accountant", "Excel за сметководителот")}</button>
     <button class="btn ghost" onclick="printReport()">${T("Save as PDF", "Зачувај како PDF")}</button>
@@ -9445,10 +9473,10 @@ async function printReport() {
       ${r.top.map((t) => `<tr><td>${esc(t.name)}</td><td class="r">${fmt(t.qty)} ${t.unit}</td></tr>`).join("")}
       </table>` : ""}
     ${r.owed.length ? `<div class="rp-h1">Неплатено</div>
-      <table class="rp-tbl"><tr><th>Понуда</th><th>Клиент</th><th class="r">Останува</th></tr>
-      ${r.owed.map((o) => `<tr><td>${o.number}</td>
+      <table class="rp-tbl"><tr><th>Понуда / фактура</th><th>Клиент</th><th class="r">Останува</th></tr>
+      ${r.owed.map((o) => `<tr><td>${esc(o.no)}</td>
         <td>${esc((state.clients.find((c) => c.id === o.client_id) || {}).name || "")}</td>
-        <td class="r">${fmt(offerBalance(o))} ден.</td></tr>`).join("")}
+        <td class="r">${fmt(o.left)} ден.</td></tr>`).join("")}
       </table>` : ""}
   `);
 }
@@ -10113,7 +10141,7 @@ const gcSoon = (p) => {
 function polStatus(p) {
   const d = polDaysLeft(p);
   if (d !== null && d < 0) return { key: "expired", label: T("expired", "истечена"), colour: "var(--muted)" };
-  if (d !== null && d <= 30) return { key: "expiring", label: T("ends in", "истекува за") + " " + d + "d", colour: "var(--amber)" };
+  if (d !== null && d <= 30) return { key: "expiring", label: d === 0 ? T("ends today", "истекува денес") : T(`ends in ${d} day${d === 1 ? "" : "s"}`, `истекува за ${d} ${d === 1 ? "ден" : "дена"}`), colour: "var(--amber)" };
   return { key: "live", label: T("running", "активна"), colour: "var(--personal)" };
 }
 
@@ -10297,9 +10325,9 @@ function renderStatements() {
         <div style="flex:1;min-width:0"><b>${esc(s.insurer)}</b>
           <div class="o-num">${s.kind === "remittance" ? T("premiums", "премии") : T("commission", "провизија")} ·
             ${monthName(s.period)} ${s.period.slice(0, 4)} · ${pols.length} ${T("policies", "полиси")} ·
-            ${twin ? `${T("settled together", "порамнето заедно")} · ` : ""}${s.paid_on ? `<span style="color:var(--personal)">${T("settled", "затворено")} ${dmy(s.paid_on)}</span>`
-              : late ? `<span style="color:var(--danger)">${T("overdue", "задоцнето")} ${dmy(s.due_date)}</span>`
-              : `<span style="color:var(--amber)">${T("due", "рок")} ${s.due_date ? dmy(s.due_date) : "—"}</span>`}</div></div>
+            ${twin ? `${T("settled together", "порамнето заедно")} · ` : ""}${s.paid_on ? `<span class="nw" style="color:var(--personal)">${T("settled", "затворено")} ${dmy(s.paid_on)}</span>`
+              : late ? `<span class="nw" style="color:var(--danger)">${T("overdue", "задоцнето")} ${dmy(s.due_date)}</span>`
+              : `<span class="nw" style="color:var(--amber)">${T("due", "рок")} ${s.due_date ? dmy(s.due_date) : "—"}</span>`}</div></div>
         <span class="o-total mono">${fmt(s.amount)}</span>
       </div>`;
     }).join("") : `<div class="empty">${T("No statements yet.<br>Settle a month with an insurer using the buttons above.",
@@ -10715,7 +10743,7 @@ function renderPolicies() {
       <div style="flex:1;min-width:0"><b>${esc(p.holder_name)}</b>${
           p.has_green_card ? ` <span class="pill" style="padding:1px 7px;font-size:10.5px">ЗК</span>` : ""}
         <div class="o-num">${p.plate ? esc(p.plate) + " · " : ""}${p.kind ? esc(p.kind) + " · " : ""}${p.policy_no ? esc(p.policy_no) + " · " : ""}<span style="color:${st.colour}">${st.label}</span>${
-          p.end_date ? " · " + dmy(p.end_date) : ""}${gcSoon(p) ? ` · <span style="color:var(--amber)">ЗК ${dmy(p.green_card_end)}</span>` : ""}</div></div>
+          p.end_date ? " · " + inOne(dmy(p.end_date)) : ""}${gcSoon(p) ? ` · <span class="nw" style="color:var(--amber)">ЗК ${dmy(p.green_card_end)}</span>` : ""}</div></div>
       <div style="text-align:right;flex:none">
         <div class="mono"><b>${fmt(policyTotal(p))}</b></div>
         <div class="muted" style="font-size:12px">${bal > 0.005
@@ -11340,7 +11368,7 @@ function docsBlock(clientId) {
   if (!list.length) return "";
   return `<div class="sec">${T("Documents", "Документи")}</div>
     ${list.map((d) => `<div class="mov tapp" role="button" tabindex="0" onclick="openDocSheet('${d.id}')">
-      <span>${esc(d.kind)}${d.doc_no ? " " + esc(d.doc_no) : ""} · ${dmy(d.doc_date)}</span>
+      <span>${esc(d.kind)}${d.doc_no ? " " + esc(d.doc_no) : ""} · ${inOne(dmy(d.doc_date))}</span>
       <span class="mono">${parseFloat(d.amount) ? fmt(d.amount) + " ден. " : ""}›</span></div>`).join("")}`;
 }
 
@@ -11565,7 +11593,7 @@ function openClientCard(id) {
   const owedOffers = offers.filter((o) => o.status === "accepted" && offerBalance(o) > 0.005);
   const invs = state.invoices.filter((i) => i.client_id === id && !i.cancelled)
     .sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)));
-  const owed = sumBy(owedOffers, offerBalance) + sumBy(invs.filter((i) => i.contract_id && !invPaid(i)), (i) => i.total);
+  const owed = sumBy(owedOffers, offerBalance) + sumBy(invOwed().filter((i) => i.client_id === id), (i) => i.total);
   const lateInv = invs.filter((i) => !invPaid(i) && i.due_date && i.due_date < todayStr());
   const t = todayStr();
   const jobs = state.jobs.filter((j) => j.client_id === id && j.status !== "cancelled")
@@ -11598,7 +11626,7 @@ function openClientCard(id) {
 
     ${invs.length ? `<div class="sec">${T("Invoices", "Фактури")}</div>
       ${invs.slice(0, 8).map((i) => `<div class="mov tapp" role="button" tabindex="0" onclick="closeSheet();setTimeout(()=>openInvoiceSheet('${i.id}'),240)">
-        <span>${T("Фактура", "Фактура")} ${esc(i.number)} · ${dmy(i.invoice_date)}</span>
+        <span>${T("Фактура", "Фактура")} ${esc(i.number)} · ${inOne(dmy(i.invoice_date))}</span>
         <span class="mono" style="white-space:nowrap;color:${invPaid(i) ? "var(--personal)" : lateInv.includes(i) ? "var(--danger)" : "var(--amber)"}">${fmt(i.total)} ›</span></div>`).join("")}` : ""}
 
     ${sitesBlock(id)}
@@ -12410,13 +12438,16 @@ async function loadActivity() {
   const since = backDays(14);
   const q = (t, cols, dateCol) => db.from(t).select(cols).gte(dateCol, since)
     .order(dateCol, { ascending: false }).limit(60);
-  const [cash, movs, stays, offers, purch, bills] = await Promise.all([
+  const none = { data: [] }, more = has15();
+  const [cash, movs, stays, offers, purch, bills, deals, signed] = await Promise.all([
     q("elaks_cash", "id, amount, note, created_at, created_by", "created_at"),
     q("movements", "id, type, qty, note, article_id, created_at, created_by", "created_at"),
     q("stays", "id, guest_name, check_in, apartment_id, created_at, created_by", "created_at"),
     q("offers", "id, number, title, created_at, created_by", "created_at"),
     q("purchases", "id, supplier, doc_no, total, created_at, created_by", "created_at"),
     q("bills", "id, type, amount, apartment_id, created_at, created_by", "created_at"),
+    more ? q("service_contracts", "id, title, client_id, created_at, created_by", "created_at") : none,
+    more ? q("job_handovers", "id, title, signed_by, created_at, created_by", "created_at") : none,
   ]);
   const artName = (id) => (state.stock.find((a) => a.id === id) || {}).name || T("article", "артикл");
   const aptName = (id) => (state.apartments.find((a) => a.id === id) || {}).name || T("apartment", "стан");
@@ -12433,6 +12464,10 @@ async function loadActivity() {
     what: `${T("Purchase", "Набавка")} ${r.supplier}${r.doc_no ? " · " + r.doc_no : ""} · ${fmt(r.total)} ден.` });
   for (const r of bills.data || []) rows.push({ at: r.created_at, by: r.created_by,
     what: `${T("Bill", "Сметка")} ${billLbl(r.type)} · ${aptName(r.apartment_id)} · ${fmt(r.amount)} ден.` });
+  for (const r of deals.data || []) rows.push({ at: r.created_at, by: r.created_by,
+    what: [T("Service contract", "Договор за сервис"), r.title, invClient(r)].filter(Boolean).join(" · ") });
+  for (const r of signed.data || []) rows.push({ at: r.created_at, by: r.created_by,
+    what: [T("Signed by the client", "Потпишано од клиентот"), r.title, r.signed_by].filter(Boolean).join(" · ") });
 
   rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   if (!rows.length) return (el.innerHTML = '<p class="muted">Nothing recorded in the last two weeks.</p>');
@@ -13052,7 +13087,7 @@ function stayRow(s) {
         : "";
   return `<div class="card offer row" role="button" tabindex="0" onclick="openStaySheet('${s.id}')">
     <div style="flex:1;min-width:0"><b>${esc(s.guest_name)}</b>
-      <div class="o-num">${esc(s.apartments?.name || "?")} · ${dm(s.check_in)} → ${dm(s.check_out)} · ${nightsShort(nightsBetween(s.check_in, s.check_out))}${s.source && s.source !== "Direct" ? " · " + esc(srcLbl(s.source)) : ""}${s.external_uid ? T(" · synced", " · синхронизирано") : ""}${authorTag(s.created_by)}${mark}</div></div>
+      <div class="o-num">${esc(s.apartments?.name || "?")} · <span class="nw">${dm(s.check_in)} → ${dm(s.check_out)}</span> · ${nightsShort(nightsBetween(s.check_in, s.check_out))}${s.source && s.source !== "Direct" ? " · " + esc(srcLbl(s.source)) : ""}${s.external_uid ? T(" · synced", " · синхронизирано") : ""}${authorTag(s.created_by)}${mark}</div></div>
     ${arrivingToday(s)
       ? `<button class="chip on" style="flex:none" onclick="event.stopPropagation();markArrived('${s.id}')">${T("Arrived", "Пристигна")}</button>`
       : `<div style="text-align:right;flex:none">
@@ -13588,7 +13623,7 @@ const expLabel = (c) => { const f = EXP_CATS.find((x) => x[0] === c); return f ?
 const expAptName = (id) => (state.apartments.find((a) => a.id === id) || {}).name || "";
 const expenseRow = (e, then) => `<div class="mov tapp" role="button" tabindex="0" onclick="${then ? "closeSheet();setTimeout(()=>openExpenseSheet('" + e.id + "'),240)" : "openExpenseSheet('" + e.id + "')"}">
       <span><b>${esc(e.description)}</b>
-        <div class="muted" style="font-size:12px">${expLabel(e.category)} · ${e.apartment_id ? esc(expAptName(e.apartment_id)) : T("no flat", "без стан")} · ${dmy(e.spent_on)}</div></span>
+        <div class="muted" style="font-size:12px">${expLabel(e.category)} · ${e.apartment_id ? esc(expAptName(e.apartment_id)) : T("no flat", "без стан")} · ${inOne(dmy(e.spent_on))}</div></span>
       <span class="mono">${fmt(e.amount)} ›</span></div>`;
 function expensesBlock(month) {
   const inM = (e) => (e.spent_on || "").slice(0, 7) === month;
@@ -15279,7 +15314,7 @@ function renderHome() {
     const monthProfit = [...state.offers.filter((o) => offerSettled(o) && (o.paid_at || "").slice(0, 7) === curMonth),
       ...state.invoices.filter((i) => !i.offer_id && !i.cancelled && (i.paid_on || "").slice(0, 7) === curMonth)].reduce((s, o) => s + profitOf(o.items).value, 0);
     const owed = state.offers.filter((o) => o.status === "accepted" && offerBalance(o) > 0.005);
-    const owedSum = sumBy(owed, (o) => offerBalance(o));
+    const owedSum = sumBy(owed, (o) => offerBalance(o)), toSend = scToSend(), owedInv = invOwed().filter((i) => !toSend.includes(i));
     const billsOpen = state.purchases.filter((p) => purchaseBalance(p) > 0.005);
     const billsLate = billsOpen.filter(purchaseOverdue);
     const billsSum = sumBy(billsOpen, purchaseBalance);
@@ -15305,6 +15340,8 @@ function renderHome() {
       ${seesCosts() ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='inv';tab('elaks');openReportSheet()"><span>Profit paid this month</span><b>${fmt(monthProfit)} ден.</b></div>` : ""}
       ${owed.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='off';state.offStatus='accepted';tab('elaks')"><span>Accepted, not paid yet</span><b class="hflag">${fmt(owedSum)} ден.</b></div>
       <div class="hnote">${owed.length} ${T(owed.length > 1 ? "offers" : "offer", owed.length > 1 ? "понуди" : "понуда")}</div>` : ""}
+      ${owedInv.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='invoice';state.invFilter='unpaid';tab('elaks')"><span>${T("Service invoices, not paid", "Фактури за сервис, неплатени")}</span><b class="hflag">${fmt(sumBy(owedInv, (i) => i.total))} ден.</b></div>
+      <div class="hnote">${T(`${owedInv.length} invoice${owedInv.length === 1 ? "" : "s"}`, `${owedInv.length} ${owedInv.length === 1 ? "фактура" : "фактури"}`)}</div>` : ""}
       ${waiting.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='pur';tab('elaks')"><span>Waiting to arrive</span>
         <b style="color:var(--amber)">${waiting.length}</b></div>` : ""}
       ${pendingStock.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='inv';tab('elaks');openHeldSheet()"><span>Stock not taken out</span>
@@ -16692,7 +16729,7 @@ function renderWork() {
     return `<div class="card offer row" role="button" tabindex="0" onclick="openWorkSheet('${w.o.id}')">
       <span class="led" style="background:${st.colour}"></span>
       <div style="flex:1;min-width:0"><b>${esc(w.o.title || w.o.number)}</b>
-        <div class="o-num">${esc(w.o.number)}${sub.length ? " · " + sub.map(esc).join(" · ") : ""}</div></div>
+        <div class="o-num">${esc(w.o.number)}${sub.length ? " · " + sub.map((x) => inOne(esc(x))).join(" · ") : ""}</div></div>
       <div style="text-align:right;flex:none">
         <div class="mono">${fmt(w.o.grand_total)}</div>
         <div style="font-size:11.5px;color:${st.colour}">${T(st.en, st.mk)}</div></div>
@@ -16844,6 +16881,8 @@ function invPaidOn(i) {
   return o.paid_at || paymentsOf(o.id).map((p) => p.paid_on).sort().pop() || i.invoice_date;
 }
 const invPaid = (i) => !!invPaidOn(i);
+// an invoice of a service contract has no offer to say what is owed: it says it itself
+const invOwed = () => state.invoices.filter((i) => !i.offer_id && !i.cancelled && !invPaid(i));
 // Before payments and invoices were joined, an invoice paid on its offer was
 // never marked. It shows paid (invPaidOn) but stays in the database as unpaid,
 // and so among the open ones loaded every time. Marked once, here, it is not.
@@ -16915,7 +16954,7 @@ function renderInvoices() {
       return `<div class="card offer row" role="button" tabindex="0" onclick="newInvoiceFromOffer('${o.id}')">
           <div style="flex:1;min-width:0"><b>${esc(o.number)}${o.title ? " · " + esc(o.title) : ""}</b>
             <div class="o-num">${[invClient(o), j ? (j.status === "done" ? T("work finished", "работата е завршена") + (j.done_at ? " " + dmy(String(j.done_at).slice(0, 10)) : "") : jobLabel(j.status))
-              : T("not scheduled", "не е закажана")].filter(Boolean).map(esc).join(" · ")}${
+              : T("not scheduled", "не е закажана")].filter(Boolean).map((x) => inOne(esc(x))).join(" · ")}${
               metersOpenOf(o.items).length ? ` · <span style="color:var(--amber)">${T("metres to enter", "метри за внесување")}</span>` : ""}</div></div>
           <span class="o-total mono">${fmt(o.grand_total)}</span>
         </div>`;
@@ -16940,11 +16979,11 @@ function renderInvoices() {
     const late = !invPaid(i) && i.due_date && i.due_date < todayStr();
     return `<div class="card offer row ${i.cancelled ? "done" : ""}" role="button" tabindex="0" onclick="openInvoiceSheet('${i.id}')">
       <div style="flex:1;min-width:0"><b>${T("Фактура", "Фактура")} ${esc(i.number)}</b>
-        <div class="o-num">${dmy(i.invoice_date)}${invClient(i) ? " · " + esc(invClient(i)) : ""}${
+        <div class="o-num">${inOne(dmy(i.invoice_date))}${invClient(i) ? " · " + esc(invClient(i)) : ""}${
           i.cancelled ? ` · <span class="muted">${T("cancelled", "сторнирана")}</span>`
-          : invPaid(i) ? ` · <span style="color:var(--personal)">${T("paid", "платена")} ${dmy(invPaidOn(i))}</span>`
-          : late ? ` · <span style="color:var(--danger)">${T("overdue", "задоцнета")} ${dmy(i.due_date)}</span>`
-          : i.due_date ? ` · ${T("due", "рок")} ${dmy(i.due_date)}` : ""}</div></div>
+          : invPaid(i) ? ` · <span class="nw" style="color:var(--personal)">${T("paid", "платена")} ${dmy(invPaidOn(i))}</span>`
+          : late ? ` · <span class="nw" style="color:var(--danger)">${T("overdue", "задоцнета")} ${dmy(i.due_date)}</span>`
+          : i.due_date ? ` · <span class="nw">${T("due", "рок")} ${dmy(i.due_date)}</span>` : ""}</div></div>
       <span class="o-total mono">${fmt(i.total)}</span>
     </div>`;
   }).join("") : `<div class="empty">${T("No invoices yet.", "Нема фактури.")}</div>`);
