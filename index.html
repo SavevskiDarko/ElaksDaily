@@ -409,7 +409,7 @@ ul.whatsnew{margin:6px 0 14px 18px;display:flex;flex-direction:column;gap:8px;fo
 #login .logo{width:64px;height:64px;border-radius:16px;margin-bottom:16px}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:var(--navy-deep);color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;z-index:40;
-  opacity:0;pointer-events:none;transition:opacity .2s;display:flex;align-items:center;gap:12px;max-width:92vw}
+  opacity:0;pointer-events:none;transition:opacity .2s;display:flex;align-items:center;gap:12px;width:max-content;max-width:min(92vw,460px)}
 /* over an open sheet it would lie on the sheet's own buttons: above it then (a full-screen one has its title there) */
 .sheet.on:not(.full) ~ .toast{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
 .toast.act{pointer-events:auto}
@@ -844,6 +844,10 @@ a.btn{text-decoration:none;display:block;text-align:center}
       <input class="search" id="sup-search" placeholder="Search suppliers…" style="display:none" oninput="renderSuppliers()">
       <div id="sup-list"></div>
     </div>
+    <div id="el-body-svc" style="display:none">
+      <input class="search" id="svc-search" placeholder="Search contracts…" style="display:none" oninput="renderContracts()">
+      <div id="svc-list"></div>
+    </div>
     <div id="el-body-plans" style="display:none">
       <input class="search" id="plan-search" placeholder="Search plans…" oninput="renderPlans()">
       <div id="plan-list"></div>
@@ -1185,12 +1189,16 @@ function applyPending() {
 // Make the change here and now, and send it — straight away with a signal,
 // whenever one comes without.
 function taskSave(ops) {
+  // a visit of a service contract that is finished by this: its invoice comes next
+  const over = ops.filter((o) => o.t === "jobs" && o.do === "update" && o.set && o.set.status === "done")
+    .map((o) => ({ id: o.id, was: (state.jobs.find((j) => j.id === o.id) || {}).status })).filter((x) => x.was && x.was !== "done");
   for (const o of ops) { o.uid = state.uid; o.at = Date.now(); if (offlineNow()) o.waited = true; applyOp(o); }
   completionSets();
   outbox.push(...ops);
   if (!keepOutbox()) toast(T("This phone's storage is full — keep Centrala open until there is a signal",
     "Меморијата на телефонот е полна — држи го Централа отворено додека има сигнал"));
   sendOutbox();
+  for (const x of over) visitFinished(x.id, x.was);
   return true;
 }
 let sending = null, retryTimer = null, cutShort = null;
@@ -1758,6 +1766,7 @@ async function refreshAll(only) {
   if (keys.includes("stock") && !failed.includes("stock")) morePut("stock", { rows: state.stock });
   if (keys.includes("plans") && !failed.includes("plans")) { morePut("plans", { rows: state.plans }); setTimeout(keepPlans, 4000); }
   if (failed.includes("stock") || failed.includes("plans")) await useKeptMore();
+  if (["contracts", "jobs", "invoices"].every((k) => keys.includes(k) && !failed.includes(k))) contractsSoon(state.loading ? 3000 : 500);
   state.netDown = noSignal;
   if (noSignal) return netStatus();
   if (failed.length) {
@@ -1847,6 +1856,8 @@ document.addEventListener("visibilitychange", () => {
   if (state.uid && "Notification" in window && Notification.permission === "granted" && state.pushSaved !== true) keepPushAlive();
   if (waitingCount()) sendOutbox(true); // task changes made with no signal
   render();                       // check-out time may have passed while away
+  // left open since yesterday: a contract may have something for today
+  if (state.uid && scRanOn && scRanOn !== todayStr() && !offlineNow()) { scRanOn = todayStr(); refreshAll(["contracts", "jobs", "invoices"]).then(render); }
 });
 // "Currently staying" depends on the time of day, so keep it honest while open
 setInterval(() => { if (!document.hidden) render(); }, 5 * 60 * 1000);
@@ -1994,7 +2005,7 @@ function syncFab() {
 // and on those the button is hidden rather than left to do something random.
 const ELAKS_NEW = {
   off: openOfferSheet, pur: openPurchaseSheet, cli: openClientSheet,
-  sup: openSupplierSheet, job: openJobSheet, inv: openArticleSheet, plans: () => newPlan({}),
+  sup: openSupplierSheet, job: openJobSheet, inv: openArticleSheet, plans: () => newPlan({}), svc: () => openContractSheet(),
 };
 function fabAction() {
   if (state.tab === "today") return openTaskSheet;
@@ -2805,6 +2816,8 @@ function searchGroups() {
       (j) => [cn(j.client_id), j.scheduled_on ? dmy(j.scheduled_on) : ""].filter(Boolean).join(" · "), (j) => `state.elaksView='job';tab('elaks');openJobSheet('${j.id}')`);
     add(T("Invoices", "Фактури"), state.invoices, (i) => [i.number, cn(i.client_id)], (i) => T("Invoice ", "Фактура ") + i.number,
       (i) => [cn(i.client_id), fmt(i.total) + " ден."].filter(Boolean).join(" · "), (i) => `state.elaksView='invoice';tab('elaks');openInvoiceSheet('${i.id}')`);
+    add(T("Service contracts", "Договори за сервис"), state.contracts || [], (x) => [x.title, cn(x.client_id), scSite(x)], (x) => x.title,
+      (x) => [cn(x.client_id), scEvery(x.every_months)].filter(Boolean).join(" · "), (x) => `state.elaksView='svc';tab('elaks');openContractCard('${x.id}')`);
     add(T("Articles", "Артикли"), state.stock.filter((a) => a.active !== false), (a) => [a.name, a.code, a.supplier_code, a.supplier, camTag(a)], (a) => a.name,
       (a) => [a.code, `${fmt(a.stock)} ${unitLbl(a.unit)}`].filter(Boolean).join(" · "), (a) => `state.elaksView='inv';tab('elaks');openArticleDetail('${a.id}')`);
     if (seesCosts()) {
@@ -5305,10 +5318,10 @@ const seesCosts = () => !!state.perm.owner;
 // the invoice after it; what is in the store and what is coming in; the
 // people on either side; then the paperwork.
 const ELAKS_SECTIONS = () => [["work", T("Work", "Работа")], ["off", T("Offers", "Понуди")],
-  ["job", T("Jobs", "Работи")], ["invoice", T("Invoices", "Фактури")], ["inv", T("Stock", "Магацин")],
+  ["job", T("Jobs", "Работи")], ["invoice", T("Invoices", "Фактури")], ["svc", T("Service", "Сервис")], ["inv", T("Stock", "Магацин")],
   ["pur", T("Purchases", "Набавки")], ["cli", T("Clients", "Клиенти")], ["plans", T("Plans", "Планови")], ["sup", T("Suppliers", "Добавувачи")],
   ["doc", T("Documents", "Документи")]].filter(([v]) => seesCosts() || (v !== "pur" && v !== "sup"));
-// Five of them stay on the bar, the rest are under More — all ten took three rows on a phone.
+// Five of them stay on the bar, the rest are under More — all of them took three rows on a phone.
 // Which five is each phone's own choice (More → Change the menu).
 const ELAKS_FIVE = ["work", "off", "job", "inv", "plans"];
 function elaksBar() {
@@ -5324,6 +5337,8 @@ function elaksHint(v) {
   if (v === "invoice") { const k = state.invoices.filter((i) => !i.cancelled && !i.paid_on).length; return n(k, ["unpaid", "неплатена"], ["unpaid", "неплатени"]); }
   if (v === "pur") { const k = state.purchases.filter((x) => purPending(x).length).length; return n(k, ["to arrive", "се чека"], ["to arrive", "се чекаат"]); }
   if (v === "job") { const k = state.jobs.filter((j) => j.scheduled_on === todayStr() && j.status !== "done").length; return n(k, ["today", "денес"], ["today", "денес"]); }
+  if (v === "svc") return n(scToSend().length, ["invoice to send", "фактура за испраќање"], ["invoices to send", "фактури за испраќање"])
+    || n((state.contracts || []).filter(scLive).length, ["contract", "договор"], ["contracts", "договори"]) || T("contracts", "договори");
   const len = { off: state.offers, inv: state.stock, cli: state.clients, plans: state.plans, sup: state.suppliers, doc: state.docs }[v];
   return len && len.length ? String(len.length) : "";
 }
@@ -5378,6 +5393,7 @@ function renderElaks() {
   const docEl = $("el-body-doc"); if (docEl) docEl.style.display = state.elaksView === "doc" ? "" : "none";
   const supEl = $("el-body-sup"); if (supEl) supEl.style.display = state.elaksView === "sup" ? "" : "none";
   const planEl = $("el-body-plans"); if (planEl) planEl.style.display = state.elaksView === "plans" ? "" : "none";
+  const svcEl = $("el-body-svc"); if (svcEl) svcEl.style.display = state.elaksView === "svc" ? "" : "none";
   syncFab();
   if (state.elaksView === "inv") renderInv();
   else if (state.elaksView === "off") renderOffers();
@@ -5388,6 +5404,7 @@ function renderElaks() {
   else if (state.elaksView === "doc") renderDocs();
   else if (state.elaksView === "sup") renderSuppliers();
   else if (state.elaksView === "plans") renderPlans();
+  else if (state.elaksView === "svc") renderContracts();
   else renderClients();
 }
 function renderOffers() {
@@ -8990,11 +9007,14 @@ async function monthRecords(mo) {
     settled: () => db.from("offers").select("*").gte("paid_at", from).lt("paid_at", to).order("paid_at"),
     buys: () => db.from("purchases").select("*").gte("doc_date", from).lt("doc_date", to).order("doc_date"),
     invs: () => db.from("invoices").select("*").gte("invoice_date", from).lt("invoice_date", to).order("invoice_date"),
+    // paid without an offer — a service contract's — so not among the offers' payments
+    alone: () => db.from("invoices").select("*").is("offer_id", null).gte("paid_on", from).lt("paid_on", to).order("paid_on"),
   };
   const keys = Object.keys(q), out = { mo, failed: false };
   const res = await Promise.all(keys.map((k) => whole(q[k]).catch((e) => ({ error: e }))));
   keys.forEach((k, i) => { if (res[i].error) { console.error("report", k, res[i].error); out.failed = true; } out[k] = res[i].data || []; });
   out.settled = out.settled.filter(offerSettled);
+  out.alone = out.alone.filter((i) => !i.cancelled);
   return out;
 }
 // ДДВ is owed for what was invoiced in the month, or — as this report used to
@@ -9006,7 +9026,7 @@ function setVatBy(v) {
 }
 // { net, vat } charged in the month, by one rule or the other
 function vatCharged(rec, by) {
-  if (by === "paid") return { net: sumBy(rec.settled, (o) => vatBreakdown(o.items).net), vat: sumBy(rec.settled, (o) => vatBreakdown(o.items).vat) };
+  if (by === "paid") return { net: sumBy([...rec.settled, ...rec.alone], (o) => vatBreakdown(o.items).net), vat: sumBy([...rec.settled, ...rec.alone], (o) => vatBreakdown(o.items).vat) };
   const good = rec.invs.filter((i) => !i.cancelled);
   return { net: sumBy(good, (i) => i.net), vat: sumBy(good, (i) => i.vat) };
 }
@@ -9024,10 +9044,10 @@ async function openReportSheet(month) {
   if (!lastReport || lastReport.mo !== mo) openSheet(head + SKEL(3));
   const rec = await monthRecords(mo);
   if (state.repMonth !== mo) return;                    // another month was asked for meanwhile
-  const { pays, cash, movs, settled, buys, invs, failed } = rec;
+  const { pays, cash, movs, buys, invs, alone, failed } = rec, settled = [...rec.settled, ...alone];
 
-  const received = sumBy(pays, (r) => r.amount);
-  const inCash = sumBy(pays.filter((r) => r.method === "cash"), (r) => r.amount);
+  const received = sumBy(pays, (r) => r.amount) + sumBy(alone, (i) => i.total);
+  const inCash = sumBy(pays.filter((r) => r.method === "cash"), (r) => r.amount) + sumBy(alone.filter((i) => i.paid_method === "cash"), (i) => i.total);
   const cashIn = cash.reduce((s, e) => s + Math.max(0, parseFloat(e.amount) || 0), 0);
   const cashOut = cash.reduce((s, e) => s + Math.min(0, parseFloat(e.amount) || 0), 0);
   const profit = settled.reduce((s, o) => s + profitOf(o.items).value, 0);
@@ -11107,9 +11127,9 @@ function openClientCard(id) {
   const work = offers.filter((o) => o.status !== "rejected").map(workItem)
     .filter((w) => w.stage !== "paid" && (w.stage !== "quote" || w.o.status === "sent" || w.o.status === "draft"));
   const owedOffers = offers.filter((o) => o.status === "accepted" && offerBalance(o) > 0.005);
-  const owed = sumBy(owedOffers, offerBalance);
   const invs = state.invoices.filter((i) => i.client_id === id && !i.cancelled)
     .sort((a, b) => String(b.invoice_date).localeCompare(String(a.invoice_date)));
+  const owed = sumBy(owedOffers, offerBalance) + sumBy(invs.filter((i) => i.contract_id && !invPaid(i)), (i) => i.total);
   const lateInv = invs.filter((i) => !invPaid(i) && i.due_date && i.due_date < todayStr());
   const t = todayStr();
   const jobs = state.jobs.filter((j) => j.client_id === id && j.status !== "cancelled")
@@ -11146,6 +11166,7 @@ function openClientCard(id) {
         <span class="mono" style="white-space:nowrap;color:${invPaid(i) ? "var(--personal)" : lateInv.includes(i) ? "var(--danger)" : "var(--amber)"}">${fmt(i.total)} ›</span></div>`).join("")}` : ""}
 
     ${sitesBlock(id)}
+    ${contractsBlock(id)}
     ${plansBlock(id)}
     ${installsBlock(id)}
     ${handoversBlock(id)}
@@ -12015,6 +12036,7 @@ async function saveCompany() {
     .map(([key, el]) => ({ key, value: ($(el).value || "").trim() }));
   try { await dbq(db.from("app_settings").upsert(rows, { onConflict: "key" }), T("Not saved", "Не е зачувано")); } catch { return; }
   closeSheet(); await refreshAll(["settings"]); render(); toast(T("Saved", "Зачувано"));
+  contractsSoon(800);                    // invoices of contracts wait for these
 }
 
 async function saveAptSettings() {
@@ -14081,6 +14103,7 @@ function messageInvoice(id) {
     templates: [["send", T("Send the invoice", "Испрати фактура")], ["remind", T("Payment reminder", "Потсетник за плаќање")]],
     key: late ? "remind" : "send", text,
     makeFile: () => htmlPdfFile(docShell(invoiceDocHtml(i)), invoiceFileName(i)),
+    onSent: () => invoiceSent(id),
     savePhone: c ? async (v) => {
       await dbq(db.from("clients").update({ phone: v }).eq("id", c.id), T("Number not kept", "Бројот не е зачуван"));
       c.phone = v;
@@ -14691,8 +14714,8 @@ function renderHome() {
     const sent = state.offers.filter((o) => o.status === "sent");
     const expired = sent.filter(offerExpired), ask = sent.filter((o) => followDue(o) && !followOld(o));
     const curMonth = today.slice(0, 7);
-    const monthProfit = state.offers.filter((o) => offerSettled(o) && (o.paid_at || "").slice(0, 7) === curMonth)
-      .reduce((s, o) => s + profitOf(o.items).value, 0);
+    const monthProfit = [...state.offers.filter((o) => offerSettled(o) && (o.paid_at || "").slice(0, 7) === curMonth),
+      ...state.invoices.filter((i) => !i.offer_id && !i.cancelled && (i.paid_on || "").slice(0, 7) === curMonth)].reduce((s, o) => s + profitOf(o.items).value, 0);
     const owed = state.offers.filter((o) => o.status === "accepted" && offerBalance(o) > 0.005);
     const owedSum = sumBy(owed, (o) => offerBalance(o));
     const billsOpen = state.purchases.filter((p) => purchaseBalance(p) > 0.005);
@@ -14712,6 +14735,7 @@ function renderHome() {
         return `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='job';state.jobFilter='${todays.length ? "today" : "upcoming"}';tab('elaks')"><span>${T("Work today", "Работа денес")}</span>
           <b>${todays.length}${late.length ? ` <span class="hflag">+${late.length} ${T("late", "задоцнети")}</span>` : ""}</b></div>`;
       })()}
+      ${scToSend().length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='svc';tab('elaks')"><span>${T("Service invoices to send", "Фактури за сервис за испраќање")}</span><b class="hflag">${scToSend().length}</b></div>` : ""}
       <div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='off';tab('elaks');openFollowSheet()"><span>Offers awaiting reply</span><b>${sent.length}</b></div>
       ${ask.length ? `<div class="hnote warn">${T(`${ask.length} to ask about now`, `${ask.length} на ред да ${ask.length === 1 ? "ја" : "ги"} прашаш`)}</div>`
         : expired.length ? `<div class="hnote warn">${expired.length} ${T("expired", expired.length === 1 ? "истечена" : "истечени")}</div>` : ""}
@@ -15719,7 +15743,7 @@ const MK = {
   "Money": "Пари",
   "Forgot password?": "Ја заборави лозинката?",
   "New guest": "Нов гостин", "Edit stay": "Измени престој", "New article": "Нов артикл",
-  "Search supplier or document…": "Барај добавувач или документ…", "Search clients…": "Барај клиенти…", "Search plans…": "Барај планови…",
+  "Search contracts…": "Барај договори…", "Search supplier or document…": "Барај добавувач или документ…", "Search clients…": "Барај клиенти…", "Search plans…": "Барај планови…",
   "Search number, client or note…": "Барај број, клиент или белешка…", "Search name, policy number or phone…": "Барај име, број на полиса или телефон…",
   "e.g. Standup · Order cameras": "пр. Состанок · Нарачај камери", "e.g. 5MP Hikvision DS-2CE17K0T-LFS": "пр. 5MP Hikvision DS-2CE17K0T-LFS",
   "e.g. Apartment Center 1": "пр. Стан Центар 1", "bins on Tuesday · parking spot 4": "ѓубре во вторник · паркинг место 4",
@@ -16087,12 +16111,17 @@ function renderWork() {
   list = list.slice().sort((a, b) => order[a.stage] - order[b.stage]
     || String(a.job && a.job.scheduled_on || "9999").localeCompare(String(b.job && b.job.scheduled_on || "9999")));
 
-  const nudge = state.workFilter === "active" && counts.repeat
+  const send = state.workFilter === "active" ? scToSend().length : 0;
+  const nudge = (send ? `<div class="card row tapp" role="button" tabindex="0" onclick="goElaks('svc')" style="gap:10px">
+        <span class="led" style="background:var(--amber)"></span>
+        <div style="flex:1;min-width:0"><b>${T("Service invoices to send", "Фактури за сервис за испраќање")} · ${send}</b>
+          <div class="muted" style="font-size:13px">${T("Made by the app from the contracts", "Направени од апликацијата, по договор")}</div></div>
+        <span class="muted">›</span></div>` : "") + (state.workFilter === "active" && counts.repeat
     ? `<div class="card row tapp" role="button" tabindex="0" onclick="state.workFilter='repeat';renderWork()" style="gap:10px">
         <span class="led" style="background:var(--amber)"></span>
         <div style="flex:1;min-width:0"><b>${T("Service due", "За сервис")} · ${counts.repeat}</b>
           <div class="muted" style="font-size:13px">${T("Yearly visits and old recorder drives", "Годишни посети и стари дискови")}</div></div>
-        <span class="muted">›</span></div>` : "";
+        <span class="muted">›</span></div>` : "");
   $("work-list").innerHTML = nudge + (list.length ? list.map((w) => {
     const st = WORK_STAGES[w.stage];
     const sub = [invClient(w.o), w.job && w.job.scheduled_on ? dmy(w.job.scheduled_on) : "",
@@ -16358,15 +16387,17 @@ function renderInvoices() {
   if (state.invFilter === "all") $("invoice-list").innerHTML += olderButton("invoices", T("Show older invoices", "Прикажи постари фактури"));
 }
 
+// without the company's details there is no invoice: straight to them
+async function needCompany() {
+  if (await ask(T("Your company details have to be on the invoice, and they are not filled in yet. Fill them in now?",
+    "На фактурата мора да се податоците за фирмата, а сè уште не се пополнети. Да ги пополниш сега?"), T("Fill them in", "Пополни ги"))) openSetSheet("company");
+}
 // An invoice takes the next number for good — a stray tap used to issue one.
 // This shows what it will say first, and the number it will get.
 async function newInvoiceFromOffer(offerId) {
   const o = state.offers.find((x) => x.id === offerId);
   if (!o) return;
-  if (!setting("co_name", "")) {
-    return say(T("Fill in your company details first — Settings → Elaks → Company details. They have to appear on the invoice.",
-      "Прво пополни ги податоците за фирмата — Поставки → Елакс → Податоци за фирма. Мора да се на фактурата."));
-  }
+  if (!setting("co_name", "")) return needCompany();
   const billed = state.invoices.find((i) => i.offer_id === offerId && !i.cancelled);
   if (billed) return openInvoiceSheet(billed.id);
   const c = state.clients.find((x) => x.id === o.client_id);
@@ -16457,6 +16488,11 @@ function openInvoiceSheet(id) {
         <span class="mono">${fmt(invReceived(i))} ден.</span></div>` : ""}
     </div>
 
+    ${i.contract_id && scOf(i.contract_id) ? `<div class="mov tapp" role="button" tabindex="0" onclick="openContractCard('${i.contract_id}')"><span>${T("From a service contract", "По договор за сервис")}</span><span class="muted">›</span></div>
+      ${i.sent_on ? `<div class="mov"><span>${T("Sent", "Испратена")}</span><span class="muted">${dmy(i.sent_on)}</span></div>` : i.cancelled || invPaid(i) ? ""
+        : `<div class="row" style="gap:10px;margin:8px 0"><span style="flex:1;min-width:0;color:var(--amber);font-size:13.5px">${T("Made by the app and not sent yet", "Направена од апликацијата, сè уште не е испратена")}</span>
+          <button class="btn sm ghost" onclick="invoiceSent('${i.id}',true)">${T("They have it", "Веќе ја има")}</button></div>`}` : ""}
+
     <div class="sec">${T("Lines", "Ставки")}</div>
     ${(i.items || []).map((it, n) => `<div class="mov"><span>${n + 1}. ${esc(it.name)}${
       it.unit === "m" ? (metred(it) ? ` × ${fmt(it.consumed)} m` : "") : !it.free && it.qty ? ` × ${fmt(it.qty)}` : ""}</span><span class="mono">${fmt(itemTotal(it) || 0)}</span></div>`).join("")}
@@ -16472,7 +16508,7 @@ function openInvoiceSheet(id) {
         <div><label>${T("On", "На")}</label><input id="iv-paid" type="date" value="${todayStr()}"></div>
         <div><label>${T("By", "Со")}</label><div class="chips" id="iv-pm" style="margin:0">
           <button class="chip on" data-m="bank" onclick="setInvPayMethod('bank')">${T("Bank", "Банка")}</button>
-          <button class="chip" data-m="cash" onclick="setInvPayMethod('cash')">${T("Cash", "Готово")}</button></div></div>
+          <button class="chip" data-m="cash" onclick="setInvPayMethod('cash')">${T("Cash", "Кеш")}</button></div></div>
       </div>
       <p class="muted" id="iv-pay-hint" style="font-size:12.5px">${invOffer(i)
         ? T(`${fmt(left)} ден. is recorded as received on offer ${invOffer(i).number}, so the offer shows it paid too.`,
@@ -16512,7 +16548,7 @@ async function markInvoicePaid(id) {
         note: `Фактура ${i.number}${who ? " · " + who : ""}`,
       }), T("Cash entry not saved", "Ставката во каса не е зачувана"));
     }
-    await dbq(db.from("invoices").update({ paid_on: date }).eq("id", id), T("Not saved", "Не е зачувано"));
+    await dbq(db.from("invoices").update({ paid_on: date, paid_method: method }).eq("id", id), T("Not saved", "Не е зачувано"));
     if (o) await syncOfferPaid(o.id);
   } catch { markingPaid = false; return; }
   markingPaid = false;
@@ -16582,7 +16618,7 @@ function renderJobs() {
       <span class="led" style="background:${jobColour(j)}"></span>
       <div style="flex:1;min-width:0"><b>${esc(j.title)}</b>
         <div class="o-num">${[jobClient(j), jobSiteIfNew(j), j.scheduled_time ? String(j.scheduled_time).slice(0, 5) : "",
-          j.assigned_to && j.assigned_to !== state.uid ? personName(j.assigned_to) : "", j.status === "done" && handoverOf(j.id) ? T("signed", "потпишано") : ""].filter(Boolean).map(esc).join(" · ")}</div></div>
+          j.assigned_to && j.assigned_to !== state.uid ? personName(j.assigned_to) : "", j.contract_id ? T("contract", "договор") : "", j.status === "done" && handoverOf(j.id) ? T("signed", "потпишано") : ""].filter(Boolean).map(esc).join(" · ")}</div></div>
       <span class="muted nw" style="font-size:12px;color:${jobColour(j)}">${jobLabel(j.status)}</span>
     </div>`;
   }
@@ -16760,6 +16796,13 @@ async function openJobCard(id) {
     ${j.status === "scheduled" ? `<button class="btn" style="margin-top:14px" onclick="startJob('${id}')">${T("On site now", "Сега сум таму")}</button>` : ""}
     ${j.status !== "done" && j.status !== "cancelled" ? `<button class="btn amber" ${j.status === "scheduled" ? "" : 'style="margin-top:14px"'} onclick="finishJob('${id}')">${T("Finished", "Завршена")}</button>`
       : j.status === "done" ? `<p class="muted" style="margin-top:14px">${T("Finished", "Завршена")} ${j.done_at ? dmyTime(j.done_at) : ""}</p>` : ""}
+    ${j.contract_id && scOf(j.contract_id) ? (() => {
+      const k = scOf(j.contract_id), i = scInvoiceOf(j);
+      return `${i ? `<button class="btn ghost" onclick="closeSheet();setTimeout(()=>openInvoiceSheet('${i.id}'),240)">${T("Фактура", "Фактура")} ${esc(i.number)} ›</button>`
+        : j.status === "done" && parseFloat(k.price) > 0 && seesCosts() ? (scHold.has(id) ? `<p class="muted" style="text-align:center;margin:10px 0">${T("The invoice is being made…", "Фактурата се прави…")}</p>`
+          : `<button class="btn amber" onclick="visitInvoice('${id}')">${T("Make the invoice", "Направи фактура")}</button>`) : ""}
+        <div class="mov tapp" role="button" tabindex="0" style="margin-top:10px" onclick="openContractCard('${k.id}')"><span>${T("From a service contract", "По договор за сервис")} · <span class="muted">${scEvery(k.every_months)}</span></span><span class="muted">›</span></div>`;
+    })() : ""}
     ${o && o.status === "accepted" && j.status === "done" ? (inv
       ? `<button class="btn ghost" onclick="closeSheet();setTimeout(()=>openInvoiceSheet('${inv.id}'),240)">${T("Фактура", "Фактура")} ${esc(inv.number)} ›</button>`
       : `<button class="btn amber" onclick="closeSheet();setTimeout(()=>newInvoiceFromOffer('${o.id}'),240)">${T("Make the invoice", "Направи фактура")}</button>`) : ""}
@@ -16799,15 +16842,19 @@ function messageJobClient(id) {
   const co = setting("co_name", "");
   const text = (lang, key) => {
     const mk = lang === "mk";
-    const lines = key === "late"
+    const at = `${dmy(j.scheduled_on)}${j.scheduled_time ? (mk ? " во " : " at ") + String(j.scheduled_time).slice(0, 5) + (mk ? " часот" : "") : ""}`, place = jobSiteIfNew(j);
+    const lines = key === "date"
+      ? (mk ? ["Почитувани,", `за „${j.title}“${place ? " (" + place + ")" : ""} предлагаме да дојдеме на ${at}.`, "Дали ви одговара?", "", "Со почит,", co]
+        : ["Hello,", `for “${j.title}”${place ? " (" + place + ")" : ""} we suggest coming on ${at}.`, "Does that suit you?", "", "Kind regards,", co])
+      : key === "late"
       ? (mk ? ["Почитувани,", "доцниме неколку минути — наскоро сме кај вас.", "", co] : ["Hello,", "we are running a few minutes late — we will be with you shortly.", "", co])
       : (mk ? ["Почитувани,", `тргнуваме кон вас за ${j.title}.`, "", co] : ["Hello,", `we are on our way to you for ${j.title}.`, "", co]);
     return msgLines(lines);
   };
   openMessage({
     title: j.title, to: c.name, phone: c.phone || "", phone0: c.phone || "",
-    templates: [["way", T("On our way", "Тргнуваме")], ["late", T("Running late", "Доцниме")]],
-    key: "way", text,
+    templates: [...(j.scheduled_on && j.scheduled_on >= todayStr() ? [["date", T("Suggest a day", "Предложи термин")]] : []), ["way", T("On our way", "Тргнуваме")], ["late", T("Running late", "Доцниме")]],
+    key: j.scheduled_on > todayStr() ? "date" : "way", text,
     savePhone: async (v) => { await dbq(db.from("clients").update({ phone: v }).eq("id", c.id), T("Number not kept", "Бројот не е зачуван")); c.phone = v; },
   });
 }
@@ -16914,7 +16961,7 @@ function tellJobChange(j, before) {
     : (before.scheduled_on || "") !== (j.scheduled_on || "") || String(before.scheduled_time || "").slice(0, 5) !== String(j.scheduled_time || "").slice(0, 5) ? "moved" : null;
   if (why) tellJob(j.id, why);
 }
-async function tellJob(id, why) {
+async function tellJob(id, why, quiet) {
   try {
     if (offlineNow()) return;
     const { data: { session } } = await db.auth.getSession();
@@ -16922,7 +16969,7 @@ async function tellJob(id, why) {
     const r = await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/push?job=${encodeURIComponent(id)}&why=${why}`, { method: "POST",
       headers: { Authorization: "Bearer " + session.access_token, apikey: CONFIG.SUPABASE_ANON_KEY } });
     const out = await r.json().catch(() => ({}));
-    if (r.ok && out.sent) toast(T(`${out.to || "They"} will get a notification`, `${out.to || "Тој"} ќе добие известување`));
+    if (r.ok && out.sent && !quiet) toast(T(`${out.to || "They"} will get a notification`, `${out.to || "Тој"} ќе добие известување`));
   } catch (e) { console.warn("job notice", e); }
 }
 
@@ -16945,7 +16992,9 @@ async function finishJob(id) {
     closeSheet(); render();
     if (fromCard) setTimeout(() => openJobCard(id), 240);     // the card again, with the invoice on it
   }
-  toast(T("Finished — time to invoice", "Завршена — време за фактура"));
+  // a visit of a contract: its invoice is made by the app (visitFinished says so)
+  if (scHold.has(id)) return;
+  toast(j.offer_id ? T("Finished — time to invoice", "Завршена — време за фактура") : T("Finished", "Завршена"));
 }
 
 /* ---------- the client signs ----------
@@ -17243,6 +17292,423 @@ async function delJob(id) {
   await deleteUndoable("jobs", j, T("Job removed", "Работата е отстранета"), ["jobs", "invoices", "plans", "handovers"]);
 }
 
+/* ---------- service contracts ----------
+   A visit every so many months, and its price. The app does the two things that get forgotten: the visit goes
+   among the jobs two weeks ahead, and its invoice is made once it is finished (or on the day, or not at all).
+   Each date is made once — the database refuses a second visit or a second standing invoice for the same date
+   of a contract (migration 0015) — so two phones open at one moment cannot both make it. Invoices are made on
+   the owner's phone only, and stay on Home until they are sent. */
+const SC_AHEAD = 14;      // days before its date that a visit goes among the jobs
+const SC_EVERY = [[1, "Every month", "Секој месец"], [3, "Every 3 months", "На 3 месеци"], [6, "Every 6 months", "На 6 месеци"], [12, "Every year", "Секоја година"]];
+const SC_TITLES = ["Редовен сервис на камери", "Редовен сервис на аларм", "Одржување на видео надзор"];
+const scOf = (id) => (state.contracts || []).find((c) => c.id === id) || null;
+const scEvery = (n) => (n === 1 ? T("every month", "секој месец") : n === 12 ? T("every year", "секоја година")
+  : n % 12 === 0 ? T(`every ${n / 12} years`, `на секои ${n / 12} години`) : T(`every ${n} months`, `на секои ${n} месеци`));
+const scBill = (c) => (c.bill === "visit" ? T("when the visit is finished", "кога ќе заврши посетата") : c.bill === "date" ? T("on the date", "на самиот датум") : T("not made by the app", "не се прави"));
+const scOver = (c) => !!c.ends_on && c.next_on > c.ends_on;           // its last date has been made
+const scLive = (c) => c.active !== false && !scOver(c);
+const scSite = (c) => (state.sites.find((s) => s.id === c.site_id) || {}).name || "";
+// the date after this one: the same day of the month — the 31st is the 28th in February, and the 31st again in March
+function scAfter(c, day) {
+  const [y, m, d] = day.split("-").map(Number), to = y * 12 + m - 1 + (Number(c.every_months) || 12), yy = Math.floor(to / 12), mm = to % 12;
+  return `${yy}-${String(mm + 1).padStart(2, "0")}-${String(Math.min(c.on_day || d, new Date(yy, mm + 1, 0).getDate())).padStart(2, "0")}`;
+}
+// the visit that is booked and not done yet
+const scVisit = (c) => state.jobs.filter((j) => j.contract_id === c.id && (j.status === "scheduled" || j.status === "started"))
+  .sort((a, b) => String(a.scheduled_on || "").localeCompare(String(b.scheduled_on || "")))[0] || null;
+const scInvoiceOf = (j) => (j && j.contract_id ? state.invoices.find((i) => i.contract_id === j.contract_id && i.contract_due === j.contract_due && !i.cancelled) || null : null);
+// made by the app, and not sent to anybody yet
+const scToSend = () => (has15() ? state.invoices.filter((i) => i.contract_id && !i.cancelled && !i.sent_on && !invPaid(i)) : []);
+const localDay = (at) => new Date(at).toLocaleDateString("sv-SE");
+
+/* what is due: looked for after every load, and again when a visit is finished */
+let scBusy = null, scAgain = false, scTimer = null, scRanOn = "", scOpenId = null;
+const scHold = new Set();   // finished a moment ago: the invoice waits a little, for a tap made by mistake
+function contractsSoon(ms = 0) {
+  if (scBusy) { scAgain = true; return; }
+  clearTimeout(scTimer);
+  scTimer = setTimeout(contractsRun, ms);
+}
+function contractsRun() {
+  if (scBusy) { scAgain = true; return scBusy; }
+  if (!Array.isArray(state.contracts) || !has15() || !state.perm.elaks || offlineNow()) return Promise.resolve();
+  scBusy = scMake().catch((e) => console.warn("contracts", e)).finally(() => { scBusy = null; scRanOn = todayStr(); if (scAgain) { scAgain = false; contractsSoon(400); } });
+  return scBusy;
+}
+// finished visits — or, for a contract that bills by the date, visits whose date has come — with no invoice yet
+function scUnbilled() {
+  if (!seesCosts()) return [];
+  const t = todayStr(), out = [];
+  for (const j of state.jobs) {
+    const c = j.contract_id && j.contract_due ? scOf(j.contract_id) : null;
+    if (!c || c.bill === "none" || !(parseFloat(c.price) > 0) || scHold.has(j.id)) continue;
+    const on = c.bill === "visit" ? (j.status === "done" ? (j.done_at ? localDay(j.done_at) : j.scheduled_on) : null)
+      : j.status !== "cancelled" && j.contract_due <= t ? j.contract_due : null;
+    if (!on || (c.bill_from && on < c.bill_from)) continue;
+    // a cancelled one counts: somebody decided so, and it is not made again by itself
+    if (!state.invoices.some((i) => i.contract_id === c.id && i.contract_due === j.contract_due)) out.push({ c, j });
+  }
+  return out;
+}
+async function scMake() {
+  await sendOutbox();                                   // what was finished on this phone has to be there first
+  const today = todayStr(), ahead = dayPlus(today, SC_AHEAD), canBill = seesCosts() && !!setting("co_name", "");
+  const isDue = (c) => scLive(c) && (c.visit ? c.next_on <= ahead : c.bill !== "none" && canBill && c.next_on <= today);
+  const due = state.contracts.filter(isDue).map((c) => c.id), bill = canBill ? scUnbilled() : [];
+  if (!due.length && !bill.length) return;
+  // as the database has them now: another phone may have been at it since this one loaded
+  const [cs, js] = await Promise.all([db.from("service_contracts").select("*").in("id", [...new Set([...due, ...bill.map((b) => b.c.id)])]),
+    bill.length ? db.from("jobs").select("*").in("id", bill.map((b) => b.j.id)) : { data: [] }]);
+  if (cs.error || js.error) return console.warn("contracts", cs.error || js.error);
+  const made = { jobs: [], invs: [] };
+  for (const c of (cs.data || []).filter((x) => due.includes(x.id) && isDue(x))) await scDates(c, c.visit ? ahead : today, made);
+  for (const b of bill) {
+    const c = cs.data.find((x) => x.id === b.c.id), j = (js.data || []).find((x) => x.id === b.j.id);
+    if (c && j && (c.bill === "visit" ? j.status === "done" : c.bill === "date" && j.status !== "cancelled")) await scInvoice(c, j.contract_due, j, made);
+  }
+  if (!made.jobs.length && !made.invs.length) return;
+  await refreshAll(["contracts", "jobs", "invoices"]);
+  render(); scTell(made);
+  if (sheetOpen && $("sc-past")) openContractCard(scOpenId);      // the contract's own card is open: with what was made on it
+}
+// every date of one contract up to a day: the visit, or the invoice where there is no visit, and then the date moves on
+async function scDates(c, until, made) {
+  for (let n = 0; n < 60 && c.next_on <= until && !scOver(c); n++) {
+    const day = c.next_on, next = scAfter(c, day);
+    if (!c.visit) { if (!await scInvoice(c, day, null, made)) return; }
+    // nobody opened the app for long, and a newer one is due already: one visit, not three (unless each has its invoice)
+    else if (next > todayStr() || c.bill === "date") {
+      const site = state.sites.find((s) => s.id === c.site_id), cl = state.clients.find((x) => x.id === c.client_id);
+      const j = { id: newId(), title: c.title, client_id: c.client_id || null, site_id: c.site_id || null, address: (site && site.address) || (cl && cl.address) || null, scheduled_on: day,
+        assigned_to: c.assigned_to || null, status: "scheduled", note: c.note || null, contract_id: c.id, contract_due: day };
+      const r = await db.from("jobs").insert(j);
+      if (r.error && r.error.code !== "23505") return console.warn("contract visit", r.error);     // 23505: another phone made it
+      if (!r.error) { made.jobs.push(j); if (j.assigned_to && j.assigned_to !== state.uid) tellJob(j.id, "new", true); }
+    }
+    // only from the date it was on: if another phone moved it on, or somebody changed it, the rest is theirs
+    const m = await db.from("service_contracts").update({ next_on: next }).eq("id", c.id).eq("next_on", day).select("id");
+    if (m.error || !(m.data || []).length) return;
+    c.next_on = next;
+  }
+}
+// The invoice for one date of a contract. true: it is there, made now or before. false: not now, it is tried again.
+async function scInvoice(c, day, job, made) {
+  if (!seesCosts() || !setting("co_name", "")) return false;
+  if (!(parseFloat(c.price) > 0) || (!job && c.bill_from && day < c.bill_from)) return true;
+  const has = await db.from("invoices").select("id").eq("contract_id", c.id).eq("contract_due", day).limit(1);
+  if (has.error) return false;
+  if (has.data.length) return true;
+  const r = await scIssue(c, day, job);
+  if (r.there) return true;
+  if (r.error) { console.warn("contract invoice", r.error); return false; }
+  if (r.data) made.invs.push(r.data);
+  return true;
+}
+async function scIssue(c, day, job) {
+  const price = Math.round((parseFloat(c.price) || 0) * 100) / 100, site = scSite(c), cl = (state.clients.find((x) => x.id === c.client_id) || {}).name || "";
+  const on = c.bill === "date" || !job ? day : job.done_at ? localDay(job.done_at) : job.scheduled_on || day;
+  // the site only where it says something the client's own name does not
+  const items = [{ name: [c.title, site && !normName(cl).includes(normName(site)) && !normName(site).includes(normName(cl)) ? site : "", dmy(on)].filter(Boolean).join(" · "),
+    unit: "ком", qty: 1, price, vat: c.vat_rate === null || c.vat_rate === undefined ? 18 : parseFloat(c.vat_rate) || 0 }], vb = vatBreakdown(items);
+  let r;
+  for (let n = 0; n < 5; n++) {
+    r = await db.from("invoices").insert({ number: await nextInvoiceNumber(), invoice_date: todayStr(), due_date: invoiceDue(), client_id: c.client_id || null,
+      job_id: job ? job.id : null, contract_id: c.id, contract_due: day, items, total: price, net: vb.net, vat: price - vb.net }).select().single();
+    if (!r.error || r.error.code !== "23505") return r;
+    if (/contract_due/.test(`${r.error.message || ""} ${r.error.details || ""}`)) return { there: true };
+    // otherwise its number went to an invoice issued at the same moment: the next one
+  }
+  return r;
+}
+function scTell(made) {
+  const name = (x) => (state.clients.find((c) => c.id === x.client_id) || {}).name || x.title || "";
+  const n = made.invs.length, k = made.jobs.length, i = made.invs[0], j = made.jobs[0];
+  toast(n === 1 ? T(`Invoice ${i.number} made for ${name(i)} — send it`, `Направена е фактура ${i.number} за ${name(i)} — испрати ја`)
+    : n ? T(`${n} invoices made from the contracts — send them`, `Направени се ${n} фактури по договор — испрати ги`)
+    : k === 1 ? T(`Visit booked: ${name(j)}, ${dm(j.scheduled_on)}`, `Закажана е посета: ${name(j)}, ${dm(j.scheduled_on)}`)
+    : T(`${k} visits booked from the contracts`, `Закажани се ${k} посети по договор`));
+  // the card of the visit is still open: now with its invoice on it
+  if (sheetOpen && n && made.invs.some((x) => x.job_id === jobOpenId) && $("jb-img") && $("jb-img").dataset.view === "card") openJobCard(jobOpenId);
+}
+// Finished: the invoice is made in a moment, and until then a tap by mistake is taken back without one.
+function visitFinished(id, was) {
+  const j = state.jobs.find((x) => x.id === id), c = j && j.contract_id ? scOf(j.contract_id) : null;
+  if (!c || c.bill !== "visit" || !(parseFloat(c.price) > 0) || !seesCosts() || !setting("co_name", "") || scInvoiceOf(j)) return;
+  scHold.add(id);
+  setTimeout(() => { if (scHold.delete(id)) contractsSoon(); }, 9000);
+  setTimeout(() => toastUndo(T(`Finished — an invoice for ${fmt(c.price)} ден. is being made`, `Завршена — се прави фактура од ${fmt(c.price)} ден.`), () => {
+    scHold.delete(id);
+    if (scInvoiceOf(j)) return toast(T("The invoice has been made already", "Фактурата е веќе направена"));
+    taskSave([{ t: "jobs", do: "update", id, set: { status: was, done_at: null }, of: "job:" + id }]);
+    render(); if (sheetOpen && jobOpenId === id) openJobCard(id);
+  }, 8), 320);
+}
+// by hand, from the visit's card: for one that was cancelled, or a contract the app does not bill
+async function visitInvoice(id) {
+  const j = state.jobs.find((x) => x.id === id), c = j && scOf(j.contract_id);
+  if (!c || issuing) return;
+  if (!setting("co_name", "")) return needCompany();
+  if (!await ask(T(`Issue an invoice for ${fmt(c.price)} ден.? It keeps its number: it can be cancelled, not deleted.`, `Да се издаде фактура од ${fmt(c.price)} ден.? Го задржува бројот: може да се сторнира, не да се избрише.`), T("Issue", "Издај"))) return;
+  issuing = true; scHold.delete(id);
+  const r = await scIssue(c, j.contract_due, j);
+  issuing = false;
+  if (r.error) return toast(T("Not created", "Не е создадена") + " — " + plainError(r.error));
+  await refreshAll(["invoices"]); render();
+  const made = scInvoiceOf(j);
+  if (made) openInvoiceSheet(made.id);
+}
+// sent, or handed over on paper: it leaves the list of those to send
+async function invoiceSent(id, given) {
+  const i = state.invoices.find((x) => x.id === id);
+  if (!i || !has15() || (i.sent_on && !given)) return;
+  const was = i.sent_on || null;
+  const set = async (v) => { const r = await db.from("invoices").update({ sent_on: v }).eq("id", id); if (r.error) return toast(T("Not saved", "Не е зачувано") + " — " + plainError(r.error)); i.sent_on = v; render(); return true; };
+  if (!await set(todayStr()) || !given) return;
+  closeSheet();
+  toastUndo(T(`Invoice ${i.number}: the client has it`, `Фактура ${i.number}: ја има клиентот`), () => set(was));
+}
+
+/* the list */
+function renderContracts() {
+  const el = $("svc-list");
+  if (!el) return;
+  const all = state.contracts, search = $("svc-search");
+  if (!Array.isArray(all) || !has15()) {
+    search.style.display = "none";
+    el.innerHTML = Array.isArray(all) ? `<div class="card"><b>${T("Service contracts need a database update", "За договорите за сервис е потребно ажурирање на базата")}</b>
+        <p class="muted" style="margin-top:4px;overflow-wrap:anywhere">${T("Run supabase/migrations/0015_contracts_signatures_followup.sql in Supabase → SQL Editor, then reload the app.",
+          "Пушти го supabase/migrations/0015_contracts_signatures_followup.sql во Supabase → SQL Editor, па освежи ја апликацијата.")}</p></div>`
+      : state.loading ? SKEL(3) : `<div class="empty">${T("The contracts need a signal.", "За договорите треба сигнал.")}</div>`;
+    return;
+  }
+  search.style.display = all.length > 6 ? "" : "none";
+  const hit = (c) => searchHit("svc-search", c.title, invClient(c), scSite(c), c.note), live = all.filter((c) => scLive(c) && hit(c)), rest = all.filter((c) => !scLive(c) && hit(c));
+  const at = (c) => { const v = scVisit(c); return (v && v.scheduled_on) || c.next_on; }, send = scToSend(), wait = seesCosts() && !setting("co_name", "") && all.some((c) => c.active !== false && c.bill !== "none");
+  live.sort((a, b) => at(a).localeCompare(at(b)));
+  const year = sumBy(live.filter((c) => c.bill !== "none"), (c) => (parseFloat(c.price) || 0) * 12 / (c.every_months || 12));
+  el.innerHTML = `<button class="btn sm" style="width:100%;margin-bottom:10px" onclick="openContractSheet()">+ ${T("New service contract", "Нов договор за сервис")}</button>
+    ${wait ? `<div class="card" style="border-color:var(--amber)"><b>${T("The invoices are waiting", "Фактурите чекаат")}</b><p class="muted" style="margin:4px 0 10px">${T(
+      "Your company details have to be on them, and they are not filled in yet.", "На нив мора да се податоците за фирмата, а сè уште не се пополнети.")}</p>
+      <button class="btn sm" onclick="openSetSheet('company')">${T("Fill them in", "Пополни ги")}</button></div>` : ""}
+    ${send.length ? `<div class="sec">${T("Invoices to send", "Фактури за испраќање")} · ${send.length}</div>${send.map((i) => `<div class="card offer row" role="button" tabindex="0" onclick="openInvoiceSheet('${i.id}')">
+        <span class="led" style="background:var(--amber)"></span><div style="flex:1;min-width:0"><b>${esc(invClient(i) || T("no client", "без клиент"))}</b>
+        <div class="o-num">${T("Invoice", "Фактура")} ${esc(i.number)} · ${dmy(i.invoice_date)}</div></div><span class="o-total mono">${fmt(i.total)}</span></div>`).join("")}` : ""}
+    ${live.length ? `<div class="sec">${T("Contracts", "Договори")} · ${live.length}${seesCosts() && year > 0 ? ` · ${fmt(Math.round(year))} ден. ${T("a year", "годишно")}` : ""}</div>${live.map(scRow).join("")}` : ""}
+    ${rest.length ? `<div class="sec">${T("Paused and finished", "Паузирани и завршени")} · ${rest.length}</div>${rest.map(scRow).join("")}` : ""}
+    ${!all.length ? `<div class="empty">${T("No service contract yet.<br>Write down who pays for a regular visit: the app books it two weeks ahead and makes the invoice.",
+      "Сè уште нема договор за сервис.<br>Запиши кој плаќа за редовна посета: апликацијата ја закажува две недели однапред и ја прави фактурата.")}</div>`
+      : !live.length && !rest.length ? `<div class="empty">${T("No contract matches.", "Нема таков договор.")}</div>` : ""}`;
+}
+function scRow(c) {
+  const v = scVisit(c), day = (v && v.scheduled_on) || c.next_on, live = scLive(c), late = live && v && day < todayStr(), t = todayStr();
+  const ends = live && c.ends_on && c.ends_on <= dayPlus(t, 45);
+  const state_ = !live ? (c.active === false ? T("paused", "паузиран") : T("finished", "завршен")) : v ? (late ? T("overdue", "задоцнета") : jobLabel(v.status)) : c.visit ? T("next visit", "следна посета") : T("next invoice", "следна фактура");
+  return `<div class="card row tapp" role="button" tabindex="0" style="gap:10px" onclick="openContractCard('${c.id}')">
+    <span class="led" style="background:${!live ? "var(--muted)" : late ? "var(--danger)" : v ? "var(--amber)" : "var(--personal)"}"></span>
+    <div style="flex:1;min-width:0"><b>${esc(invClient(c) || T("no client", "без клиент"))}</b>
+      <div class="muted" style="font-size:13px">${[c.title, scSite(c)].filter(Boolean).map(esc).join(" · ")}</div>
+      <div class="muted" style="font-size:13px">${scEvery(c.every_months)}${c.bill !== "none" ? ` · <span class="nw">${fmt(c.price)} ден.</span>` : ""}${ends ? ` · <span style="color:var(--amber)">${T("until", "до")} ${dmy(c.ends_on)}</span>` : ""}</div></div>
+    <div class="nw" style="text-align:right">${live ? `<b class="mono" style="font-size:13.5px">${dmy(day)}</b>` : ""}<div class="muted" style="font-size:12px${late ? ";color:var(--danger)" : ""}">${state_}</div></div></div>`;
+}
+
+/* one contract: what was agreed, the visit that is booked, and everything made from it */
+async function openContractCard(id) {
+  const c = scOf(id);
+  if (!c) return;
+  scOpenId = id;
+  const v = scVisit(c), live = scLive(c), cl = state.clients.find((x) => x.id === c.client_id), site = scSite(c);
+  const row = (l, x) => `<div class="row bankrow"><span class="muted nw">${l}</span><span style="text-align:right">${x}</span></div>`;
+  openSheet(`<h2>${esc(c.title)}</h2>
+    <p class="muted">${[cl && cl.name, site].filter(Boolean).map(esc).join(" · ")}${live ? "" : ` · <b>${c.active === false ? T("paused", "паузиран") : T("finished", "завршен")}</b>`}</p>
+    <div class="card">
+      ${row(T("How often", "Колку често"), scEvery(c.every_months))}
+      ${row(T("Price", "Цена"), parseFloat(c.price) > 0 ? `<b class="mono">${fmt(c.price)}</b> ден. ${T("with ДДВ", "со ДДВ")}` : "—")}
+      ${row(T("Invoice", "Фактура"), scBill(c))}
+      ${c.visit ? row(T("Who goes", "Кој оди"), esc(c.assigned_to === state.uid ? T("you", "ти") : personName(c.assigned_to) || "—")) : ""}
+      ${live ? row(v ? T("The one after", "Потоа") : c.visit ? T("Next visit", "Следна посета") : T("Next invoice", "Следна фактура"), `<b>${dmy(c.next_on)}</b>`) : ""}
+      ${c.ends_on ? row(T("Until", "Важи до"), dmy(c.ends_on)) : ""}
+    </div>
+    ${c.note ? `<p style="margin:10px 0 0">${esc(c.note)}</p>` : ""}
+    ${v ? `<div class="sec">${T("Booked visit", "Закажана посета")}</div>
+      <div class="card row tapp" role="button" tabindex="0" style="gap:10px" onclick="closeSheet();setTimeout(()=>openJobCard('${v.id}'),240)">
+        <span class="led" style="background:${jobColour(v)}"></span><div style="flex:1;min-width:0"><b>${v.scheduled_on ? dmy(v.scheduled_on) : T("no date", "без датум")}${v.scheduled_time ? " · " + String(v.scheduled_time).slice(0, 5) : ""}</b>
+        <div class="muted" style="font-size:13px">${v.scheduled_on && v.scheduled_on < todayStr() ? T("overdue", "задоцнета") : jobLabel(v.status)}</div></div><span class="muted">›</span></div>
+      ${cl ? `<button class="btn sm" style="width:100%" onclick="messageJobClient('${v.id}')">${ICON.share}${T("Arrange it with the client", "Договори термин со клиентот")}</button>` : ""}` : ""}
+    <div class="sec">${T("Visits and invoices", "Посети и фактури")}</div><div id="sc-past"><div class="skel"></div></div>
+    <div class="grid2" style="margin-top:14px">
+      <button class="btn ghost" style="width:100%" onclick="openContractSheet('${id}')">${T("Edit", "Уреди")}</button>
+      ${c.active === false ? `<button class="btn" style="width:100%" onclick="pauseContract('${id}')">${T("Go on again", "Продолжи")}</button>` : live ? `<button class="btn ghost" style="width:100%" onclick="pauseContract('${id}')">${T("Pause", "Паузирај")}</button>`
+        : `<button class="btn ghost" style="width:100%" onclick="openContractSheet('${id}')">${T("Extend it", "Продолжи го")}</button>`}
+    </div>
+    ${live ? `<button class="btn ghost" onclick="skipContract('${id}')">${T("Skip", "Прескокни ја")} ${dmy(c.next_on)}</button>` : ""}
+    <button class="btn danger" onclick="delContract('${id}')">${T("Remove the contract", "Избриши го договорот")}</button>`);
+  const [js, is] = await Promise.all([within(15000, db.from("jobs").select("id, status, scheduled_on, done_at, contract_due").eq("contract_id", id).order("contract_due", { ascending: false }).limit(40), { error: {} }),
+    within(15000, db.from("invoices").select("*").eq("contract_id", id).order("contract_due", { ascending: false }).limit(60), { error: {} })]);
+  const el = $("sc-past");
+  if (!el) return;
+  if (js.error || is.error) { el.innerHTML = `<p class="muted">${T("Needs a signal.", "Треба сигнал.")}</p>`; return; }
+  if (v) js.data = js.data.filter((j) => j.id !== v.id);         // the booked one is above
+  const days = [...new Set([...js.data.map((j) => j.contract_due), ...is.data.map((i) => i.contract_due)])].filter(Boolean).sort().reverse();
+  const line = (key, id_, l, r, colour) => `<div class="mov tapp" role="button" tabindex="0" onclick="scGo('${key}','${id_}')"><span>${l}</span><span class="nw" style="color:${colour}">${r} ›</span></div>`;
+  el.innerHTML = days.map((d) => js.data.filter((j) => j.contract_due === d).map((j) => line("jobs", j.id, `${T("Visit", "Посета")} ${dmy(j.done_at ? localDay(j.done_at) : j.scheduled_on || d)}`, jobLabel(j.status), jobColour(j))).join("")
+    + is.data.filter((i) => i.contract_due === d).map((i) => line("invoices", i.id, `${T("Invoice", "Фактура")} ${esc(i.number)} · ${fmt(i.total)} ден.`,
+      i.cancelled ? T("cancelled", "сторнирана") : invPaid(i) ? T("paid", "платена") : !i.sent_on ? T("to send", "за испраќање") : T("not paid", "неплатена"),
+      i.cancelled ? "var(--muted)" : invPaid(i) ? "var(--personal)" : "var(--amber)")).join("")).join("")
+    || `<p class="muted">${T("Nothing yet.", "Сè уште ништо.")}</p>`;
+}
+// a visit or an invoice of a contract, however old
+async function scGo(key, id) {
+  if (key === "invoices") { if (await ensureLoaded("invoices", id)) openInvoiceSheet(id); return; }
+  if (!state.jobs.some((j) => j.id === id)) { const r = await db.from("jobs").select("*").eq("id", id).maybeSingle(); if (r.error || !r.data) return toast(T("Could not open it", "Не може да се отвори")); state.jobs.push(r.data); }
+  openJobCard(id);
+}
+async function scSet(id, set, label) {
+  const c = scOf(id);
+  if (!c) return;
+  const was = Object.fromEntries(Object.keys(set).map((k) => [k, c[k] === undefined ? null : c[k]]));
+  try { await dbq(db.from("service_contracts").update(set).eq("id", id), T("Not saved", "Не е зачувано")); } catch { return; }
+  Object.assign(c, set); closeSheet(); render(); contractsSoon(200);
+  toastUndo(label, async () => {
+    try { await dbq(db.from("service_contracts").update(was).eq("id", id), T("Not saved", "Не е зачувано")); } catch { return; }
+    await refreshAll(["contracts"]); render(); toast(T("Restored", "Вратено"));
+  });
+}
+function pauseContract(id) {
+  const c = scOf(id);
+  if (!c) return;
+  if (c.active !== false) {
+    const v = scVisit(c);
+    return scSet(id, { active: false }, v ? T(`Paused. The visit on ${dm(v.scheduled_on)} stays.`, `Паузиран. Посетата на ${dm(v.scheduled_on)} останува.`) : T("Paused — nothing new is made", "Паузиран — не се прави ништо ново"));
+  }
+  // what went by while it was paused is not made up for: it goes on from the next date
+  let day = c.next_on;
+  for (let n = 0; n < 400 && day < todayStr(); n++) day = scAfter(c, day);
+  scSet(id, { active: true, next_on: day }, T(`Goes on — next on ${dmy(day)}`, `Продолжува — следно на ${dmy(day)}`));
+}
+function skipContract(id) {
+  const c = scOf(id);
+  if (!c) return;
+  const next = scAfter(c, c.next_on);
+  scSet(id, { next_on: next }, c.ends_on && next > c.ends_on ? T(`${dmy(c.next_on)} skipped — that was the last one`, `${dmy(c.next_on)} е прескокната — таа беше последна`)
+    : T(`${dmy(c.next_on)} skipped — next on ${dmy(next)}`, `${dmy(c.next_on)} е прескокната — следна на ${dmy(next)}`));
+}
+async function delContract(id) {
+  const c = scOf(id);
+  if (!c || !await ask(T("Remove this contract? The visits and invoices made from it stay.", "Да се избрише договорот? Посетите и фактурите што се направени од него остануваат."), T("Remove", "Избриши"))) return;
+  await deleteUndoable("service_contracts", c, T("Contract removed", "Договорот е избришан"), ["contracts", "jobs", "invoices"]);
+}
+// on the client's card
+function contractsBlock(clientId) {
+  if (!has15() || !Array.isArray(state.contracts)) return "";
+  const list = state.contracts.filter((c) => c.client_id === clientId);
+  return `<div class="sec">${T("Service contracts", "Договори за сервис")}</div>
+    ${list.map((c) => { const v = scVisit(c); return `<div class="mov tapp" role="button" tabindex="0" onclick="openContractCard('${c.id}')"><span>${[c.title, scSite(c)].filter(Boolean).map(esc).join(" · ")}<br><span class="muted" style="font-size:12.5px">${scEvery(c.every_months)}${c.bill !== "none" ? ` · ${fmt(c.price)} ден.` : ""}</span></span>
+      <span class="muted nw">${scLive(c) ? dmy((v && v.scheduled_on) || c.next_on) : c.active === false ? T("paused", "паузиран") : T("finished", "завршен")} ›</span></div>`; }).join("")}
+    <button class="btn sm ghost" style="margin-top:8px" onclick="openContractSheet(null,{client_id:'${clientId}'})">+ ${T("Service contract", "Договор за сервис")}</button>`;
+}
+
+/* writing one */
+let scf = null;     // { id, every, visit, bill, dated } — what the buttons say; the rest is in the fields
+function openContractSheet(id, preset) {
+  if (!has15()) return say(T("Service contracts need the database update (0015_contracts_signatures_followup.sql) first.", "За договорите за сервис прво е потребно ажурирање на базата (0015_contracts_signatures_followup.sql)."));
+  const c = id ? scOf(id) : { title: "", every_months: 12, visit: true, bill: "visit", assigned_to: state.uid, ...(preset || {}) };
+  if (!c) return;
+  scf = { id: id || null, every: c.every_months, visit: c.visit, bill: c.bill, dated: !!id };
+  loadRepeatHist();                                     // when each site was last visited, for the first date
+  const known = SC_EVERY.some(([n]) => n === c.every_months), cid = c.client_id || "";
+  const chips = (k, list) => `<div class="chips" id="sc-${k}" style="margin:0">${list.map(([v, l]) => `<button type="button" class="chip ${String(scf[k]) === String(v) ? "on" : ""}" data-v="${v}" onclick="scPick('${k}',${typeof v === "string" ? `'${v}'` : v})">${l}</button>`).join("")}</div>`;
+  openSheet(`<h2>${id ? T("Service contract", "Договор за сервис") : T("New service contract", "Нов договор за сервис")}</h2>
+    <label>${T("Client", "Клиент")}</label>
+    <select id="sc-client" onchange="scSites('');scDate()"><option value="">${T("Choose a client", "Избери клиент")}</option>
+      ${state.clients.filter((x) => x.active !== false || cid === x.id).map((x) => `<option value="${x.id}" ${cid === x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>
+    <label>${T("Site", "Локација")}</label><select id="sc-site" onchange="scDate()"></select>
+    <label>${T("What is done", "Што се прави")} <span style="text-transform:none">${T("(as it reads on the invoice)", "(како што пишува на фактурата)")}</span></label>
+    <input id="sc-title" value="${esc(c.title || "")}" placeholder="${esc(SC_TITLES[0])}" autocomplete="off">
+    ${id ? "" : `<div class="chips" style="margin:8px 0 0">${SC_TITLES.map((x) => `<button type="button" class="chip sm" onclick="$('sc-title').value='${x}'">${x}</button>`).join("")}</div>`}
+    <label>${T("How often", "Колку често")}</label>
+    ${chips("every", [...SC_EVERY.map(([n, en, mk]) => [n, T(en, mk)]), [0, T("Other", "Друго")]])}
+    <div id="sc-other" style="display:${known ? "none" : ""}"><label>${T("Every how many months", "На колку месеци")}</label><input id="sc-other-n" type="number" inputmode="numeric" min="1" max="120" value="${known ? "" : c.every_months}" oninput="scDate()"></div>
+    <label>${T("A visit", "Посета")}</label>
+    ${chips("visit", [[true, T("Book it for me", "Закажувај ја")], [false, T("No visit", "Без посета")]])}
+    <div class="grid2">
+      <div><label id="sc-next-l"></label><input id="sc-next" type="date" value="${c.next_on || ""}" onchange="scf.dated=true;scSay()"></div>
+      <div><label>${T("Price (ден.)", "Цена (ден.)")}</label><input id="sc-price" class="mono" type="text" inputmode="decimal" autocomplete="off" value="${parseFloat(c.price) > 0 ? c.price : ""}" placeholder="${T("with ДДВ", "со ДДВ")}" oninput="scSay()"></div>
+    </div>
+    <label>${T("The invoice", "Фактурата")}</label>
+    ${chips("bill", [["visit", T("When the visit is finished", "Кога ќе заврши посетата")], ["date", T("On the date", "На самиот датум")], ["none", T("Do not make one", "Не прави")]])}
+    <div class="card" style="margin-top:12px"><p id="sc-say" style="margin:0;font-size:13.5px;line-height:1.45"></p></div>
+    <div id="sc-who-box"><label>${T("Who goes", "Кој оди")}</label><select id="sc-who">
+      ${(state.people || []).map((x) => `<option value="${x.user_id}" ${(c.assigned_to || state.uid) === x.user_id ? "selected" : ""}>${esc(x.display_name || "—")}</option>`).join("") || `<option value="${state.uid}">${T("Me", "Јас")}</option>`}</select></div>
+    <label>${T("Until", "Важи до")} <span style="text-transform:none">${T("(empty: until you stop it)", "(празно: додека не го запреш)")}</span></label><input id="sc-ends" type="date" value="${c.ends_on || ""}" onchange="scSay()">
+    <label>${T("Note", "Белешка")}</label><input id="sc-note" value="${esc(c.note || "")}">
+    <button class="btn" id="sc-save" onclick="saveContract()">${T("Save", "Зачувај")}</button>
+    ${id ? `<button class="btn ghost" onclick="openContractCard('${id}')">← ${T("Back", "Назад")}</button>` : ""}`);
+  if (!known) document.querySelector('#sc-every [data-v="0"]').classList.add("on");
+  scSites(c.site_id || ""); scShow(); scDate();
+}
+function scSites(want) {
+  const list = state.sites.filter((s) => s.client_id === $("sc-client").value);
+  $("sc-site").innerHTML = `<option value="">${T("No site", "Без локација")}</option>` + list.map((s) => `<option value="${s.id}" ${want === s.id || (!want && !scf.id && list.length === 1) ? "selected" : ""}>${esc(s.name)}</option>`).join("");
+}
+function scPick(k, v) {
+  scf[k] = v; sheetDirty = true;
+  document.querySelectorAll(`#sc-${k} .chip`).forEach((b) => b.classList.toggle("on", b.dataset.v === String(v)));
+  if (k === "visit" && !v && scf.bill !== "date") return scPick("bill", "date");       // nothing to finish: it can only go by the date
+  scShow(); scDate();
+}
+function scShow() {
+  $("sc-other").style.display = SC_EVERY.some(([n]) => n === scf.every) ? "none" : "";
+  $("sc-who-box").style.display = scf.visit ? "" : "none";
+  document.querySelectorAll("#sc-bill .chip").forEach((b) => { b.style.display = scf.visit || b.dataset.v === "date" ? "" : "none"; });
+  $("sc-next-l").textContent = scf.visit ? T("Next visit", "Следна посета") : T("Next invoice", "Следна фактура");
+}
+const scMonths = () => (SC_EVERY.some(([n]) => n === scf.every) ? scf.every : Math.round(moneyNum($("sc-other-n").value)));
+// the first date, until one is chosen: so long after the last visit to the site, or from today
+function scDate() {
+  const n = scMonths(), s = state.sites.find((x) => x.id === $("sc-site").value);
+  if (!scf.dated && n >= 1 && n <= 120) {
+    const last = scf.visit && s ? lastVisit(s) : null, from = addMonths(last || todayStr(), n);
+    $("sc-next").value = from > todayStr() ? from : dayPlus(todayStr(), 7);
+  }
+  scSay();
+}
+// in plain words, what the app will do
+function scSay() {
+  const el = $("sc-say"), n = scMonths(), day = $("sc-next").value, price = moneyNum($("sc-price").value), ends = $("sc-ends").value;
+  if (!el) return;
+  const money = price > 0 ? `${fmt(price)} ден.` : T("…", "…"), again = n >= 1 ? scEvery(n) : "…", d = day ? dmy(day) : "…";
+  el.textContent = [scf.visit ? T(`The visit on ${d} goes among your jobs two weeks before, and then ${again}.`, `Посетата на ${d} сама влегува во Работи две недели пред тоа, па ${again}.`)
+      : T(`On ${d}, and then ${again}, an invoice for ${money} is made.`, `На ${d}, па ${again}, се прави фактура од ${money}`),
+    !scf.visit ? "" : scf.bill === "visit" ? T(`When you mark it finished, an invoice for ${money} is made.`, `Кога ќе ја означиш како завршена, се прави фактура од ${money}`)
+      : scf.bill === "date" ? T(`An invoice for ${money} is made on that date.`, `На тој датум се прави фактура од ${money}`) : T("No invoice is made.", "Фактура не се прави."),
+    ends ? T(`Until ${dmy(ends)}.`, `Важи до ${dmy(ends)}.`) : ""].filter(Boolean).join(" ").replace(/ден\.\./g, "ден.");
+}
+let scSaving = false;
+async function saveContract() {
+  if (!scf || scSaving) return;
+  const id = scf.id, was = id ? scOf(id) : null, day = $("sc-next").value, n = scMonths(), price = Math.round(moneyNum($("sc-price").value) * 100) / 100;
+  const row = { client_id: $("sc-client").value || null, site_id: $("sc-site").value || null, title: $("sc-title").value.trim() || SC_TITLES[0], every_months: n, next_on: day, price,
+    ends_on: $("sc-ends").value || null, visit: scf.visit, bill: scf.bill, assigned_to: $("sc-who").value || state.uid, note: $("sc-note").value.trim() || null };
+  if (!row.client_id) return toast(T("Choose a client", "Избери клиент"));
+  if (!(n >= 1 && n <= 120)) return toast(T("Every how many months? 1 to 120", "На колку месеци? Од 1 до 120"));
+  if (!day) return toast(T("Choose the date", "Избери датум"));
+  if ((!was || was.next_on !== day) && day < todayStr()) return toast(T("That date has passed — choose today or later", "Тој датум помина — избери денес или подоцна"));
+  if (scf.bill !== "none" && !(price > 0)) return toast(T("Enter the price, or choose no invoice", "Внеси цена или избери „Не прави“ фактура"));
+  if (row.ends_on && row.ends_on < day) return toast(T("It ends before the next date", "Завршува пред следниот датум"));
+  if (!was || was.next_on !== day || was.every_months !== n) row.on_day = Number(day.slice(8));
+  // what was done before the app was asked to make invoices is not invoiced by it
+  if (!was || (was.bill === "none" && row.bill !== "none")) row.bill_from = todayStr();
+  if (was && !scLive(was) && !(row.ends_on && day > row.ends_on)) row.active = true;       // extended: it goes on
+  scSaving = true; $("sc-save").disabled = true;
+  let made;
+  try { made = await dbq(id ? db.from("service_contracts").update(row).eq("id", id).select().single() : db.from("service_contracts").insert(row).select().single(), T("Not saved", "Не е зачувано")); }
+  catch { scSaving = false; if ($("sc-save")) $("sc-save").disabled = false; return; }
+  scSaving = false; closeSheet();
+  await refreshAll(["contracts", "jobs", "invoices"]); render(); toast(T("Saved", "Зачувано"));
+  contractsSoon(700);
+  setTimeout(() => openContractCard(made.id), 260);
+}
+
 /* ---------- what is installed at a site, and how to get into it ---------- */
 const HDD_LIFE_YEARS = 3;      // recorders usually fail at the drive
 function hddAge(s) {
@@ -17280,6 +17746,11 @@ async function loadRepeatHist() {
   if (state.tab === "elaks" && state.elaksView === "work") renderWork();
 }
 const monthsSince = (day) => Math.floor((Date.parse(todayStr()) - Date.parse(day)) / 2629800000);
+const lastVisit = (s) => [repeatHist && repeatHist.visits[s.id], s.hdd_installed_on,
+  ...state.jobs.filter((j) => j.site_id === s.id && j.status === "done").map((j) => String(j.done_at || j.scheduled_on || "").slice(0, 10)),
+  ...state.installs.filter((i) => i.site_id === s.id).map((i) => i.installed_on)].filter(Boolean).sort().pop() || null;
+// a site with a service contract is visited by the contract: it is not on the yearly list as well
+const scCovers = (s) => (state.contracts || []).some((c) => c.visit && scLive(c) && (c.site_id ? c.site_id === s.id : c.client_id === s.client_id));
 function repeatWork() {
   if (!repeatHist || repeatHist.loading) return null;
   const contracts = new Set([...repeatHist.contracts,
@@ -17290,14 +17761,11 @@ function repeatWork() {
     if (s.active === false || !c || c.active === false) continue;
     const jobs = state.jobs.filter((j) => j.site_id === s.id && j.status !== "cancelled");
     if (jobs.some((j) => j.status !== "done")) continue;          // a visit is already booked
-    const last = [repeatHist.visits[s.id], s.hdd_installed_on,
-      ...jobs.map((j) => String(j.done_at || j.scheduled_on || "").slice(0, 10)),
-      ...state.installs.filter((i) => i.site_id === s.id).map((i) => i.installed_on)]
-      .filter(Boolean).sort().pop() || null;
+    const last = lastVisit(s);
     const age = hddAge(s);
     const drive = age !== null && age >= HDD_LIFE_YEARS;
     const months = last ? monthsSince(last) : null;
-    const service = months !== null && months >= SERVICE_EVERY_MONTHS;
+    const service = months !== null && months >= SERVICE_EVERY_MONTHS && !scCovers(s);
     if (drive || service) out.push({ s, c, last, months, age, drive, service, contract: contracts.has(c.id) });
   }
   // on contract first, then the drives, then the longest since a visit
@@ -17314,9 +17782,10 @@ function repeatRows(list) {
           <div class="o-num">${esc(r.s.name)}${r.contract ? ` · <span style="color:var(--work)">${T("on contract", "под договор")}</span>` : ""}</div>
           ${why.map(([w, colour]) => `<div style="font-size:12.5px;color:${colour}">${esc(w)}</div>`).join("")}</div>
         <span class="muted">›</span></div>
-      <div class="grid2" style="margin-top:8px">
+      <div class="jc-acts" style="grid-template-columns:repeat(${has15() && !scCovers(r.s) ? 3 : 2},1fr);margin-top:8px">
         <button class="btn sm ghost" style="width:100%" onclick="repeatTo('${r.s.id}','offer')">+ ${T("Offer", "Понуда")}</button>
         <button class="btn sm ghost" style="width:100%" onclick="repeatTo('${r.s.id}','job')">+ ${T("Job", "Работа")}</button>
+        ${has15() && !scCovers(r.s) ? `<button class="btn sm ghost" style="width:100%" onclick="openContractSheet(null,{client_id:'${r.c.id}',site_id:'${r.s.id}'})">+ ${T("Contract", "Договор")}</button>` : ""}
       </div></div>`;
   }).join("");
 }

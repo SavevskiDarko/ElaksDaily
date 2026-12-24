@@ -14,6 +14,7 @@
 --     visit two weeks ahead and the invoice when the visit is finished (or
 --     on the day, or never). jobs and invoices remember which contract and
 --     which date they are for, once each, so two phones cannot both make them.
+--     invoices also keep the day they were sent to the client.
 --
 --  Who may see and change them: the owner, and anyone given Elaks — the same
 --  rule as clients, offers and jobs.
@@ -59,6 +60,7 @@ create table if not exists public.service_contracts (
   vat_rate numeric not null default 18,
   every_months integer not null default 12,
   next_on date not null default current_date,      -- the next one not made yet
+  on_day integer,                                  -- the day of the month it is meant for: the 31st is the 28th in February and the 31st again after it
   ends_on date,
   visit boolean not null default true,             -- a job is made for each date
   bill text not null default 'visit',              -- the invoice: once the visit is finished, on the day, or not by the app
@@ -83,6 +85,8 @@ alter table public.jobs add column if not exists contract_id uuid references pub
 alter table public.jobs add column if not exists contract_due date;
 alter table public.invoices add column if not exists contract_id uuid references public.service_contracts(id) on delete set null;
 alter table public.invoices add column if not exists contract_due date;
+-- when the client was sent it: what the app made by itself is shown until then
+alter table public.invoices add column if not exists sent_on date;
 -- one visit and one standing invoice for each date of a contract
 create unique index if not exists jobs_contract_due_key on public.jobs (contract_id, contract_due) where contract_id is not null;
 create unique index if not exists invoices_contract_due_key on public.invoices (contract_id, contract_due) where contract_id is not null and not cancelled;
