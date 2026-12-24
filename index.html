@@ -569,6 +569,7 @@ a.btn{text-decoration:none;display:block;text-align:center}
   font-size:13px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;
   line-height:1.1;padding:0;min-height:38px}
 .cal-d.bk{background:var(--personal);color:#fff}
+.cal-d.bk.shut{background:var(--hb-miss);color:var(--ink)}
 .cal-d.pad{background:transparent;pointer-events:none}
 .cal-d.now{box-shadow:inset 0 0 0 2px var(--amber)}
 .cal-d small{font-size:9.5px;font-weight:700;opacity:.95}
@@ -602,6 +603,24 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .fo-acts .btn{margin:0;width:100%;padding-left:6px;padding-right:6px}
 /* ranked bars: the name and its number, and the bar under them */
 .hbars > div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:7px 0;font-size:14px}
+/* nights of a year: green is taken, as in the calendar, paler what is booked for later, grey is free */
+.occ,.occ-l{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;justify-items:center}
+.occ{height:46px;margin-top:10px}
+.occ span{width:100%;max-width:24px;height:100%;display:flex;flex-direction:column-reverse;gap:2px;background:var(--line);border-radius:4px 4px 0 0;overflow:hidden}
+.occ span.none{background:none;box-shadow:inset 0 -1px 0 var(--line)}
+.occ i,.occ-bar i,.occ-key i{display:block;flex:none;background:var(--personal)}
+.occ i.ahead,.occ-bar i.ahead,.occ-key i.ahead{background:color-mix(in srgb,var(--personal) 45%,var(--card))}
+.occ i:last-child{border-radius:4px 4px 0 0}
+.occ-l{font-size:10.5px;color:var(--muted);margin-top:3px}
+.occ-row{display:grid;grid-template-columns:34px minmax(0,1fr) 46px 58px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:13.5px}
+.occ-row.head{border-top:0;font-size:11.5px;color:var(--muted);padding:0 0 6px}
+.occ-row .mono{text-align:right;white-space:nowrap}
+.occ-bar{display:flex;gap:2px;height:14px;background:var(--line);border-radius:0 4px 4px 0;overflow:hidden}
+.occ-bar i{height:100%}
+.occ-bar i:last-child{border-radius:0 4px 4px 0}
+.occ-key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--muted);margin:2px 0 12px}
+.occ-key span{display:inline-flex;align-items:center;gap:6px}
+.occ-key i{width:10px;height:10px;border-radius:3px}
 .hbars i{grid-column:1/-1;display:block;height:10px;min-width:3px;border-radius:0 4px 4px 0;background:var(--work)}
 /* the client signs: a big clear box, and nothing in it but the line to sign on */
 .ho-pad{position:relative;margin-top:6px;border:2px solid var(--line);border-radius:14px;background:#fff;height:34vh;min-height:190px;max-height:330px;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
@@ -1689,7 +1708,7 @@ const LOADERS = {
     .order("paid_on", { ascending: false }).order("id").range(a, b)) },
   // bookings older than the two years kept in full: only what says whose
   // flat a payment came from and which account it went to
-  oldStays:   { need: () => state.perm.apts,    q: () => allPages((a, b) => db.from("stays").select("id, apartment_id, source, account_id, guest_name")
+  oldStays:   { need: () => state.perm.apts,    q: () => allPages((a, b) => db.from("stays").select("id, apartment_id, source, account_id, guest_name, check_in")
     .lt("check_out", backMonths(24)).order("check_out").order("id").range(a, b)) },
   expenses:   { need: () => state.perm.apts,    q: () => whole(() => db.from("apt_expenses").select("*").gte("spent_on", backMonths(24)).order("spent_on", { ascending: false })) },
   aptCash:    { need: () => state.perm.apts,    q: () => db.from("apt_cash_total").select("balance").maybeSingle(), scalar: true },
@@ -1731,6 +1750,7 @@ async function refreshAll(only) {
   // no signal: what is on screen stays, and the tasks as last seen if nothing was loaded yet
   if (offlineNow()) { if (!state.tasksLoaded) useKeptCopy(); await useKeptMore(); netStatus(); return; }
   const keys = (only || Object.keys(LOADERS)).filter((k) => LOADERS[k] && LOADERS[k].need());
+  if (keys.some((k) => k === "stays" || k === "bills" || k === "expenses")) aptYears = {};
   // a weak signal can leave a request hanging; after half a minute it counts as no signal
   const res = await Promise.all(keys.map((k) => within(30000, LOADERS[k].q(), { data: null, error: { message: "timed out" }, timedOut: true })));
   const failed = [];
@@ -12890,6 +12910,8 @@ function renderApt() {
     <div class="muted" style="font-size:11.5px;margin-top:8px">${T(
       `Earned ${fmt(incY)} this year, less ${fmt(bilY)} bills and ${fmt(expY)} one-off spending.`,
       `Заработено ${fmt(incY)} оваа година, минус ${fmt(bilY)} сметки и ${fmt(expY)} еднократни трошоци.`)}</div>
+    ${one ? (() => { const t = occYear(one, Number(yr), state.stays).all; return `<button class="tool" style="width:100%;margin-top:10px" onclick="event.stopPropagation();openOccupancy('${one.id}')">
+      <span>${T("How full, and at what price", "Зафатеност и цена за ноќ")}</span><b class="nw">${occPct(t)}${t.priced ? ` · ${occPrice(t)}` : ""} ›</b></button>`; })() : ""}
     ${noPrice.length ? `<div class="row tapp" role="button" tabindex="0" style="margin-top:8px;color:var(--amber);font-size:12.5px"
         onclick="event.stopPropagation();openUnpricedStays(${arg})">
       ${noPrice.length} ${noPrice.length === 1
@@ -12947,6 +12969,7 @@ function renderCalendar() {
     <p class="muted" style="margin-bottom:4px">Tap a free day to book it, a booked day to open the stay.</p>`;
   // Monday-first month grid: the whole month is visible without scrolling sideways
   const lead = (new Date(y, m - 1, 1).getDay() + 6) % 7;
+  let closed = false;
   const headRow = `<div class="cal-head">${(langMk() ? ["По", "Вт", "Ср", "Че", "Пе", "Са", "Не"] : ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"])
     .map((d, i) => `<span class="${i > 4 ? "we" : ""}">${d}</span>`).join("")}</div>`;
   for (const a of shownApartments()) {
@@ -12964,16 +12987,18 @@ function renderCalendar() {
     for (let d = 1; d <= days; d++) {
       const ds = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
       const st = mine.find((s) => s.check_in <= ds && s.check_out > ds);
-      if (st) nights++;
-      const cls = "cal-d" + (st ? " bk" : "") + (ds === today ? " now" : "");
+      const off = st && stayBlocked(st);
+      if (off) closed = true; else if (st) nights++;
+      const cls = "cal-d" + (st ? " bk" : "") + (off ? " shut" : "") + (ds === today ? " now" : "");
       const act = st ? `openStaySheet('${st.id}')` : `openStaySheet(null, { apartment_id: '${a.id}', check_in: '${ds}' })`;
-      const who = st ? `<small>${esc(initials(st.guest_name))}</small>` : "";
-      cells += `<button class="${cls}" onclick="${act}" title="${st ? esc(st.guest_name) : T("free", "слободно")}">${d}${who}</button>`;
+      const who = st ? `<small>${off ? "✕" : esc(initials(st.guest_name))}</small>` : "";
+      cells += `<button class="${cls}" onclick="${act}" title="${off ? T("closed", "затворено") : st ? esc(st.guest_name) : T("free", "слободно")}">${d}${who}</button>`;
     }
     html += `<div class="cal-apt"><span>${esc(a.name)}</span>
-      <span class="muted" style="font-weight:400;white-space:nowrap">${nights}/${days} ${T("nights", "ноќи")}</span></div>
+      <span class="muted nw tapp" style="font-weight:400" role="button" tabindex="0" onclick="openOccupancy('${a.id}',${y})">${nights}/${days} ${T("nights", "ноќи")} ›</span></div>
       ${headRow}<div class="cal-grid">${cells}</div>`;
   }
+  if (closed) html += `<div class="occ-key" style="margin-top:12px"><span><i style="background:var(--hb-miss)"></i>${T("✕ closed on a platform, no guest", "✕ затворено на платформа, без гостин")}</span></div>`;
   $("apt-body").innerHTML = html;
 }
 // Once a guest is in, saying "arrives today" all day is just noise — so the
@@ -13136,7 +13161,7 @@ function openUnpricedStays(aptId) {
     ${list.length ? list.map((s) => `<div class="card offer row" role="button" tabindex="0" onclick="openStaySheet('${s.id}')">
       <div style="flex:1;min-width:0"><b>${esc(s.guest_name)}</b>
         <div class="o-num">${esc(aptOf(s.apartment_id))} · ${dm(s.check_in)} → ${dm(s.check_out)} · ${
-          nightsBetween(s.check_in, s.check_out)}n${s.source ? " · " + esc(s.source) : ""}</div></div>
+          nightsShort(nightsBetween(s.check_in, s.check_out))}${s.source ? " · " + esc(s.source) : ""}</div></div>
       <span class="o-total mono" style="color:var(--amber)">—</span>
     </div>`).join("") : `<p class="muted">${T("Every booking has a price.", "Сите резервации имаат цена.")}</p>`}`);
 }
@@ -13709,32 +13734,46 @@ function renderAptList() {
     ? `<button class="tool" style="width:100%;margin-top:4px" onclick="openMyApts()"><span>${
         state.hideApts.size ? T(`${state.hideApts.size} put away · choose which apartments you see`, `${state.hideApts.size} склонети · избери кои станови ги гледаш`)
           : T("Choose which apartments you see", "Избери кои станови ги гледаш")}</span><span class="chev">›</span></button>` : "";
-  $("apt-body").innerHTML = (state.apartments.length ? shownApartments().map((a) => `
+  const stats = state.apartments.length ? `<button class="tool" style="width:100%;margin-bottom:12px" onclick="openOccupancy('all')"><span>${
+    state.apartments.length > 1 ? T("How full each one was, and at what price", "Колку беше зафатен секој стан, и по која цена") : T("How full, and at what price", "Зафатеност и цена за ноќ")}</span><span class="chev">›</span></button>` : "";
+  $("apt-body").innerHTML = stats + (state.apartments.length ? shownApartments().map((a) => `
     <div class="card row" role="button" tabindex="0" onclick="openAptStatement('${a.id}')">
       <div style="flex:1"><b>${esc(a.name)}</b>
         <div class="muted">${esc(a.address || "")} ${a.size_m2 ? "· " + fmt(a.size_m2) + " m²" : ""}${how(a)}</div></div>
     </div>`).join("") : (state.loading ? SKEL(2) : '<div class="empty">No apartments.<br>Add with +</div>')) + chooser;
 }
-function openAptStatement(id, year) {
+let aptPage = null;      // which flat and year is being opened
+async function openAptStatement(id, year) {
   const a = state.apartments.find((x) => x.id === id);
-  const y = year || new Date().getFullYear();
-  const mine = state.stays.filter((s) => s.apartment_id === id);
-  const mybills = state.bills.filter((b) => b.apartment_id === id);
+  const y = year || new Date().getFullYear(), me = aptPage = {}, wait = !aptHave(y);
+  const head = `<h2>${esc(a.name)}</h2>
+    <div class="row" style="justify-content:center;gap:18px;margin:6px 0 10px">
+      <button class="chip" onclick="openAptStatement('${id}', ${y - 1})">‹</button><b>${y}</b>
+      <button class="chip" onclick="openAptStatement('${id}', ${y + 1})">›</button>
+    </div>`;
+  if (wait) openSheet(`${head}<div id="ap-wait">${SKEL(3)}</div>`);
+  const got = wait ? await aptYear(y) : aptHave(y);
+  if (aptPage !== me || (wait && !(sheetOpen && $("ap-wait")))) return;
+  if (!got) return void ($("ap-wait").innerHTML = `<div class="empty">${T("This needs a signal.", "За ова треба сигнал.")}</div>`);
+  const mine = got.stays.filter((s) => s.apartment_id === id);
+  const mybills = got.bills.filter((b) => b.apartment_id === id);
+  const full = occYear(a, y, got.stays).all;
   // one-off spending on this flat (the plumber, a new mattress) is a cost of
   // the month too; it used to be left out here, so a month looked better than it was
-  const myexps = (state.expenses || []).filter((e) => e.apartment_id === id);
-  let ti = 0, tb = 0, te = 0, tn = 0, rows = "";
+  const myexps = got.exps.filter((e) => e.apartment_id === id);
+  let ti = 0, tb = 0, te = 0, rows = "";
   for (let m = 1; m <= 12; m++) {
     const key = `${y}-${String(m).padStart(2, "0")}`;
     const inc = sumBy(mine.filter((s) => (s.check_in || "").slice(0, 7) === key), (s) => s.amount) + rentEarned(key, id);
     const bil = sumBy(mybills.filter((b) => (b.month || "").slice(0, 7) === key), (b) => b.amount);
     const exp = sumBy(myexps.filter((e) => (e.spent_on || "").slice(0, 7) === key), (e) => e.amount);
-    const nights = mine.filter((s) => (s.check_in || "").slice(0, 7) === key)
+    // nights closed on a platform with no guest in them are not booked nights
+    const nights = mine.filter((s) => (s.check_in || "").slice(0, 7) === key && !stayBlocked(s))
       .reduce((n, s) => n + nightsBetween(s.check_in, s.check_out), 0);
-    ti += inc; tb += bil; te += exp; tn += nights;
+    ti += inc; tb += bil; te += exp;
     if (!inc && !bil && !exp) continue;
     rows += `<div class="mov"><span>${langMk() ? monthName(key).slice(0, 3) : new Date(key + "-02").toLocaleDateString("en-GB", { month: "short" })}
-      <span class="muted">${nights ? nights + "n" : ""}</span></span>
+      <span class="muted">${nights ? nightsShort(nights) : ""}</span></span>
       <span class="mono">${fmt(inc)} − ${fmt(bil)}${exp ? ` − <span style="color:var(--amber)">${fmt(exp)}</span>` : ""} = <b>${fmt(inc - bil - exp)}</b></span></div>`;
   }
   const bySource = {};
@@ -13746,17 +13785,13 @@ function openAptStatement(id, year) {
     (l) => Array.from({ length: 12 }, (_, i) => billsBack(l, `${y}-${p2(i + 1)}`)).reduce((s2, v) => s2 + v, 0));
   if (rentY - backY) bySource[T("Rent", "Кирија")] = rentY - backY;
   if (backY) bySource[T("Bills paid back", "Вратени сметки")] = backY;
-  openSheet(`
-    <h2>${esc(a.name)}</h2>
-    <div class="row" style="justify-content:center;gap:18px;margin:6px 0 10px">
-      <button class="chip" onclick="openAptStatement('${id}', ${y - 1})">‹</button><b>${y}</b>
-      <button class="chip" onclick="openAptStatement('${id}', ${y + 1})">›</button>
-    </div>
+  openSheet(`${head}
     <div class="totalbar"><span>${T("Net", "Нето")} ${y}</span><span class="mono">${fmt(ti - tb - te)} ден.</span></div>
     <div class="hrow" style="margin-top:8px"><span class="muted">Income</span><b class="mono">${fmt(ti)} ден.</b></div>
     <div class="hrow"><span class="muted">Bills</span><b class="mono">${fmt(tb)} ден.</b></div>
     ${te ? `<div class="hrow"><span class="muted">${T("One-off spending", "Еднократни трошоци")}</span><b class="mono" style="color:var(--amber)">${fmt(te)} ден.</b></div>` : ""}
-    <div class="hrow"><span class="muted">Nights booked</span><b class="mono">${tn}</b></div>
+    <div class="hrow"><span class="muted">Nights booked</span><b class="mono">${full.taken - full.lease}</b></div>
+    <button class="tool" style="width:100%;margin-top:8px" onclick="openOccupancy('${id}',${y})"><span>${T("How full, and at what price", "Зафатеност и цена за ноќ")}</span><b class="nw">${occPct(full)}${full.priced ? ` · ${occPrice(full)}` : ""} ›</b></button>
     ${a.opening_balance ? `<div class="hrow"><span class="muted">Starting amount</span><b class="mono">${fmt(a.opening_balance)} ден.</b></div>` : ""}
     <div class="sec">By month</div>
     ${te ? `<p class="muted" style="font-size:12px;margin:-2px 0 4px">${T("Income − bills − <span style=\"color:var(--amber)\">one-off spending</span> = net",
@@ -13769,6 +13804,115 @@ function openAptStatement(id, year) {
     ${relatedTasks("apartment_id", id)}
     <button class="btn ghost" onclick="openAptSheet('${id}')">Edit apartment</button>
   `);
+}
+/* ---------- how full each flat was, and what a night brought ----------
+   A night counts for the month it is slept in, not the month the guest came: of a booking over two months each
+   month has its own nights, and their part of the price. A night closed on a platform with no guest is free. A flat
+   let by the month is taken every day it has a tenant. Months before a flat was written down here are left blank:
+   nothing is known about them, which is not the same as empty. */
+const yearDays = (y) => { const out = [], to = Date.UTC(y + 1, 0, 1); for (let t = Date.UTC(y, 0, 1); t < to; t += 864e5) out.push(new Date(t).toISOString().slice(0, 10)); return out; };
+const occFirst = (a) => [a.created_at, ...[...state.stays, ...(state.oldStays || [])].filter((s) => s.apartment_id === a.id).map((s) => s.check_in),
+  ...(state.leases || []).filter((l) => l.apartment_id === a.id).map((l) => l.start_date)].filter(Boolean).map((d) => String(d).slice(0, 10)).sort()[0] || todayStr();
+const occSum = (list) => list.reduce((s, m) => { for (const k of Object.keys(s)) s[k] += m[k]; return s; }, { open: 0, taken: 0, gone: 0, slept: 0, shut: 0, lease: 0, blank: 0, priced: 0, sum: 0, net: 0 });
+function occYear(a, y, stays) {
+  const days = yearDays(y), last = days[days.length - 1], at = new Map(days.map((d, i) => [d, i])), who = new Array(days.length).fill(null), first = occFirst(a), today = todayStr();
+  // a booking before a block, one with a price before one without: a night is counted once
+  for (const s of stays.filter((x) => x.apartment_id === a.id).sort((p, q) => stayBlocked(p) - stayBlocked(q) || stayUnpriced(p) - stayUnpriced(q))) {
+    const n = nightsBetween(s.check_in, s.check_out), amount = parseFloat(s.amount) || 0;
+    if (n < 1 || s.check_in > last || s.check_out <= days[0]) continue;
+    for (let i = s.check_in < days[0] ? 0 : at.get(dOnly(s.check_in)); i < days.length && days[i] < s.check_out; i++)
+      if (!who[i]) who[i] = { shut: stayBlocked(s), price: amount > 0 ? amount / n : null, net: stayNet(s) / n };
+  }
+  for (const l of (state.leases || []).filter((x) => x.apartment_id === a.id)) days.forEach((d, i) => { if (d >= l.start_date && (!l.end_date || d <= l.end_date) && (!who[i] || who[i].shut)) who[i] = { lease: true }; });
+  const months = Array.from({ length: 12 }, (_, m) => ({ ym: `${y}-${p2(m + 1)}`, days: 0, ...occSum([]) }));
+  days.forEach((d, i) => {
+    const M = months[Number(d.slice(5, 7)) - 1], w = who[i], past = d < today;
+    M.days++;
+    if (d < first && !w) return;
+    M.open++; if (past) M.gone++;
+    if (!w) return;
+    if (w.shut) return void M.shut++;
+    M.taken++; if (past) M.slept++;
+    if (w.lease) M.lease++;
+    else if (w.price !== null) { M.priced++; M.sum += w.price; M.net += w.net; }
+    else M.blank++;
+  });
+  return { a, months, all: occSum(months) };
+}
+const occPct = (t) => t.gone ? Math.round((t.slept / t.gone) * 100) + "%" : t.open ? Math.round((t.taken / t.open) * 100) + "%" : "—";
+const occPrice = (t) => t.priced ? fmt(Math.round(t.sum / t.priced)) : "—";
+// Two years are on the phone. An older one is fetched when it is opened; it used to say that nothing was recorded.
+const aptOlder = (y) => `${y}-01-01` < backMonths(24);
+let aptYears = {};
+const aptHave = (y) => (aptOlder(y) ? aptYears[y] : { stays: state.stays, bills: state.bills, exps: state.expenses || [] });
+async function aptYear(y) {
+  if (!aptHave(y)) {
+    const from = `${y}-01-01`, to = `${y + 1}-01-01`;
+    const r = await within(20000, Promise.all([
+      whole(() => db.from("stays").select("*").gt("check_out", from).lt("check_in", to).order("check_in", { ascending: false })),
+      whole(() => db.from("bills").select("*").gte("month", from).lt("month", to).order("month", { ascending: false })),
+      whole(() => db.from("apt_expenses").select("*").gte("spent_on", from).lt("spent_on", to).order("spent_on", { ascending: false }))]), null);
+    if (!r || r.some((x) => x.error)) return null;
+    aptYears[y] = { stays: r[0].data || [], bills: r[1].data || [], exps: r[2].data || [] };
+  }
+  return aptHave(y);
+}
+let occNow = null;       // what is on screen: { flat, year }
+async function openOccupancy(flat, year) {
+  const list = state.apartments, one = list.find((a) => a.id === flat) || (list.length === 1 ? list[0] : null), nowY = Number(todayStr().slice(0, 4)), y = year || nowY, key = one ? one.id : "all";
+  if (!list.length) return;
+  const same = sheetOpen && occNow && occNow.flat === key, mine = occNow = { flat: key, year: y }, firstY = Math.min(nowY, ...list.map((a) => Number(occFirst(a).slice(0, 4)))), lastY = state.stays.some((s) => s.check_out > `${nowY + 1}-01-01`) ? nowY + 1 : nowY;
+  const step = (n, l) => `<button class="chip" ${y + n < firstY || y + n > lastY ? 'disabled style="opacity:.35"' : `onclick="openOccupancy('${key}',${y + n})"`} aria-label="${l}">${n < 0 ? "‹" : "›"}</button>`;
+  const head = `<h2>${T("How full, and at what price", "Зафатеност и цена за ноќ")}</h2>
+    <div class="row" style="justify-content:center;gap:18px;margin:6px 0 10px">${step(-1, T("Earlier", "Порано"))}<b>${y}</b>${step(1, T("Later", "Подоцна"))}</div>
+    ${list.length < 2 ? "" : list.length > 6 ? `<select style="margin-bottom:12px" aria-label="${T("Apartment", "Стан")}" onchange="openOccupancy(this.value,${y})"><option value="all">${T("All apartments", "Сите станови")}</option>${list.map((a) => `<option value="${a.id}" ${key === a.id ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select>`
+      : `<div class="chips" style="margin-bottom:12px">${[{ id: "all", name: T("All", "Сите") }, ...list].map((a) => `<button class="chip ${key === a.id ? "on" : ""}" onclick="openOccupancy('${a.id}',${y})">${esc(a.name)}</button>`).join("")}</div>`}`;
+  const wait = !aptHave(y);
+  // another year keeps the place, to compare the same months; another flat starts at its top
+  const show = (html) => { openSheet(html); if (!same) $("sheet").scrollTop = 0; };
+  if (wait) show(`${head}<div id="ap-wait">${SKEL(3)}</div>`);
+  const got = wait ? await aptYear(y) : aptHave(y);
+  if (occNow !== mine || (wait && !(sheetOpen && $("ap-wait")))) return;      // another year or flat was asked for meanwhile, or it was closed
+  if (!got) return void ($("ap-wait").innerHTML = `<div class="empty">${T("This needs a signal.", "За ова треба сигнал.")}</div>`);
+  const stays = got.stays;
+  show(head + (one ? occFlat(occYear(one, y, stays), y) : occAll(list.map((a) => occYear(a, y, stays)), y)));
+}
+const occTiles = (t, y) => `<div class="stat-row top" style="align-items:end">
+    <div class="stat"><span>${T("Taken", "Зафатеност")}${t.gone && t.gone < t.open ? T(" so far", " досега") : ""}</span><b style="font-size:24px">${occPct(t)}</b></div>
+    <div class="stat"><span>${T("Price a night", "Цена за ноќ")}</span><b style="font-size:24px">${occPrice(t)}</b></div>
+    <div class="stat"><span>${T("Nights", "Ноќи")} ${y}</span><b style="font-size:24px">${fmt(t.taken)}</b></div></div>
+  ${t.priced ? `<div class="muted" style="font-size:12.5px;margin-top:8px">${T(`After the platform and the cleaning ${fmt(Math.round(t.net / t.priced))} ден. a night stays with you.`, `По провизија и чистење остануваат ${fmt(Math.round(t.net / t.priced))} ден. за ноќ.`)}</div>` : ""}`;
+const occKey = (months) => `<div class="occ-key"><span><i></i>${T("taken", "зафатени")}</span>${months.some((m) => m.taken > m.slept) ? `<span><i class="ahead"></i>${T("booked ahead", "резервирани однапред")}</span>` : ""}<span><i style="background:var(--line)"></i>${T("free", "слободни")}</span></div>`;
+const occParts = (m, dim) => [[m.slept, ""], [m.taken - m.slept, "ahead"]].filter(([n]) => n).map(([n, c]) => `<i class="${c}" style="${dim}:${(n / m.open) * 100}%"></i>`).join("");
+const occSays = (m) => `${monthName(m.ym)}: ${m.open ? T(`${m.taken} of ${m.open} nights`, `${m.taken} од ${m.open} ноќи`) + (m.priced ? ` · ${occPrice(m)} ден.` : "") : T("no data", "нема податоци")}`;
+// the notes that keep the figures honest, only when there is something to say
+const occNotes = (t, flat) => `${t.blank ? `<div class="row tapp" role="button" tabindex="0" style="color:var(--amber);font-size:13px;margin-top:10px" onclick="openUnpricedStays(${flat ? `'${flat}'` : ""})">${
+      T(`${t.blank} night${t.blank === 1 ? " has" : "s have"} no price and ${t.blank === 1 ? "is" : "are"} not in the average`, `Ноќи без внесена цена: ${t.blank}. Не се во просекот`)} ›</div>` : ""}
+  ${t.shut ? `<p class="muted" style="font-size:12.5px;margin:10px 0 0">${T(`Closed on the platforms with no guest: ${t.shut} night${t.shut === 1 ? "" : "s"}, counted as free.`, `Затворени на платформите без гостин: ${t.shut}. Се бројат како слободни.`)}</p>` : ""}
+  ${t.lease ? `<p class="muted" style="font-size:12.5px;margin:10px 0 0">${T("On monthly rent every day with a tenant counts as taken; the rent is not in the price a night.", "Под месечна кирија секој ден со закупец е зафатен; киријата не е во цената за ноќ.")}</p>` : ""}`;
+function occAll(rows, y) {
+  const t = occSum(rows.map((r) => r.all)), letters = langMk() ? [..."јфмамјјасонд"] : [..."JFMAMJJASOND"];
+  if (!t.open) return `<div class="empty">${T(`Nothing written down for ${y}.`, `Нема податоци за ${y}.`)}</div>`;
+  return `<div class="card">${occTiles(t, y)}</div>${occKey(rows.flatMap((r) => r.months))}
+    ${rows.map((r) => `<div class="card tapp" role="button" tabindex="0" onclick="openOccupancy('${r.a.id}',${y})">
+      <div class="row" style="justify-content:space-between;gap:10px"><b style="min-width:0">${esc(r.a.name)}</b><span class="nw">${r.all.open ? `<b class="mono">${occPct(r.all)}</b>` : `<span class="muted">${T("no data", "нема податоци")}</span>`} <span class="muted">›</span></span></div>
+      <div class="muted" style="font-size:12.5px">${[r.all.priced ? `${occPrice(r.all)} ${T("ден. a night", "ден. за ноќ")}` : "", r.all.lease ? T("monthly rent", "месечна кирија") : "", r.all.open ? T(`${r.all.taken} nights`, `${r.all.taken} ноќи`) : ""].filter(Boolean).join(" · ")}</div>
+      <div class="occ">${r.months.map((m) => `<span class="${m.open ? "" : "none"}" title="${occSays(m)}">${m.open ? occParts(m, "height") : ""}</span>`).join("")}</div>
+      <div class="occ-l">${letters.map((l) => `<span>${l}</span>`).join("")}</div></div>`).join("")}
+    ${occNotes(t, "")}`;
+}
+function occFlat(r, y) {
+  if (!r.all.open) return `<div class="empty">${T(`Nothing written down for ${y}.`, `Нема податоци за ${y}.`)}</div>`;
+  return `<div class="card">${occTiles(r.all, y)}</div>${occKey(r.months)}
+    <div class="card"><div class="occ-row head"><span></span><span>${T("Nights taken", "Зафатени ноќи")}</span><span></span><span style="text-align:right">${T("A night", "За ноќ")}</span></div>
+    ${r.months.map((m) => m.open ? `<div class="occ-row tapp" role="button" tabindex="0" title="${occSays(m)}" onclick="occCalendar('${r.a.id}','${m.ym}')"><span>${monthName(m.ym).slice(0, 3)}</span>
+        <span class="occ-bar">${occParts(m, "width")}</span><span class="mono">${m.taken}/${m.open}</span><span class="mono">${occPrice(m)}</span></div>`
+      : `<div class="occ-row muted"><span>${monthName(m.ym).slice(0, 3)}</span><span style="font-size:12px">${T("no data", "нема податоци")}</span><span></span><span></span></div>`).join("")}</div>
+    <p class="muted" style="font-size:12.5px;margin:10px 0 0">${T("Tap a month to see it in the calendar.", "Допри месец за да го видиш во календарот.")}</p>
+    ${occNotes(r.all, r.a.id)}`;
+}
+function occCalendar(flat, month) {
+  closeSheet(); keepAptFilter(flat); state.aptMonth = month; state.aptView = "calendar"; tab("apt");
 }
 function openAptSheet(id) {
   const a = id ? state.apartments.find((x) => x.id === id) : {};
