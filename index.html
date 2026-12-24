@@ -988,7 +988,7 @@ let state = { tab: "today", ctxFilter: "all", catFilter: "all", camType: "all", 
   stock: [], clients: [], offers: [], payments: [], purchases: [], feeds: [], suppliers: [],
   accounts: [], policies: [], polPays: [], statements: [], docs: [], sites: [], jobs: [], invoices: [], expenses: [],
   invFilter: "todo",
-  jobFilter: "upcoming", stayPays: [], oldStays: [],
+  jobFilter: "upcoming", stayPays: [], oldStays: [], oldCosts: [],
   docKind: "all", docClient: "all",
   polFilter: "open", polSort: "ending", insView: "policies", apartments: [], stays: [], bills: [], cash: [],
   cashTotal: 0, aptCash: null, leases: [], rentPays: [], hideApts: new Set(),
@@ -1277,9 +1277,22 @@ async function saveNewPassword() {
   closeSheet();
   toast(T("Password changed", "Лозинката е сменета"));
 }
+// Why signing in did not work: with no signal the password is not what is wrong.
+function loginError(e) {
+  const c = (e && e.code) || "", m = String((e && e.message) || "");
+  if (offlineNow() || netFailed(e)) return T("No connection — check the signal and try again.", "Нема врска — провери го сигналот и обиди се пак.");
+  if (e.status === 429 || /rate limit/i.test(m)) return T("Too many tries. Wait a minute and try again.", "Премногу обиди. Почекај минута и обиди се пак.");
+  if (c === "email_not_confirmed" || /not confirmed/i.test(m)) return T("This e-mail is not confirmed yet — open the link sent to it.", "Е-поштата сè уште не е потврдена — отвори ја врската што ти е пратена.");
+  if (c === "invalid_credentials" || /invalid login/i.test(m) || e.status === 400) return T("Wrong e-mail or password.", "Погрешна е-пошта или лозинка.");
+  return T("Could not sign in — ", "Не може да се најавиш — ") + plainError(e);
+}
 async function login() {
-  const { error } = await db.auth.signInWithPassword({ email: $("lg-email").value.trim(), password: $("lg-pass").value });
-  if (error) { $("lg-err").textContent = "Wrong email or password."; return; }
+  const out = $("lg-err");
+  out.style.color = "var(--danger)"; out.textContent = "";
+  let error;
+  try { ({ error } = await db.auth.signInWithPassword({ email: $("lg-email").value.trim(), password: $("lg-pass").value })); }
+  catch (e) { error = e; }
+  if (error) { console.warn("sign in", error); out.textContent = loginError(error); return; }
   $("login").style.display = "none"; startApp();
 }
 async function logout() {
@@ -1399,6 +1412,9 @@ const KEEP = {
   docs:      { table: "documents", select: "*", order: "doc_date", limit: 400 },
 };
 const OLDER_PAGE = 100;
+// A list to its end, however long it grows: a page at a time, and in an order that cannot
+// shift between two pages (the id last), so no row is skipped or read twice.
+const whole = (make) => allPages((a, b) => make().order("id").range(a, b));
 async function byIds(K, ids) {
   const rows = [];
   for (let i = 0; i < ids.length; i += 100) {
@@ -1410,7 +1426,7 @@ async function byIds(K, ids) {
 }
 async function recentAndOpen(key) {
   const K = KEEP[key];
-  const r = await db.from(K.table).select(K.select).order(K.order, { ascending: false }).limit(K.limit);
+  const r = await db.from(K.table).select(K.select).order(K.order, { ascending: false }).order("id").limit(K.limit);
   if (r.error) return r;
   const rows = r.data || [], have = new Set(rows.map((x) => x.id));
   const add = (list) => { for (const x of list || []) if (!have.has(x.id)) { have.add(x.id); rows.push(x); } };
@@ -1419,7 +1435,7 @@ async function recentAndOpen(key) {
     // a light pass over the few columns that say whether an older one is still open, then those in full
     const oldest = rows[rows.length - 1][K.order], ids = [];
     for (let at = 0; at < 50000; at += 1000) {
-      const l = await db.from(K.table).select(K.cols).lte(K.order, oldest).order(K.order, { ascending: false }).range(at, at + 999);
+      const l = await db.from(K.table).select(K.cols).lte(K.order, oldest).order(K.order, { ascending: false }).order("id").range(at, at + 999);
       if (l.error) break;
       ids.push(...(l.data || []).filter((x) => K.open(x) && !have.has(x.id)).map((x) => x.id));
       if ((l.data || []).length < 1000) break;
@@ -1439,7 +1455,7 @@ async function loadOlder(key) {
   if (loadingOlder || !K) return;
   loadingOlder = true;
   const page = state.olderPage[key] || 0, from = K.limit + page * OLDER_PAGE;
-  const r = await db.from(K.table).select(K.select).order(K.order, { ascending: false }).range(from, from + OLDER_PAGE - 1);
+  const r = await db.from(K.table).select(K.select).order(K.order, { ascending: false }).order("id").range(from, from + OLDER_PAGE - 1);
   loadingOlder = false;
   if (r.error) return toast(T("Could not load older ones", "Постарите не може да се вчитаат") + " — " + plainError(r.error));
   const have = new Set(state[key].map((x) => x.id)), fresh = (r.data || []).filter((x) => !have.has(x.id));
@@ -1467,26 +1483,17 @@ const LOADERS = {
   // A year and a bit, for a habit's record. Read a page at a time: the server
   // hands back at most a thousand rows per request, and a few daily habits
   // pass that in a year — the rest would be dropped without a word.
-  completions:{ need: () => true,               q: async () => {
-    const all = [];
-    for (let at = 0; at < 50000; at += 1000) {
-      const r = await db.from("task_completions").select("task_id, done_on, skipped")
-        .gte("done_on", backDays(400)).order("done_on", { ascending: false }).range(at, at + 999);
-      if (r.error) return r;
-      all.push(...(r.data || []));
-      if ((r.data || []).length < 1000) break;
-    }
-    return { data: all, error: null };
-  } },
+  completions:{ need: () => true,               q: () => whole(() => db.from("task_completions").select("task_id, done_on, skipped")
+    .gte("done_on", backDays(400)).order("done_on", { ascending: false })) },
   templates:  { need: () => true,               q: () => db.from("task_templates").select("*").order("name") },
-  tasks:      { need: () => true,               q: () => db.from("tasks").select("*").or(`done.eq.false,last_done.gte.${backDays(90)}`).order("due_time", { ascending: true, nullsFirst: false }) },
+  tasks:      { need: () => true,               q: () => whole(() => db.from("tasks").select("*").or(`done.eq.false,last_done.gte.${backDays(90)}`).order("due_time", { ascending: true, nullsFirst: false })) },
   stock:      { need: () => state.perm.elaks,   q: async () => {
-    const r = await db.from("article_stock").select("*").eq("active", true).order("name");
+    const r = await whole(() => db.from("article_stock").select("*").eq("active", true).order("name"));
     if (r.error) return r;
     // articles.cam_type and articles.mp arrive with migration 0008. The view
     // lists its columns one by one, so they come from the table, and until
     // they exist a camera's type and MP are only read from its name.
-    const x = await db.from("articles").select("id, cam_type, mp").eq("active", true);
+    const x = await whole(() => db.from("articles").select("id, cam_type, mp").eq("active", true));
     state.camCol = !x.error;
     if (!x.error) {
       const by = new Map((x.data || []).map((v) => [v.id, v]));
@@ -1494,7 +1501,7 @@ const LOADERS = {
     }
     return r;
   } },
-  clients:    { need: () => state.perm.elaks,   q: () => db.from("clients").select("*").order("name") },
+  clients:    { need: () => state.perm.elaks,   q: () => whole(() => db.from("clients").select("*").order("name")) },
   offers:     { need: () => state.perm.elaks,   q: () => recentAndOpen("offers") },
   cash:       { need: () => state.perm.elaks && seesCosts(), q: () => db.from("elaks_cash").select("*").order("created_at", { ascending: false }).limit(30) },
   // the latest payments, for the lists; an offer's balance comes from the total kept on it (offerPaid)
@@ -1504,21 +1511,23 @@ const LOADERS = {
     return r;
   } },
   purchases:  { need: () => state.perm.elaks && seesCosts(), q: () => recentAndOpen("purchases") },
-  installs:   { need: () => state.perm.elaks,   q: () => db.from("installations").select("*").order("warranty_until") },
-  sites:      { need: () => state.perm.elaks,   q: () => db.from("sites").select("*").eq("active", true).order("name") },
+  installs:   { need: () => state.perm.elaks,   q: () => whole(() => db.from("installations").select("*").order("warranty_until")) },
+  sites:      { need: () => state.perm.elaks,   q: () => whole(() => db.from("sites").select("*").eq("active", true).order("name")) },
   // camera plans: the list only — a plan's drawing and picture come when it is opened (migration 0013)
   planPhotos: { need: () => state.perm.elaks,   optional: true, q: () => db.from("coverage_plan_photos").select("plan_id, cam_id").limit(1) },
-  plans:      { need: () => state.perm.elaks,   optional: true, q: () => db.from("coverage_plans")
-    .select("id, client_id, offer_id, job_id, title, cams, in_offer, created_at, updated_at, plan->alarm").order("updated_at", { ascending: false }) },
+  plans:      { need: () => state.perm.elaks,   optional: true, q: () => whole(() => db.from("coverage_plans")
+    .select("id, client_id, offer_id, job_id, title, cams, in_offer, created_at, updated_at, plan->alarm").order("updated_at", { ascending: false })) },
   // the last half year, and any job still to do however old — or with no date at all
-  jobs:       { need: () => state.perm.elaks,   q: () => db.from("jobs").select("*")
-    .or(`scheduled_on.gte.${backDays(180)},scheduled_on.is.null,status.in.(scheduled,started)`).order("scheduled_on") },
+  jobs:       { need: () => state.perm.elaks,   q: () => whole(() => db.from("jobs").select("*")
+    .or(`scheduled_on.gte.${backDays(180)},scheduled_on.is.null,status.in.(scheduled,started)`).order("scheduled_on")) },
   invoices:   { need: () => state.perm.elaks,   q: () => recentAndOpen("invoices") },
   suppliers:  { need: () => state.perm.elaks,   q: () => db.from("suppliers").select("*").eq("active", true).order("name") },
   docs:       { need: () => state.perm.elaks,   q: () => recentAndOpen("docs") },
-  policies:   { need: () => state.perm.ins,     q: () => db.from("policies").select("*").eq("active", true).order("end_date", { nullsFirst: false }) },
-  polPays:    { need: () => state.perm.ins,     q: () => db.from("policy_payments").select("*").order("paid_on", { ascending: false }).limit(500) },
-  statements: { need: () => state.perm.ins,     q: () => db.from("statements").select("*").order("period", { ascending: false }).limit(120) },
+  policies:   { need: () => state.perm.ins,     q: () => whole(() => db.from("policies").select("*").eq("active", true).order("end_date", { nullsFirst: false })) },
+  // every payment: what a client still owes is the premium less all of them, and
+  // with the list cut at the newest 500 somebody who had paid came out owing
+  polPays:    { need: () => state.perm.ins,     q: () => whole(() => db.from("policy_payments").select("*").order("paid_on", { ascending: false })) },
+  statements: { need: () => state.perm.ins,     q: () => whole(() => db.from("statements").select("*").order("period", { ascending: false })) },
   cashTotal:  { need: () => state.perm.elaks && seesCosts(), q: () => db.from("elaks_cash_total").select("balance").maybeSingle(), scalar: true },
   apartments: { need: () => state.perm.apts,    q: () => db.from("apartments").select("*").eq("active", true).order("name") },
   feeds:      { need: () => state.perm.apts,    q: () => db.from("ical_feeds").select("*").order("source") },
@@ -1531,18 +1540,26 @@ const LOADERS = {
   // flat a payment came from and which account it went to
   oldStays:   { need: () => state.perm.apts,    q: () => allPages((a, b) => db.from("stays").select("id, apartment_id, source, account_id, guest_name")
     .lt("check_out", backMonths(24)).order("check_out").order("id").range(a, b)) },
-  expenses:   { need: () => state.perm.apts,    q: () => db.from("apt_expenses").select("*").gte("spent_on", backMonths(24)).order("spent_on", { ascending: false }) },
+  expenses:   { need: () => state.perm.apts,    q: () => whole(() => db.from("apt_expenses").select("*").gte("spent_on", backMonths(24)).order("spent_on", { ascending: false })) },
   aptCash:    { need: () => state.perm.apts,    q: () => db.from("apt_cash_total").select("balance").maybeSingle(), scalar: true },
-  stays:      { need: () => state.perm.apts,    q: () => db.from("stays").select("*, apartments(name)").gte("check_out", backMonths(24)).order("check_in", { ascending: false }) },
-  bills:      { need: () => state.perm.apts,    q: () => db.from("bills").select("*").gte("month", backMonths(24)) },
+  stays:      { need: () => state.perm.apts,    q: () => whole(() => db.from("stays").select("*, apartments(name)").gte("check_out", backMonths(24)).order("check_in", { ascending: false })) },
+  bills:      { need: () => state.perm.apts,    q: () => whole(() => db.from("bills").select("*").gte("month", backMonths(24)).order("month", { ascending: false })) },
+  // the bills and spending before those two years: an account holds all that ever came in less
+  // all that ever went out, so what is too old to list still has to be taken off
+  oldCosts:   { need: () => state.perm.apts,    q: async () => {
+    const [b, e] = await Promise.all([
+      whole(() => db.from("bills").select("apartment_id, account_id, amount").lt("month", backMonths(24))),
+      whole(() => db.from("apt_expenses").select("apartment_id, account_id, amount").lt("spent_on", backMonths(24)))]);
+    return b.error ? b : e.error ? e : { data: [...b.data, ...e.data], error: null };
+  } },
   // tenants and their rent — tables that only exist once migration 0006 has run
-  leases:     { need: () => state.perm.apts,    optional: true, q: () => db.from("leases").select("*").order("start_date", { ascending: false }) },
-  rentPays:   { need: () => state.perm.apts,    optional: true, q: () => db.from("rent_payments").select("*").gte("month", backMonths(30)).order("month", { ascending: false }) },
+  leases:     { need: () => state.perm.apts,    optional: true, q: () => whole(() => db.from("leases").select("*").order("start_date", { ascending: false })) },
+  rentPays:   { need: () => state.perm.apts,    optional: true, q: () => whole(() => db.from("rent_payments").select("*").order("month", { ascending: false })) },
   // Money: this person's own (the database hands over nothing else) — this year and last
   moneyCats:    { need: () => state.perm.money !== false, optional: true, q: () => db.from("money_categories").select("*").order("sort").order("name") },
   moneyRec:     { need: () => state.perm.money !== false, optional: true, q: () => db.from("money_recurring").select("*").order("day") },
   moneyEntries: { need: () => state.perm.money !== false, optional: true, q: () => allPages((a, b) => db.from("money_entries").select("*")
-    .gte("on_date", (new Date().getFullYear() - 1) + "-01-01").order("on_date", { ascending: false }).range(a, b)) },
+    .gte("on_date", (new Date().getFullYear() - 1) + "-01-01").order("on_date", { ascending: false }).order("id").range(a, b)) },
 };
 // a table the database does not have yet, as against a load that failed
 const missingTable = (e) => !!e && (e.code === "42P01" || e.code === "PGRST205" || /does not exist|schema cache/i.test(e.message || ""));
@@ -1637,8 +1654,8 @@ function dialog({ msg, ok, cancel, danger, input }) {
   });
 }
 // yes/no. Anything about deleting gets the red button.
-const ask = (msg, ok) => dialog({ msg, ok,
-  danger: /^(delete|remove|undo|stop|merge)/i.test(String(msg).trim()) });
+const DANGER = /^(delete|remove|undo|stop|merge|избриши|отстрани|поништи|запри|спои|да се (избриш|отстран|поништ|запр|спо))/i;
+const ask = (msg, ok) => dialog({ msg, ok, danger: DANGER.test(String(msg).trim()) });
 // just telling you something
 const say = (msg) => dialog({ msg, ok: T("OK", "Во ред"), cancel: false });
 // asking for a word
@@ -8232,80 +8249,113 @@ function insertPictures(zip, photos) {
   zip.file(relsPath, rels);
 }
 /* ---------- monthly report ---------- */
+// The month's own records, asked for by their dates. The lists on screen hold
+// the latest offers and purchases only, and a report added up from those said
+// 0 profit and 0 ДДВ for the months before them.
+async function monthRecords(mo) {
+  const [y, m] = mo.split("-").map(Number);
+  const from = `${mo}-01`, to = new Date(y, m, 1).toLocaleDateString("sv-SE");
+  // moments, not days: the month begins at midnight here, not in Greenwich
+  const at0 = new Date(y, m - 1, 1).toISOString(), at1 = new Date(y, m, 1).toISOString();
+  const q = {
+    pays: () => db.from("offer_payments").select("*").gte("paid_on", from).lt("paid_on", to).order("paid_on"),
+    cash: () => db.from("elaks_cash").select("amount").gte("created_at", at0).lt("created_at", at1),
+    movs: () => db.from("movements").select("article_id, qty").eq("type", "out").gte("created_at", at0).lt("created_at", at1),
+    settled: () => db.from("offers").select("*").gte("paid_at", from).lt("paid_at", to).order("paid_at"),
+    buys: () => db.from("purchases").select("*").gte("doc_date", from).lt("doc_date", to).order("doc_date"),
+    invs: () => db.from("invoices").select("*").gte("invoice_date", from).lt("invoice_date", to).order("invoice_date"),
+  };
+  const keys = Object.keys(q), out = { mo, failed: false };
+  const res = await Promise.all(keys.map((k) => whole(q[k]).catch((e) => ({ error: e }))));
+  keys.forEach((k, i) => { if (res[i].error) { console.error("report", k, res[i].error); out.failed = true; } out[k] = res[i].data || []; });
+  out.settled = out.settled.filter(offerSettled);
+  return out;
+}
+// ДДВ is owed for what was invoiced in the month, or — as this report used to
+// count it — for the jobs that were paid in it. The choice stays on this phone.
+const vatBy = () => { try { return localStorage.getItem("centrala_vat_by") === "paid" ? "paid" : "invoice"; } catch { return "invoice"; } };
+function setVatBy(v) {
+  try { localStorage.setItem("centrala_vat_by", v); } catch { /* this time only */ }
+  openReportSheet(state.repMonth);
+}
+// { net, vat } charged in the month, by one rule or the other
+function vatCharged(rec, by) {
+  if (by === "paid") return { net: sumBy(rec.settled, (o) => vatBreakdown(o.items).net), vat: sumBy(rec.settled, (o) => vatBreakdown(o.items).vat) };
+  const good = rec.invs.filter((i) => !i.cancelled);
+  return { net: sumBy(good, (i) => i.net), vat: sumBy(good, (i) => i.vat) };
+}
 let lastReport = null;
 async function openReportSheet(month) {
   if (!seesCosts()) return;
   const mo = month || state.repMonth || todayStr().slice(0, 7);
   state.repMonth = mo;
-  const [y, m] = mo.split("-").map(Number);
-  const from = `${mo}-01`, to = new Date(y, m, 1).toLocaleDateString("sv-SE");
-  let pays = [], cash = [], movs = [], failed = false;
-  try {
-    const [p, c, v] = await Promise.all([
-      db.from("offer_payments").select("*").gte("paid_on", from).lt("paid_on", to),
-      db.from("elaks_cash").select("amount").gte("created_at", from).lt("created_at", to),
-      db.from("movements").select("article_id, qty").eq("type", "out").gte("created_at", from).lt("created_at", to),
-    ]);
-    if (p.error || c.error || v.error) failed = true;
-    pays = p.data || []; cash = c.data || []; movs = v.data || [];
-  } catch (e) { failed = true; console.error(e); }
+  const label = monthName(mo) + " " + mo.slice(0, 4);
+  const head = `<h2>${T("Elaks — monthly report", "Елакс — месечен извештај")}</h2>
+    <div class="row" style="justify-content:center;gap:18px;margin:6px 0 10px">
+      <button class="chip" onclick="openReportSheet(shiftMonth('${mo}', -1))" aria-label="${T("Previous month", "Претходен месец")}">‹</button><b>${label}</b>
+      <button class="chip" onclick="openReportSheet(shiftMonth('${mo}', 1))" aria-label="${T("Next month", "Следен месец")}">›</button>
+    </div>`;
+  if (!lastReport || lastReport.mo !== mo) openSheet(head + SKEL(3));
+  const rec = await monthRecords(mo);
+  if (state.repMonth !== mo) return;                    // another month was asked for meanwhile
+  const { pays, cash, movs, settled, buys, invs, failed } = rec;
 
   const received = sumBy(pays, (r) => r.amount);
   const inCash = sumBy(pays.filter((r) => r.method === "cash"), (r) => r.amount);
   const cashIn = cash.reduce((s, e) => s + Math.max(0, parseFloat(e.amount) || 0), 0);
   const cashOut = cash.reduce((s, e) => s + Math.min(0, parseFloat(e.amount) || 0), 0);
-  const settled = state.offers.filter((o) => offerSettled(o) && (o.paid_at || "").slice(0, 7) === mo);
   const profit = settled.reduce((s, o) => s + profitOf(o.items).value, 0);
-  const vatOut = settled.reduce((s, o) => s + vatBreakdown(o.items).vat, 0);
-  const netOut = settled.reduce((s, o) => s + vatBreakdown(o.items).net, 0);
+  const by = vatBy(), { net: netOut, vat: vatOut } = vatCharged(rec, by);
   const agg = {};
   for (const mv of movs) agg[mv.article_id] = (agg[mv.article_id] || 0) + (parseFloat(mv.qty) || 0);
   const top = Object.entries(agg).map(([aid, q]) => {
     const a = state.stock.find((x) => x.id === aid);
-    return { name: a ? a.name : "(removed article)", qty: q, unit: a ? unitLbl(a.unit) : "" };
+    return { name: a ? a.name : T("(removed article)", "(отстранет артикл)"), qty: q, unit: a ? unitLbl(a.unit) : "" };
   }).sort((a, b) => b.qty - a.qty).slice(0, 8);
   const owed = state.offers.filter((o) => o.status === "accepted" && offerBalance(o) > 0.005);
-  const buys = state.purchases.filter((p) => (p.doc_date || "").slice(0, 7) === mo);
   const vatIn = buys.reduce((s, p) => s + purchaseTotals(p.items).vat, 0);
   const buySum = sumBy(buys, (p) => p.total);
-  const label = monthName(mo) + " " + mo.slice(0, 4);
-  lastReport = { mo, label, received, inCash, cashIn, cashOut, profit, settled, top, owed, vatOut, netOut, vatIn, buySum, buys };
+  const issued = invs.filter((i) => !i.cancelled).length;
+  lastReport = { mo, label, received, inCash, cashIn, cashOut, profit, settled, top, owed, vatOut, netOut, vatIn, buySum, buys, by, issued };
 
   const row = (l, v, colour) => `<div class="row bankrow"><span class="muted nw">${l}</span>
     <span class="mono"${colour ? ` style="color:${colour}"` : ""}>${v}</span></div>`;
-  openSheet(`
-    <h2>Elaks — monthly report</h2>
-    <div class="row" style="justify-content:center;gap:18px;margin:6px 0 10px">
-      <button class="chip" onclick="openReportSheet(shiftMonth('${mo}', -1))">‹</button><b>${label}</b>
-      <button class="chip" onclick="openReportSheet(shiftMonth('${mo}', 1))">›</button>
+  const due = vatOut - vatIn;
+  openSheet(`${head}
+    ${failed ? `<p class="muted" style="color:var(--danger)">${T("Some figures could not be loaded — check your connection.", "Некои бројки не можеа да се вчитаат — провери ја врската.")}</p>` : ""}
+    <div class="totalbar"><span>${T("Profit on jobs settled", "Заработка од затворени работи")}</span><span class="mono">${fmt(profit)} ден.</span></div>
+    <div class="sec">${T("Money received", "Примени пари")}</div>
+    ${row(T("Total received", "Вкупно примено"), fmt(received) + " ден.", "var(--personal)")}
+    ${row(T("of that in cash", "од тоа во кеш"), fmt(inCash) + " ден.")}
+    ${row(T("Jobs fully settled", "Целосно платени работи"), settled.length)}
+    <div class="sec">ДДВ</div>
+    <div class="chips wrap" style="margin-bottom:4px">
+      <button class="chip ${by === "invoice" ? "on" : ""}" onclick="setVatBy('invoice')">${T("Invoices issued", "Издадени фактури")}</button>
+      <button class="chip ${by === "paid" ? "on" : ""}" onclick="setVatBy('paid')">${T("Jobs paid", "Платени работи")}</button>
     </div>
-    ${failed ? '<p class="muted">Some figures could not be loaded — check your connection.</p>' : ""}
-    <div class="totalbar"><span>Profit on jobs settled</span><span class="mono">${fmt(profit)} ден.</span></div>
-    <div class="sec">Money received</div>
-    ${row("Total received", fmt(received) + " ден.", "var(--personal)")}
-    ${row("of that in cash", fmt(inCash) + " ден.")}
-    ${row("Jobs fully settled", settled.length)}
-    <div class="sec">ДДВ on settled jobs</div>
-    ${row("Base (основа)", fmt(netOut) + " ден.")}
-    ${row("ДДВ collected (output)", fmt(vatOut) + " ден.", "var(--amber)")}
-    ${row("ДДВ on purchases (input)", fmt(vatIn) + " ден.", "var(--personal)")}
-    ${row("ДДВ payable", fmt(vatOut - vatIn) + " ден.")}
-    <div class="sec">Bought this month</div>
-    ${row("Supplier bills", buys.length)}
-    ${row("Value", fmt(buySum) + " ден.")}
-    <div class="sec">Cash register</div>
-    ${row("In", "+" + fmt(cashIn) + " ден.", "var(--personal)")}
-    ${row("Out", "−" + fmt(Math.abs(cashOut)) + " ден.", "var(--danger)")}
-    ${row("Month result", fmt(cashIn + cashOut) + " ден.")}
-    <div class="sec">Most used articles</div>
+    <p class="muted" style="font-size:12.5px;margin:0 0 4px">${by === "invoice"
+      ? T(`Counted from the ${issued} invoice${issued === 1 ? "" : "s"} issued this month.`, `Се брои од фактурите издадени овој месец: ${issued}.`)
+      : T(`Counted from the ${settled.length} job${settled.length === 1 ? "" : "s"} paid in full this month.`, `Се брои од работите целосно платени овој месец: ${settled.length}.`)}</p>
+    ${row(T("Base", "Основа"), fmt(netOut) + " ден.")}
+    ${row(T("ДДВ charged", "Излезен ДДВ"), fmt(vatOut) + " ден.", "var(--amber)")}
+    ${row(T("ДДВ on purchases", "Влезен ДДВ од набавки"), fmt(vatIn) + " ден.", "var(--personal)")}
+    ${row(due >= 0 ? T("ДДВ to pay", "ДДВ за плаќање") : T("ДДВ to get back", "ДДВ за поврат"), fmt(Math.abs(due)) + " ден.")}
+    <div class="sec">${T("Bought this month", "Набавено овој месец")}</div>
+    ${row(T("Supplier bills", "Сметки од добавувачи"), buys.length)}
+    ${row(T("Value", "Вредност"), fmt(buySum) + " ден.")}
+    <div class="sec">${T("Cash register", "Каса")}</div>
+    ${row(T("In", "Влез"), "+" + fmt(cashIn) + " ден.", "var(--personal)")}
+    ${row(T("Out", "Излез"), "−" + fmt(Math.abs(cashOut)) + " ден.", "var(--danger)")}
+    ${row(T("Month result", "Резултат за месецот"), fmt(cashIn + cashOut) + " ден.")}
+    <div class="sec">${T("Most used articles", "Најкористени артикли")}</div>
     ${top.length ? top.map((t) => `<div class="mov"><span>${esc(t.name)}</span>
-        <span class="mono">${fmt(t.qty)} ${t.unit}</span></div>`).join("") : '<p class="muted">Nothing left stock this month.</p>'}
-    <div class="sec">Outstanding (all time)</div>
+        <span class="mono">${fmt(t.qty)} ${t.unit}</span></div>`).join("") : `<p class="muted">${T("Nothing left stock this month.", "Ништо не излегло од магацин овој месец.")}</p>`}
+    <div class="sec">${T("Outstanding (all time)", "Неплатено (вкупно)")}</div>
     ${owed.length ? owed.map((o) => `<div class="mov tapp" role="button" tabindex="0" onclick="openOfferSheet('${o.id}')">
-        <span>${o.number} · ${esc((state.clients.find((c) => c.id === o.client_id) || {}).name || "no client")}</span>
+        <span>${o.number} · ${esc((state.clients.find((c) => c.id === o.client_id) || {}).name || T("no client", "без клиент"))}</span>
         <span class="mono" style="color:var(--amber)">${fmt(offerBalance(o))} ден. ›</span></div>`).join("")
-      : '<p class="muted">Everything accepted has been paid.</p>'}
-    <button class="btn ghost" onclick="printReport()">Save as PDF</button>
+      : `<p class="muted">${T("Everything accepted has been paid.", "Сè прифатено е платено.")}</p>`}
+    <button class="btn" onclick="printReport()">${T("Save as PDF", "Зачувај како PDF")}</button>
   `);
 }
 function shiftMonth(mo, dir) {
@@ -8323,10 +8373,10 @@ async function printReport() {
       <tr><th>Примено вкупно</th><td class="r">${fmt(r.received)} ден.</td></tr>
       <tr><th>Од тоа во кеш</th><td class="r">${fmt(r.inCash)} ден.</td></tr>
       <tr><th>Завршени и платени понуди</th><td class="r">${r.settled.length}</td></tr>
-      <tr><th>Основа (без ДДВ)</th><td class="r">${fmt(r.netOut)} ден.</td></tr>
+      <tr><th>Основа без ДДВ (${r.by === "invoice" ? `издадени фактури: ${r.issued}` : `платени работи: ${r.settled.length}`})</th><td class="r">${fmt(r.netOut)} ден.</td></tr>
       <tr><th>Пресметан ДДВ (излезен)</th><td class="r">${fmt(r.vatOut)} ден.</td></tr>
       <tr><th>Влезен ДДВ од набавки</th><td class="r">${fmt(r.vatIn)} ден.</td></tr>
-      <tr><th>ДДВ за плаќање</th><td class="r">${fmt(r.vatOut - r.vatIn)} ден.</td></tr>
+      <tr><th>${r.vatOut - r.vatIn >= 0 ? "ДДВ за плаќање" : "ДДВ за поврат"}</th><td class="r">${fmt(Math.abs(r.vatOut - r.vatIn))} ден.</td></tr>
       <tr><th>Набавки</th><td class="r">${fmt(r.buySum)} ден.</td></tr>
       <tr><th>Каса — влез</th><td class="r">${fmt(r.cashIn)} ден.</td></tr>
       <tr><th>Каса — излез</th><td class="r">${fmt(Math.abs(r.cashOut))} ден.</td></tr>
@@ -9369,7 +9419,7 @@ function openStmtSheet(id) {
         ? T("Mark as paid to the insurer", "Означи како платено")
         : T("Mark commission as received", "Означи дека провизијата е примена")}</button>`
       : `<button class="btn ghost" onclick="unsettleStatement('${s.id}')">${T("Not settled after all", "Сепак не е платено")}</button>`}
-    <button class="btn ghost" onclick="printSettlementList(stmtPolicies(state.statements.find(x=>x.id==='${s.id}')), '${esc(s.insurer).replace(/'/g, "\\'")}', '${s.paid_on || s.due_date || todayStr()}')">
+    <button class="btn ghost" onclick="printSettlementList(stmtPolicies(state.statements.find(x=>x.id==='${s.id}')), '${jsArg(s.insurer)}', '${s.paid_on || s.due_date || todayStr()}')">
       ${T("Print the list for them", "Печати ја спецификацијата")}</button>
     <div class="sec">${T("Policies on this statement", "Полиси на изводот")}</div>
     ${pols.map((p) => `<div class="mov tapp" role="button" tabindex="0" onclick="openPolicySheet('${p.id}')">
@@ -10778,7 +10828,7 @@ function renderSettings() {
         "openSetSheet('aikey')")
     + row("&#128220;", "Activity", T("Who added what, across the app", "Кој што додал, низ целата апликација"), "openSetSheet('activity')")
     + row("&#128101;", "Team", `${(state.team || []).length} ${T((state.team || []).length === 1 ? "person" : "people", (state.team || []).length === 1 ? "лице" : "лица")} ${T("with access", "со пристап")}`, "openSetSheet('team')")
-    + row("&#128190;", "Backup", T("Download everything as one file", "Преземи сè во една датотека"), "openSetSheet('backup')");
+    + row("&#128190;", "Backup", keptBackupAt() ? T("Last one ", "Последна ") + dmy(keptBackupAt()) : T("Download everything as one file", "Преземи сè во една датотека"), "openSetSheet('backup')");
 
   html += '<div class="setgrp">App</div>'
     + row("&#127760;", "Language / Јазик", langMk() ? "Македонски" : "English", "openSetSheet('lang')")
@@ -10869,14 +10919,17 @@ function openSetSheet(kind) {
         "Најавите се создаваат во Supabase → Authentication. Лицето се појавува тука по првата најава — потоа дозволи што да гледа.")}</p>`);
     loadTeam();
   } else if (kind === "backup") {
-    openSheet(`<h2>Backup</h2>
-      <button class="btn" onclick="backupJson()">Download full backup</button>
+    openSheet(`<h2>${T("Backup", "Резервна копија")}</h2>
+      ${keptBackupAt() ? `<p class="muted">${T("Last one from this phone", "Последна од овој телефон")}: ${dmy(keptBackupAt())}</p>` : ""}
+      <button class="btn" onclick="backupJson()">${T("Download full backup", "Преземи резервна копија")}</button>
       <input type="file" accept="application/json,.json" id="restore-file" style="display:none" onchange="restoreJson(this)">
-      <button class="btn ghost" onclick="$('restore-file').click()">Restore from a backup file…</button>
-      <p class="muted" style="font-size:12.5px">Restoring adds back anything missing and updates anything that changed. It never deletes what is already there, so it is safe to run against a working database.</p>
+      <button class="btn ghost" onclick="$('restore-file').click()">${T("Restore from a backup file…", "Врати од резервна копија…")}</button>
       <p class="muted" style="font-size:12.5px">${T(
-        "Everything you have typed: tasks, articles, offers, purchases, clients, suppliers, guests, bills, policies, payments, equipment and documents. Pictures and scans are NOT included — they would make the file too large to be reliable. Worth doing once a month, kept somewhere other than your phone.",
-        "Сè што си внел: задачи, артикли, понуди, набавки, клиенти, добавувачи, гости, сметки, полиси, уплати, опрема и документи. Сликите и скенираните документи НЕ се вклучени — датотеката би била преголема. Вреди еднаш месечно, зачувано надвор од телефонот.")}</p>`);
+        "Restoring adds back anything missing and updates anything that changed. It never deletes what is already there.",
+        "Враќањето го додава тоа што недостига и го ажурира тоа што се сменило. Никогаш не брише ништо.")}</p>
+      <p class="muted" style="font-size:12.5px">${T(
+        "The file holds everything you have typed: tasks, clients and their sites, articles, offers, jobs, invoices, purchases, plans, guests, rent, bills, policies, payments and your own Money. Pictures and scans are NOT included — they would make the file too large to be reliable. Worth doing once a month, kept somewhere other than your phone.",
+        "Во датотеката е сè што си внел: задачи, клиенти и нивни локации, артикли, понуди, работи, фактури, набавки, планови, гости, кирија, сметки, полиси, уплати и твоите Пари. Сликите и скенираните документи НЕ се вклучени — датотеката би била преголема. Вреди еднаш месечно, зачувано надвор од телефонот.")}</p>`);
   } else if (kind === "aikey") {
     const on = setting("ai_key_set", "") === "yes";
     openSheet(`<h2>Document reading</h2>
@@ -10920,17 +10973,91 @@ function openSetSheet(kind) {
   }
 }
 
-// The key goes into a table the app can write but never read: there is no
-// select policy on it, so only the server (service role) can fetch it.
-// Putting a backup back. Order matters: a stay needs its apartment to exist
-// first, an offer needs its client, and so on.
-// parents before children, or the foreign keys reject the rows
-const RESTORE_ORDER = ["app_settings", "user_roles", "team_members", "accounts", "suppliers",
-  "clients", "apartments", "articles", "statements",
-  "offers", "purchases", "stays", "bills", "policies",
-  "tasks", "task_templates", "task_completions", "ical_feeds",
-  "documents", "installations", "movements", "article_prices", "offer_payments",
-  "policy_payments", "elaks_cash"];
+/* ---------- the backup ----------
+   Every table that holds something typed, read to its last row. They stand
+   parents before children, because Restore writes them in this order and the
+   database refuses a booking whose flat, or whose calendar, is not there yet.
+   A table made by a new migration has to be added here too: what is not on
+   this list is not in anybody's backup.
+   [table, its name on screen, its key, what to read it by first] */
+const BACKUP = [
+  ["app_settings", ["Settings", "Поставки"], "key"],
+  ["user_roles", ["Who sees what", "Кој што гледа"], "user_id"],
+  ["accounts", ["Accounts", "Сметки за пари"]],
+  ["suppliers", ["Suppliers", "Добавувачи"]],
+  ["clients", ["Clients", "Клиенти"]],
+  ["sites", ["Client sites", "Локации"]],
+  ["articles", ["Articles", "Артикли"]],
+  ["offers", ["Offers", "Понуди"]],
+  ["jobs", ["Jobs", "Работи"]],
+  ["invoices", ["Invoices", "Фактури"]],
+  ["purchases", ["Purchases", "Набавки"]],
+  ["article_prices", ["Buying prices", "Набавни цени"]],
+  ["movements", ["Stock movements", "Движења на залиха"]],
+  ["offer_payments", ["Payments on offers", "Уплати на понуди"]],
+  ["elaks_cash", ["Cash register", "Каса"]],
+  ["installations", ["Installed equipment", "Вградена опрема"]],
+  ["documents", ["Documents", "Документи"]],
+  ["coverage_plans", ["Camera and alarm plans", "Планови на камери и аларм"]],
+  ["apartments", ["Apartments", "Станови"]],
+  ["ical_feeds", ["Booking calendars", "Календари за резервации"]],
+  ["stays", ["Bookings", "Резервации"]],
+  ["stay_payments", ["Guest payments", "Уплати од гости"]],
+  ["leases", ["Tenants", "Закупци"]],
+  ["rent_payments", ["Rent received", "Примена кирија"]],
+  ["bills", ["Bills", "Сметки"]],
+  ["apt_expenses", ["Apartment expenses", "Трошоци за станови"]],
+  ["statements", ["Insurer statements", "Пресметки со осигурители"]],
+  // a renewal names the policy before it, so the older ones go first
+  ["policies", ["Policies", "Полиси"], "id", "created_at"],
+  ["policy_payments", ["Policy payments", "Уплати за полиси"]],
+  ["tasks", ["Tasks", "Задачи"]],
+  ["task_templates", ["Checklist templates", "Шаблони за листи"]],
+  ["task_completions", ["Finished tasks", "Завршени задачи"]],
+  ["money_categories", ["Money: categories", "Пари: категории"]],
+  ["money_recurring", ["Money: every month", "Пари: секој месец"]],
+  ["money_entries", ["Money: entries", "Пари: ставки"]],
+];
+const bkName = (t) => { const b = BACKUP.find((x) => x[0] === t); return b ? T(...b[1]) : t.replace(/_/g, " "); };
+const keptBackupAt = () => { try { return localStorage.getItem("centrala_backup_at") || ""; } catch { return ""; } };
+
+async function backupJson() {
+  if (offlineNow()) return toast(T("A backup needs a signal", "За резервна копија треба сигнал"));
+  openSheet(`<h2>${T("Preparing the backup…", "Се подготвува резервната копија…")}</h2>
+    <p class="muted" id="bk-now"></p><div class="skel"></div><div class="skel"></div>`);
+  const out = { app: "Centrala", version: 2, exported_at: new Date().toISOString(), data: {} }, bad = [];
+  for (const [t, name, key = "id", by] of BACKUP) {
+    if ($("bk-now")) $("bk-now").textContent = T(...name);
+    let r;
+    try {
+      r = await allPages((a, b) => { let q = db.from(t).select("*"); if (by) q = q.order(by); return q.order(key).range(a, b); });
+    } catch (e) { r = { error: e }; }
+    // a table its migration has not made yet holds nothing to keep; any other failure is said
+    if (r.error) { if (!missingTable(r.error)) { console.error("backup", t, r.error); bad.push(t); } continue; }
+    out.data[t] = r.data;
+  }
+  // photos are deliberately excluded: they are large, and a backup that fails
+  // when you need it is worse than one that leaves images behind
+  const blob = new Blob([JSON.stringify(out)], { type: "application/json" }), file = "centrala-backup-" + todayStr() + ".json";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = file;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  if (!bad.length) try { localStorage.setItem("centrala_backup_at", todayStr()); } catch { /* only the date is lost */ }
+  renderSettings();
+  const got = BACKUP.map(([t]) => t).filter((t) => (out.data[t] || []).length);
+  openSheet(`<h2>${bad.length ? T("The backup is not complete", "Резервната копија не е целосна") : T("Backup downloaded", "Резервната копија е преземена")}</h2>
+    <p class="muted">${esc(file)} · ${blob.size > 1048576 ? (blob.size / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(blob.size / 1024)) + " KB"}</p>
+    ${bad.length ? `<div class="card" style="border-color:var(--danger)"><b style="color:var(--danger)">${T("Could not be read, so not in the file", "Не можеше да се прочита, па не е во датотеката")}</b>
+      <p style="margin:4px 0 0">${bad.map(bkName).map(esc).join(", ")}</p>
+      <button class="btn amber" style="margin-top:10px" onclick="backupJson()">${T("Try again", "Обиди се пак")}</button></div>` : ""}
+    <div class="sec">${T("In the file", "Во датотеката")}</div>
+    ${got.map((t) => `<div class="mov"><span>${esc(bkName(t))}</span><span class="mono">${out.data[t].length}</span></div>`).join("")}
+    <p class="muted" style="font-size:12.5px;margin-top:10px">${T(
+      "Pictures and scans are not in it. Keep the file somewhere other than this phone — it opens your clients' data, so not where others can reach it.",
+      "Сликите и скенираните документи не се внатре. Чувај ја датотеката надвор од овој телефон — внатре се податоците на клиентите, па не каде што други можат да ја отворат.")}</p>
+    <button class="btn" onclick="closeSheet()">${T("Done", "Готово")}</button>`);
+}
 
 function restoreJson(input) {
   const f = input.files && input.files[0];
@@ -10939,35 +11066,44 @@ function restoreJson(input) {
   const fr = new FileReader();
   fr.onload = async () => {
     let file;
-    try { file = JSON.parse(fr.result); } catch { return say("That file is not a Centrala backup."); }
+    try { file = JSON.parse(fr.result); } catch { return say(T("That file is not a Centrala backup.", "Таа датотека не е резервна копија од Centrala.")); }
     const data = file.data || file;              // the export nests tables under "data"
-    const tables = RESTORE_ORDER.filter((t) => Array.isArray(data[t]) && data[t].length);
-    if (!tables.length) return say("Nothing to restore — the file has no records in it.");
-    const summary = tables.map((t) => `· ${t.replace(/_/g, " ")}: ${data[t].length}`).join("\n");
-    if (!await ask(`Restore this backup?\n\n${summary}\n\nExisting records with the same id are updated; nothing is deleted.`)) return;
-    openSheet('<h2>Restoring…</h2><div class="skel"></div><div class="skel"></div>');
+    const tables = BACKUP.filter(([t]) => Array.isArray(data[t]) && data[t].length);
+    if (!tables.length) return say(T("Nothing to restore — the file has no records in it.", "Нема што да се врати — во датотеката нема записи."));
+    const summary = tables.map(([t]) => `· ${bkName(t)}: ${data[t].length}`).join("\n");
+    if (!await ask(T(`Restore this backup?\n\n${summary}\n\nExisting records with the same id are updated; nothing is deleted.`,
+      `Да се врати оваа резервна копија?\n\n${summary}\n\nПостојните записи се ажурираат; ништо не се брише.`), T("Restore", "Врати"))) return;
+    openSheet(`<h2>${T("Restoring…", "Се враќа…")}</h2><p class="muted" id="bk-now"></p><div class="skel"></div><div class="skel"></div>`);
     const done = [], failed = [];
-    for (const t of tables) {
+    for (const [t, , key = "id"] of tables) {
+      if ($("bk-now")) $("bk-now").textContent = bkName(t);
       try {
-        // in batches, so one large table cannot time out the whole restore
-        for (let i = 0; i < data[t].length; i += 200) {
-          const chunk = data[t].slice(i, i + 200);
-          const { error } = await db.from(t).upsert(chunk, { onConflict: t === "app_settings" ? "key" : "id" });
-          if (error) throw error;
+        // Who sees what: a person's row is made by their own first sign-in, and can only be changed here
+        if (t === "user_roles") {
+          for (const { user_id, ...set } of data[t]) {
+            const { error } = await db.from(t).update(set).eq("user_id", user_id);
+            if (error) throw error;
+          }
+        } else {
+          // in batches, so one large table cannot time out the whole restore
+          for (let i = 0; i < data[t].length; i += 200) {
+            const { error } = await db.from(t).upsert(data[t].slice(i, i + 200), { onConflict: key });
+            if (error) throw error;
+          }
         }
-        done.push(`${t.replace(/_/g, " ")}: ${data[t].length}`);
+        done.push([bkName(t), data[t].length]);
       } catch (e) {
         console.error("restore", t, e);
-        failed.push(`${t.replace(/_/g, " ")} — ${e.message || "failed"}`);
+        failed.push([bkName(t), plainError(e)]);
       }
     }
     await refreshAll();
-    openSheet(`<h2>Restore finished</h2>
-      ${done.length ? '<div class="sec">Put back</div>' + done.map((d) => `<div class="mov"><span>${esc(d)}</span><span class="hok">✓</span></div>`).join("") : ""}
-      ${failed.length ? '<div class="sec" style="color:var(--danger)">Could not restore</div>'
-        + failed.map((d) => `<div class="mov"><span>${esc(d)}</span></div>`).join("")
-        + '<p class="muted" style="font-size:12.5px">Usually a table that no longer has the same columns. The rest went in.</p>' : ""}
-      <button class="btn" onclick="closeSheet();render()">Done</button>`);
+    openSheet(`<h2>${T("Restore finished", "Враќањето заврши")}</h2>
+      ${done.length ? `<div class="sec">${T("Put back", "Вратено")}</div>` + done.map(([n, c]) => `<div class="mov"><span>${esc(n)}</span><span class="hok">${c} ✓</span></div>`).join("") : ""}
+      ${failed.length ? `<div class="sec" style="color:var(--danger)">${T("Could not restore", "Не можеше да се врати")}</div>`
+        + failed.map(([n, why]) => `<div class="mov"><span>${esc(n)} — ${esc(why)}</span></div>`).join("")
+        + `<p class="muted" style="font-size:12.5px">${T("The rest went in.", "Останатото е вратено.")}</p>` : ""}
+      <button class="btn" onclick="closeSheet();render()">${T("Done", "Готово")}</button>`);
   };
   fr.readAsText(f);
 }
@@ -11091,34 +11227,6 @@ async function saveBillsDay() {
   const d = Math.min(28, Math.max(1, parseInt($("bills-day").value) || 5));
   try { await dbq(db.from("app_settings").upsert({ key: "bills_day", value: String(d) }, { onConflict: "key" }), "Not saved"); } catch { return; }
   toast("Saved");
-}
-async function backupJson() {
-  toast("Preparing backup…");
-  // photos are deliberately excluded: they are large, and a backup that fails
-  // when you need it is worse than one that leaves images behind
-  const tables = ["app_settings", "user_roles", "team_members", "accounts", "suppliers",
-                  "clients", "apartments", "articles", "statements",
-                  "tasks", "task_completions", "task_templates",
-                  "offers", "offer_payments", "purchases", "movements", "article_prices",
-                  "installations", "documents",
-                  "policies", "policy_payments",
-                  "stays", "bills", "ical_feeds", "elaks_cash"];
-  const out = { app: "Centrala", version: 1, exported_at: new Date().toISOString(), data: {} };
-  const missed = [];
-  for (const t of tables) {
-    try {
-      const { data, error } = await db.from(t).select("*");
-      if (error) { missed.push(t); continue; }
-      out.data[t] = data || [];
-    } catch { missed.push(t); }
-  }
-  const blob = new Blob([JSON.stringify(out)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "centrala-backup-" + todayStr() + ".json";
-  document.body.appendChild(a); a.click();
-  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
-  toast(missed.length ? "Backup saved (skipped: " + missed.join(", ") + ")" : "Backup downloaded");
 }
 async function saveDigestHour() {
   try { await dbq(db.from("app_settings").update({ value: $("digest-hour").value }).eq("key", "digest_hour"), "Not saved"); } catch { return; }
@@ -11397,6 +11505,11 @@ function accountBalances(aptId) {
     const id = e.account_id || accountFor(e);
     if (id) bal[id] = (bal[id] || 0) - (parseFloat(e.amount) || 0);
   }
+  for (const c of (state.oldCosts || [])) {
+    if (!mine(c)) continue;
+    const id = accountFor(c);
+    if (id) bal[id] = (bal[id] || 0) - (parseFloat(c.amount) || 0);
+  }
   // what each flat had in each account before what is recorded here
   for (const f of state.apartments.filter((a) => !aptId || a.id === aptId))
     for (const a of state.accounts) { const v = flatOpening(f, a.id); if (v) bal[a.id] = (bal[a.id] || 0) + v; }
@@ -11424,6 +11537,16 @@ function aptCardToggle() {
   try { localStorage.setItem("centrala_aptcard", aptCardOpen() ? "shut" : "open"); } catch { /* this time only */ }
   renderApt();
 }
+// What a month leaves: after the platforms and the cleaner, the bills and the one-off spending. One
+// flat's, or every flat's on screen. Home and Apartments both ask here — Home used to leave out
+// the spending and what the platforms keep, and said more than the flats' own pages.
+function aptMonth(m, flat) {
+  const mine = (r, d) => (!flat || r.apartment_id === flat) && String(d || "").slice(0, 7) === m;
+  const inc = sumBy(state.stays.filter((s) => mine(s, s.check_in)), stayNet) + rentEarned(m, flat);
+  const bil = sumBy(state.bills.filter((b) => mine(b, b.month)), (b) => b.amount);
+  const exp = sumBy((state.expenses || []).filter((e) => mine(e, e.spent_on)), (e) => e.amount);
+  return { inc, bil, exp, net: inc - bil - exp };
+}
 function renderApt() {
   // always one flat: the one chosen before, else the first — also when the
   // one chosen before has since been put away or taken off
@@ -11434,13 +11557,10 @@ function renderApt() {
   const stays = state.stays.filter(inF), bills = state.bills.filter(inF), exps = (state.expenses || []).filter(inF);
   const curM = new Date().getFullYear() + "-" + String(new Date().getMonth() + 1).padStart(2, "0");
   const yr = String(new Date().getFullYear());
-  const inM = (d, m) => (d || "").slice(0, 7) === m;
   // what the month earned after the platform and the cleaner, not before
-  const staysM = stays.filter((s) => inM(s.check_in, curM));
+  const { inc: incM, bil: bilM, exp: expM } = aptMonth(curM, flat);
   const staysY = stays.filter((s) => (s.check_in || "").slice(0, 4) === yr);
   // a flat let by the month earns its rent for each month, as a booking earns its price
-  const incM = sumBy(staysM, stayNet) + rentEarned(curM, flat);
-  const expM = sumBy(exps.filter((e) => inM(e.spent_on, curM)), (e) => e.amount);
   const expY = sumBy(exps.filter((e) => (e.spent_on || "").slice(0, 4) === yr), (e) => e.amount);
   const incY = sumBy(staysY, stayNet)
     + Array.from({ length: Number(curM.slice(5, 7)) }, (_, i) => rentEarned(`${yr}-${p2(i + 1)}`, flat)).reduce((a, b) => a + b, 0);
@@ -11450,7 +11570,7 @@ function renderApt() {
   const rents = (state.rentPays || []).filter(inF);
   const recAll = sumBy(pays, (p) => p.amount) + sumBy(rents, (p) => p.amount);
   const openAll = sumBy(state.apartments.filter((a) => !flat || a.id === flat), (a) => a.opening_balance);
-  const bilAll = sumBy(bills, (b) => b.amount);
+  const bilAll = sumBy(bills, (b) => b.amount) + sumBy((state.oldCosts || []).filter(inF), (c) => c.amount);
   const expAll = sumBy(exps, (e) => e.amount);
   // the view sums the full history; the local figure is the fallback if it is missing
   // apt_cash_total sums the whole history in one figure, which is not this
@@ -11464,7 +11584,6 @@ function renderApt() {
   const later = sumBy(stays.filter((s) => !staySettled(s) && !stayStarted(s)), stayBalance);
   // bookings the calendars brought in with no price on them yet
   const noPrice = stays.filter(stayUnpriced);
-  const bilM = sumBy(bills.filter((b) => inM(b.month, curM)), (b) => b.amount);
   const bilY = sumBy(bills.filter((b) => (b.month || "").slice(0, 4) === yr), (b) => b.amount);
   const occ = occupiedTonight();
   const bal = accountBalances(flat);
@@ -11841,7 +11960,7 @@ function openCodes(aptId) {
   const a = state.apartments.find((x) => x.id === aptId);
   if (!a) return;
   const row = (label, val) => val
-    ? `<div class="mov" role="button" tabindex="0" onclick="copyText('${String(val).replace(/'/g, "\\'")}')">
+    ? `<div class="mov" role="button" tabindex="0" onclick="copyText('${jsArg(val)}')">
          <span class="muted">${label}</span>
          <span><b class="mono">${esc(val)}</b> <span class="muted">${T("copy", "копирај")}</span></span></div>`
     : "";
@@ -11854,7 +11973,7 @@ function openCodes(aptId) {
       ${row(T("Wi-Fi password", "Wi-Fi лозинка"), a.wifi_pass)}
     </div>
     ${a.access_note ? `<p class="muted">${esc(a.access_note)}</p>` : ""}
-    <button class="btn ghost" onclick="copyText(\`${T("Wi-Fi", "Wi-Fi")}: ${esc(a.wifi_name || "")} / ${esc(a.wifi_pass || "")}\`)">
+    <button class="btn ghost" onclick="copyText('${jsArg(`Wi-Fi: ${a.wifi_name || ""} / ${a.wifi_pass || ""}`)}')">
       ${T("Copy Wi-Fi for the guest", "Копирај Wi-Fi за гостинот")}</button>`
     : `<p class="muted">${T("No codes saved yet.", "Сè уште нема зачувани кодови.")}</p>`}
     <button class="btn ghost" onclick="closeSheet();openAptSheet('${a.id}')">${T("Edit apartment", "Уреди стан")}</button>`);
@@ -12870,7 +12989,7 @@ function applyAptHiding(keys) {
     state.oldStays = (state.oldStays || []).filter(keep);
   }
   if (keys.includes("apartments")) state.apartments = state.apartments.filter((a) => !hid.has(a.id));
-  for (const k of ["bills", "expenses", "feeds", "leases", "rentPays"]) if (keys.includes(k)) state[k] = (state[k] || []).filter(keep);
+  for (const k of ["bills", "expenses", "oldCosts", "feeds", "leases", "rentPays"]) if (keys.includes(k)) state[k] = (state[k] || []).filter(keep);
   if (keys.includes("stayPays")) state.stayPays = state.stayPays.filter((p) => !(state.hiddenStays || new Set()).has(p.stay_id));
   if (keys.includes("tasks")) state.tasks = state.tasks.filter((t) => (!t.apartment_id || !hid.has(t.apartment_id))
     && (!t.stay_id || !(state.hiddenStays || new Set()).has(t.stay_id)));
@@ -13753,8 +13872,6 @@ function renderHome() {
     const need = sumBy(state.apartments, (a) => billTypesFor(a).length);
     const unpaid = Math.max(0, need - paidN);
     const rentLateN = (state.leases || []).filter((l) => rentLate(l, curM)).length;
-    const inc = sumBy(state.stays.filter((s) => (s.check_in || "").slice(0, 7) === curM), (s) => s.amount) + rentEarned(curM);
-    const bil = sumBy(state.bills.filter((b) => (b.month || "").slice(0, 7) === curM), (b) => b.amount);
     const out = state.stays.filter((s) => s.check_out === today).length;
     const inn = state.stays.filter((s) => s.check_in === today && !s.arrived_at).length;
     html += `<div class="hcard" role="button" tabindex="0" onclick="state.aptView='stays';tab('apt')">
@@ -13765,7 +13882,7 @@ function renderHome() {
         <b class="${unpaid ? "hflag" : "hok"}">${unpaid ? unpaid + " " + T("unpaid", "неплатени") : T("all paid", "сите платени")}</b></div>
       ${rentLateN ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();homeAptGo('rent')"><span>${T("Rent", "Кирија")} · ${monthName(curM)}</span>
         <b class="hflag">${rentLateN} ${T("late", "доцни")}</b></div>` : ""}
-      <div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.aptView='apartments';tab('apt')"><span>Net this month</span><b>${fmt(inc - bil)} ден.</b></div>
+      <div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.aptView='apartments';tab('apt')"><span>${T("This month, after costs", "Овој месец, по трошоци")}</span><b>${fmt(aptMonth(curM).net)} ден.</b></div>
     </div>`;
   }
   if (state.perm.money !== false && moneyReady() && ((state.moneyEntries || []).length || (state.moneyRec || []).length)) {
@@ -15178,13 +15295,14 @@ function invoiceDocHtml(i) {
   const c = state.clients.find((x) => x.id === i.client_id) || {};
   const co = (k) => esc(setting(k, ""));
   const rows = (i.items || []).map((it, n) => {
-    const gross = (it.qty || 0) * (it.price || 0);
-    const rate = it.vat ?? it.vat_rate ?? 18;
+    // the same sum as the total under it: metres used for what is sold by the metre, and work
+    // priced as a whole has no quantity — both used to print as 0
+    const gross = itemTotal(it) || 0, rate = itemVat(it);
     const net = netOf(gross, rate);
     return `<tr>
       <td class="c">${n + 1}</td>
       <td>${esc(it.name)}</td>
-      <td class="c">${it.qty ? fmt(it.qty) : ""}</td>
+      <td class="c">${it.unit === "m" ? (metred(it) ? fmt(it.consumed) + " м" : "") : !it.free && it.qty ? fmt(it.qty) : ""}</td>
       <td class="r">${fmt(netOf(it.price || 0, rate))}</td>
       <td class="c">${rate}%</td>
       <td class="r">${fmt(net)}</td>
@@ -15450,7 +15568,7 @@ function openInvoiceSheet(id) {
 
     <div class="sec">${T("Lines", "Ставки")}</div>
     ${(i.items || []).map((it, n) => `<div class="mov"><span>${n + 1}. ${esc(it.name)}${
-      it.qty ? ` × ${fmt(it.qty)}` : ""}</span><span class="mono">${fmt((it.qty || 0) * (it.price || 0))}</span></div>`).join("")}
+      it.unit === "m" ? (metred(it) ? ` × ${fmt(it.consumed)} m` : "") : !it.free && it.qty ? ` × ${fmt(it.qty)}` : ""}</span><span class="mono">${fmt(itemTotal(it) || 0)}</span></div>`).join("")}
 
     <button class="btn" onclick="printInvoice('${i.id}')">${T("Print / Save as PDF", "Печати / Зачувај PDF")}</button>
     ${!i.cancelled ? `<button class="btn ghost" onclick="messageInvoice('${i.id}')">${ICON.share}${
@@ -16050,7 +16168,7 @@ function openSiteSheet(id, clientId) {
   const cid = s.client_id || clientId || "";
   const age = id ? hddAge(s) : null;
   const copyRow = (label, val) => val
-    ? `<div class="mov tapp" role="button" tabindex="0" onclick="copyText('${String(val).replace(/'/g, "\\'")}')">
+    ? `<div class="mov tapp" role="button" tabindex="0" onclick="copyText('${jsArg(val)}')">
          <span class="muted">${label}</span>
          <span><b class="mono">${esc(val)}</b> <span class="muted">${T("copy", "копирај")}</span></span></div>`
     : "";
@@ -16299,12 +16417,14 @@ async function exportCsv(kind) {
       .concat(state.stock.map((a) => [a.name, a.code, a.category, a.unit, a.stock, a.min_stock, a.purchase_price, a.sell_price, a.supplier]));
   } else if (kind === "movements") {
     let data = [];
-    try { data = await dbq(db.from("movements").select("*, articles(name)").order("created_at"), "Export failed"); } catch { return; }
+    try { data = await dbq(whole(() => db.from("movements").select("*, articles(name)").order("created_at")), T("Export failed", "Извозот не успеа")); } catch { return; }
     rows = [["date", "article", "type", "qty", "ref", "note"]]
       .concat((data || []).map((m) => [m.created_at.slice(0, 10), m.articles?.name, m.type, m.qty, m.ref, m.note]));
   } else {
+    let all = [];
+    try { all = await dbq(whole(() => db.from("offers").select("number, offer_date, title, status, grand_total, clients(name)").order("offer_date")), T("Export failed", "Извозот не успеа")); } catch { return; }
     rows = [["number", "date", "title", "client", "status", "grand_total"]]
-      .concat(state.offers.map((o) => [o.number, o.offer_date, o.title, o.clients?.name, o.status, o.grand_total]));
+      .concat(all.map((o) => [o.number, o.offer_date, o.title, o.clients?.name, o.status, o.grand_total]));
   }
   const csv = rows.map((r) => r.map(cell).join(";")).join("\n");
   const a = document.createElement("a");
