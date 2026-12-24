@@ -296,6 +296,8 @@ button.t-time{padding:8px 0 8px 8px;margin:-8px 0}
 .art .a-name span{font-size:12px;color:var(--muted)}
 .art .a-qty{font-family:var(--mono);font-weight:600;font-size:16px;text-align:right}
 .art .a-qty small{display:block;font-size:10.5px;color:var(--muted);font-weight:500}
+.art .a-qty small.free{color:var(--work);font-weight:600}
+.art .a-qty small.hflag{color:var(--danger);font-weight:600}
 .thumb{width:40px;height:40px;border-radius:9px;object-fit:cover;flex:none;background:#ECECEC}
 .thumb-lg{width:100%;max-height:210px;object-fit:contain;border-radius:11px;background:#ECECEC;margin-top:10px}
 .mov{display:flex;justify-content:space-between;font-size:13px;padding:7px 0;border-bottom:1px solid var(--line)}
@@ -1105,16 +1107,17 @@ const ownChange = (o) => !o.uid || o.uid === state.uid;
 // counted as tasks and jobs, not as steps: a tick is two writes but one task,
 // and finishing a job with its cable three writes but one job ("of")
 const opRows = (o) => [].concat(o.row);
-const opKeys = (o) => o.of ? [o.of]
+const opKeys = (o) => o.of ? [].concat(o.of)
   : o.t === "tasks" ? (o.do === "insert" ? opRows(o).map((r) => "task:" + r.id) : [].concat(o.id).map((id) => "task:" + id))
   : o.t === "task_photos" ? ["task:" + (o.id || o.row.task_id)] : opRows(o).map((r) => "task:" + r.task_id);
 const waitingKeys = () => new Set(outbox.filter(ownChange).flatMap(opKeys));
 const waitingCount = () => waitingKeys().size;
 // "2 tasks and 1 job"
 function countWords(keys) {
-  const all = [...keys], t = all.filter((k) => k.startsWith("task:")).length, j = all.filter((k) => k.startsWith("job:")).length;
-  return T([t ? `${t} task${t > 1 ? "s" : ""}` : "", j ? `${j} job${j > 1 ? "s" : ""}` : ""].filter(Boolean).join(" and "),
-    [t ? `${t} ${t > 1 ? "задачи" : "задача"}` : "", j ? `${j} ${j > 1 ? "работи" : "работа"}` : ""].filter(Boolean).join(" и "));
+  const all = [...keys], n = (w) => all.filter((k) => k.startsWith(w + ":")).length, t = n("task"), j = n("job"), f = n("offer");
+  const en = [t ? `${t} task${t > 1 ? "s" : ""}` : "", j ? `${j} job${j > 1 ? "s" : ""}` : "", f ? `${f} offer${f > 1 ? "s" : ""}` : ""].filter(Boolean);
+  return T(en.length > 1 ? en.slice(0, -1).join(", ") + " and " + en[en.length - 1] : en.join(""),
+    andList([t ? `${t} ${t > 1 ? "задачи" : "задача"}` : "", j ? `${j} ${j > 1 ? "работи" : "работа"}` : "", f ? `${f} ${f > 1 ? "понуди" : "понуда"}` : ""].filter(Boolean)));
 }
 function keepOutbox() {
   try { localStorage.setItem(OUTBOX, JSON.stringify(outbox)); return true; } catch { return false; }
@@ -1139,7 +1142,7 @@ function opQuery(o) {
   if (o.do === "upsert") return q.upsert(o.row, { onConflict: o.t === "task_photos" ? "task_id" : "task_id,done_on" });
   if (o.do === "update") return Array.isArray(o.id) ? q.update(o.set).in("id", o.id) : q.update(o.set).eq("id", o.id);
   if (o.t === "task_completions") return q.delete().eq("task_id", o.row.task_id).eq("done_on", o.row.done_on);
-  return q.delete().eq(o.t === "task_photos" ? "task_id" : "id", o.id);
+  return Array.isArray(o.id) ? q.delete().in("id", o.id) : q.delete().eq(o.t === "task_photos" ? "task_id" : "id", o.id);
 }
 // the same change, on the screen; doing it twice leaves it as once
 function applyOp(o) {
@@ -1198,7 +1201,7 @@ function taskSave(ops) {
   if (!keepOutbox()) toast(T("This phone's storage is full — keep Centrala open until there is a signal",
     "Меморијата на телефонот е полна — држи го Централа отворено додека има сигнал"));
   sendOutbox();
-  for (const x of over) visitFinished(x.id, x.was);
+  for (const x of over) { visitFinished(x.id, x.was); stockGoes(x.id); }
   return true;
 }
 let sending = null, retryTimer = null, cutShort = null;
@@ -1238,6 +1241,7 @@ async function sendWaiting() {
       refused++;
       console.error("change refused", o, r.error);
       toast((String(o.of || "").startsWith("job:") ? T("A job change was not saved", "Промена на работа не е зачувана")
+        : o.t === "offers" || o.t === "movements" ? T("Stock not updated", "Магацинот не е ажуриран")
         : T("A task change was not saved", "Промена на задача не е зачувана")) + " — " + r.error.message);
       // what came after a new task that never made it has nothing to land on
       if (o.t === "tasks" && o.do === "insert") {
@@ -1256,7 +1260,7 @@ async function sendWaiting() {
   clearTimeout(retryTimer);
   if (late.size) toast("✓ " + T(`${countWords(late)} sent`, `Испратено: ${countWords(late)}`));
   // the server's word on what it refused; and the stock, which the server counts
-  if (refused) { await refreshAll(["tasks", "completions", "jobs", "offers", "installs", "handovers"]); render(); }
+  if (refused) { await refreshAll(["tasks", "completions", "jobs", "offers", "installs", "handovers", ...(stockMoved ? ["stock"] : [])]); render(); }
   else if (stockMoved) { await refreshAll(["stock"]); render(); }
 }
 function waitForSignal() {
@@ -2819,7 +2823,7 @@ function searchGroups() {
     add(T("Service contracts", "Договори за сервис"), state.contracts || [], (x) => [x.title, cn(x.client_id), scSite(x)], (x) => x.title,
       (x) => [cn(x.client_id), scEvery(x.every_months)].filter(Boolean).join(" · "), (x) => `state.elaksView='svc';tab('elaks');openContractCard('${x.id}')`);
     add(T("Articles", "Артикли"), state.stock.filter((a) => a.active !== false), (a) => [a.name, a.code, a.supplier_code, a.supplier, camTag(a)], (a) => a.name,
-      (a) => [a.code, `${fmt(a.stock)} ${unitLbl(a.unit)}`].filter(Boolean).join(" · "), (a) => `state.elaksView='inv';tab('elaks');openArticleDetail('${a.id}')`);
+      (a) => [a.code, stockWords(a)].filter(Boolean).join(" · "), (a) => `state.elaksView='inv';tab('elaks');openArticleDetail('${a.id}')`);
     if (seesCosts()) {
       add(T("Purchases", "Набавки"), state.purchases, (p) => [p.supplier, p.doc_no], (p) => p.supplier || T("Purchase", "Набавка"),
         (p) => [p.doc_no, p.doc_date ? dmy(p.doc_date) : "", fmt(p.total) + " ден."].filter(Boolean).join(" · "), (p) => `state.elaksView='pur';tab('elaks');openPurchaseSheet('${p.id}')`);
@@ -4254,7 +4258,7 @@ async function histDelTask(id) {
 /* ============================================================
    STOCK
 ============================================================ */
-function stockLed(a) { return a.stock <= 0 ? "out" : (a.min_stock > 0 && a.stock <= a.min_stock ? "low" : "ok"); }
+function stockLed(a) { return a.stock <= 0 || shortOf(a) > 0 ? "out" : isLow(a) || freeOf(a) <= 0 ? "low" : "ok"; }
 /* ---------- cameras and recorders: IP or Turbo HD, and how many MP ----------
    Read from what is already written on the article. The model code says it
    (Hikvision DS-2CD is IP and DS-2CE Turbo HD, Dahua IPC- is IP and HAC- HDCVI,
@@ -4348,7 +4352,7 @@ function renderInv() {
   }
   const pv = state.stock.reduce((s, a) => s + Math.max(a.stock, 0) * (a.purchase_price || 0), 0);
   const sv = state.stock.reduce((s, a) => s + Math.max(a.stock, 0) * (a.sell_price || 0), 0);
-  const lowN = state.stock.filter((a) => a.min_stock > 0 && a.stock <= a.min_stock).length;
+  const lowN = state.stock.filter(isLow).length, heldN = held().offers.length + held().over.length;
   const dupN = duplicateGroups().length;
   const warrN = expiringSoon().length;
   // The figures and the shortcuts used to share one list in one style, so a
@@ -4362,6 +4366,7 @@ function renderInv() {
     seesCosts() ? tool(`onclick="openReportSheet()"`, T("Monthly report", "Месечен извештај")) : "",
     tool(`onclick="pickProductPhoto()"`, T("Add from a picture", "Додај од слика")),
     tool(`onclick="openOrderSheet()"`, T("To order", "За нарачка"), lowN || "", "bad"),
+    heldN ? tool(`onclick="openHeldSheet()"`, T("Reserved", "Резервирано"), heldN, held().over.length ? "warn" : "") : "",
     tool(`onclick="openSerialSearch()"`, T("Find by serial", "Најди по сериски")),
     tool(`onclick="openCountAll()"`, T("Count stock", "Попис")),
     state.stock.some(photoToClean) ? tool(`onclick="openPhotoClean()"`, T("White backgrounds", "Бели позадини")) : "",
@@ -4384,7 +4389,7 @@ function renderInv() {
       <span class="led ${stockLed(a)}"></span>
       ${a.image_thumb ? `<img class="thumb" src="${a.image_thumb}" alt="">` : ""}
       <div class="a-name"><b>${esc(a.name)}</b><span>${esc(a.code || a.category)}${tag ? ` · <b class="cam-tag">${esc(tag)}</b>` : ""}</span></div>
-      <div class="a-qty">${fmt(a.stock)}<small>${unitLbl(a.unit)}</small></div>
+      <div class="a-qty">${fmt(a.stock)}<small>${unitLbl(a.unit)}</small>${heldQty(a.id) ? `<small class="${freeOf(a) < 0 ? "hflag" : "free"}">${freeWords(a)}</small>` : ""}</div>
     </div>`; };
   $("inv-list").innerHTML = sum + (list.length ? (camView
       ? camGroups(list).map((g) => `<div class="sec">${esc(g.label)} · ${g.items.length}</div>` + g.items.map(artRow).join("")).join("")
@@ -4412,7 +4417,7 @@ async function openArticleDetail(id) {
   const marginNet = sell ? netOf(sell, rate) - netOf(buy, rate) : 0;      // ДДВ is not yours
   const marginPct = buy && sell ? Math.round((marginNet / netOf(buy, rate)) * 100) : 0;
   const onHand = Math.max(0, parseFloat(a.stock) || 0);
-  const low = (a.min_stock || 0) > 0 && onHand <= a.min_stock;
+  const low = isLow(a), kept = held().by.get(id) || [], free = freeOf(a);
   const last = prices[0];
 
   openSheet(`
@@ -4441,12 +4446,18 @@ async function openArticleDetail(id) {
         <span class="muted">(${T("net of", "без")} ДДВ ${rate}%)</span></span>
       <span class="muted">${T("Value here", "Вредност")}: <b class="mono">${fmt(onHand * buy)}</b></span>
     </div>` : ""}
-    ${low ? `<p class="hflag" style="font-size:12.5px;margin-top:6px">
-      ${T("At or below the minimum of", "На или под минимумот од")} ${fmt(a.min_stock)} — ${T("worth ordering", "вреди да се нарача")}</p>` : ""}
+    ${kept.length ? `<div class="card" style="margin-top:10px">
+      <div class="row" style="justify-content:space-between"><b>${T("Reserved", "Резервирани")} ${fmt(heldQty(id))}</b><b style="color:var(--${free < 0 ? "danger" : "work"})">${freeWords(a)}</b></div>
+      ${kept.map(({ h, l }) => `<div class="mov tapp" role="button" tabindex="0" onclick="closeSheet();setTimeout(()=>openOfferSheet('${h.o.id}'),240)">
+        <span>${esc(h.o.title || h.o.number)}<br><span class="muted" style="font-size:12px">${[(h.o.clients && h.o.clients.name) || "", h.day ? T("work on ", "работа на ") + dm(h.day) : T("no date yet", "без датум")].filter(Boolean).map((x) => `<span class="nw">${esc(x)}</span>`).join(" · ")}</span></span>
+        <span class="mono nw">${l.unit === "m" ? "≈ " : ""}${fmt(l.qty)}${l.short > 0 ? ` <span class="hflag">· ${T(`${fmt(l.short)} missing`, `фалат ${fmt(l.short)}`)}</span>` : ""} ›</span></div>`).join("")}</div>` : ""}
+    ${low ? `<p class="hflag" style="font-size:12.5px;margin-top:6px">${shortOf(a) > 0 ? T(`${fmt(shortOf(a))} missing for accepted offers`, `Фалат ${fmt(shortOf(a))} за прифатени понуди`)
+      : kept.length ? T(`With the reserved ones out, at or below the minimum of ${fmt(a.min_stock)}`, `Без резервираните е на или под минимумот од ${fmt(a.min_stock)}`)
+      : `${T("At or below the minimum of", "На или под минимумот од")} ${fmt(a.min_stock)}`} — ${T("worth ordering", "вреди да се нарача")}</p>` : ""}
 
-    <div class="grid3" style="margin-top:12px;grid-template-columns:repeat(4,1fr)">
-      <button class="btn sm" style="width:100%" onclick="moveSheet('${id}','in')">+ ${T("In", "Влез")}</button>
-      <button class="btn sm ghost" style="width:100%" onclick="moveSheet('${id}','out')">− ${T("Out", "Излез")}</button>
+    <div class="jc-acts" style="margin-top:12px;grid-template-columns:repeat(4,1fr)">
+      <button class="btn sm nw" style="width:100%" onclick="moveSheet('${id}','in')">+ ${T("In", "Влез")}</button>
+      <button class="btn sm ghost nw" style="width:100%" onclick="moveSheet('${id}','out')">− ${T("Out", "Излез")}</button>
       <button class="btn sm ghost" style="width:100%" onclick="countSheet('${id}')">${T("Count", "Брои")}</button>
       <button class="btn sm ghost" style="width:100%" onclick="openArticleSheet('${id}')">${T("Edit", "Уреди")}</button>
     </div>
@@ -4560,6 +4571,7 @@ function moveSheet(id, type) {
   const a = state.stock.find((x) => x.id === id);
   openSheet(`
     <h2>${type === "in" ? T("Stock in", "Влез во магацин") : T("Stock out", "Излез од магацин")} — ${esc(a.name)}</h2>
+    ${type === "out" && heldQty(id) ? `<p class="muted">${T("In stock", "На залиха")} ${fmt(a.stock)}, ${T("reserved for offers", "резервирани за понуди")} ${fmt(heldQty(id))} — <b class="${freeOf(a) <= 0 ? "hflag" : ""}">${freeWords(a)}</b></p>` : ""}
     <label>${T("Quantity", "Количина")} (${unitLbl(a.unit)})</label><input id="mv-qty" type="number" inputmode="decimal" min="0" step="any">
     <label>Note (opt.)</label><input id="mv-note" placeholder="${T("e.g. purchase · site Markovski", "пр. набавка · објект Марковски")}">
     <div class="row" style="margin-top:12px${seesCosts() ? "" : ";display:none"}">
@@ -5407,6 +5419,13 @@ function renderElaks() {
   else if (state.elaksView === "svc") renderContracts();
   else renderClients();
 }
+// what an offer holds, for its row in the list
+function heldNote(o) {
+  if (!needsDeduct(o)) return "";
+  const h = heldFor(o.id);
+  if (h) return h.lines.some((l) => l.short > 0) ? ` · <span class="hflag">${T("goods missing", "фали стока")}</span>` : ` · <span class="nw" style="color:var(--work)">${T("reserved", "резервирано")}</span>`;
+  return held().over.includes(o) ? ` · <span style="color:var(--danger)">${T("stock not taken out", "не е разнижено од магацин")}</span>` : "";
+}
 function renderOffers() {
   $("off-filter").innerHTML = ["all", ...Object.keys(STATUS)].map((s) =>
     `<button class="chip ${state.offStatus === s ? "on" : ""}" onclick="state.offStatus='${s}';renderOffers()">${s === "all" ? "All" : STATUS[s]}</button>`).join("");
@@ -5423,7 +5442,7 @@ function renderOffers() {
       <span class="led ${o.status}"></span>
       <div style="flex:1;min-width:0">
         <b>${esc(o.title)}</b>
-        <div class="o-num">${o.number} · ${esc(o.clients?.name || T("no client", "без клиент"))} · ${STATUS[o.status]}${o.status === "rejected" && o.lost_reason ? " · " + lostWhy(o.lost_reason).toLowerCase() : ""}${offerPaid(o) ? (offerSettled(o) ? ` · <span style="color:var(--personal)">${T("paid", "платена")}</span>` : ` · <span style="color:var(--amber)">${T("part paid", "делумно платена")}</span>`) : ""}${needsDeduct(o) ? ` · <span style="color:var(--danger)">${T("stock not taken out", "не е разнижено од магацин")}</span>` : ""}${authorTag(o.created_by)}${offerExpired(o) ? ` · <span style="color:var(--danger)">${T("expired", "истечена")}</span>` : ""}</div>
+        <div class="o-num">${o.number} · ${esc(o.clients?.name || T("no client", "без клиент"))} · ${STATUS[o.status]}${o.status === "rejected" && o.lost_reason ? " · " + lostWhy(o.lost_reason).toLowerCase() : ""}${offerPaid(o) ? (offerSettled(o) ? ` · <span style="color:var(--personal)">${T("paid", "платена")}</span>` : ` · <span style="color:var(--amber)">${T("part paid", "делумно платена")}</span>`) : ""}${heldNote(o)}${authorTag(o.created_by)}${offerExpired(o) ? ` · <span style="color:var(--danger)">${T("expired", "истечена")}</span>` : ""}</div>
       </div>
       <span class="o-total mono">${fmt(o.grand_total)}</span>
     </div>`).join("") + olderButton("offers", T("Show older offers", "Прикажи постари понуди"))
@@ -5647,6 +5666,7 @@ function dropOfferDraft() {
   const el = $("of-draft"); if (el) el.remove();
   offerDraftOn = true;
 }
+let offerOpenId = null;        // the offer in the sheet: what it holds itself is not counted against it
 async function openOfferSheet(id, forClient, preset) {
   if (id && !await ensureLoaded("offers", id)) return toast(T("That offer could not be loaded", "Понудата не може да се вчита"));
   if (id) await ensurePaymentsOf(id);
@@ -5656,7 +5676,7 @@ async function openOfferSheet(id, forClient, preset) {
     offer_date: todayStr(), items: (preset && preset.items) || [], total_note: "", client_id: forClient || "",
     show_total: preset && preset.show_total === false ? false : true,
   };
-  offerItems = JSON.parse(JSON.stringify(o.items || []));
+  offerItems = JSON.parse(JSON.stringify(o.items || [])); offerOpenId = id || null;
   offerPlan = (!id && preset && preset.plan) || null;
   // lines from the plan, for an offer already there: what it has counts, so only what is missing is added
   if (id && preset && preset.add) for (const n of preset.add) {
@@ -5750,8 +5770,10 @@ async function openOfferSheet(id, forClient, preset) {
     })() : ""}
     ${id ? `<button class="btn ghost" onclick="duplicateOffer('${id}')">Duplicate as new offer</button>` : ""}
     ${id && o.status === "accepted" && metersOpenOf(o.items).length ? `<button class="btn ghost" onclick="closeJobSheet('${id}')">${T("Close job — enter meters", "Затвори работа — внеси метри")}</button>` : ""}
-    ${id && needsDeduct(o) ? `<button class="btn amber" onclick="deductStock('${id}')">Take items out of stock</button>` : ""}
-    ${id && o.stock_deducted ? '<p class="muted">Items have been taken out of stock.</p>' : ""}
+    ${id && needsDeduct(o) ? `${heldFor(id) ? `<p class="muted" style="margin:14px 0 0">${T("Its items are reserved in stock until the work is finished.", "Ставките се резервирани на залиха додека не заврши работата.")}</p>` : ""}
+      <div class="jc-acts" style="grid-template-columns:1fr 1fr"><button class="btn ${heldFor(id) ? "ghost" : "amber"}" style="width:100%" onclick="heldOut('${id}')">${T("Take out of stock", "Разнижи")}</button>
+        <button class="btn ghost" style="width:100%" onclick="heldGone('${id}')">${T("Out already", "Веќе се извадени")}</button></div>` : ""}
+    ${id && o.stock_deducted && deductLines(o).length ? `<div class="mov tapp" role="button" tabindex="0" style="margin-top:10px" onclick="putBack('${id}')"><span class="muted">${T("Items have been taken out of stock.", "Ставките се разнижени од магацин.")}</span><span class="nw" style="color:var(--work)">${T("Put back", "Врати")} ›</span></div>` : ""}
     ${id ? `<button class="btn danger" onclick="delOffer('${id}')">Delete</button>` : ""}
   `);
   renderOfferItems();
@@ -5801,7 +5823,7 @@ function renderPicker() {
     <div class="card art" role="button" tabindex="0" onclick="addOfferItem('${a.id}')">
       <span class="led ${stockLed(a)}"></span>
       ${a.image_thumb ? `<img class="thumb" src="${a.image_thumb}" alt="">` : ""}
-      <div class="a-name"><b>${esc(a.name)}</b><span>${tag ? `<b class="cam-tag">${esc(tag)}</b> · ` : ""}${T("stock", "залиха")}: ${fmt(a.stock)} ${unitLbl(a.unit)} · ${fmt(a.sell_price)} ден.</span></div>
+      <div class="a-name"><b>${esc(a.name)}</b><span>${tag ? `<b class="cam-tag">${esc(tag)}</b> · ` : ""}${T("stock", "залиха")}: ${stockWords(a, offerOpenId)} · ${fmt(a.sell_price)} ден.</span></div>
     </div>`; }).join("");
 }
 const articleItem = (a) => ({ article_id: a.id, name: a.name, specs: a.specs || "", unit: a.unit,
@@ -5914,6 +5936,7 @@ function renderOfferItems() {
       </div>
       <button class="del" onclick="offerItems.splice(${i},1);renderOfferItems()">✕</button>
       ${marginLine(it, i)}
+      <div class="lmargin lhold" id="of-it-hold-${i}" style="display:none"></div>
     </div>`;
   }).join("");
   updateTotal();
@@ -5930,6 +5953,15 @@ function gainHtml(it) {
   const p = itemProfit(it);
   const v = p === null ? netOf((it.price || 0) - itemCost(it), itemVat(it)) : p;
   return `<span class="${v < 0 ? "neg" : ""}">${T("you make", "заработуваш")} ${fmt(Math.round(v))}${p === null ? " / m" : ""}</span>`;
+}
+// fewer free than this offer asks for: how many, and how many wait for other offers
+function holdNote(it) {
+  const a = it.article_id && state.stock.find((x) => x.id === it.article_id), o = state.offers.find((x) => x.id === offerOpenId);
+  if (!a || (o && (o.stock_deducted || o.status === "rejected"))) return "";
+  const want = offerItems.filter((x) => x.article_id === a.id).reduce((s, x) => s + (parseFloat(x.unit === "m" ? (metred(x) ? 0 : x.est) : x.qty) || 0), 0), free = freeOf(a, offerOpenId), others = heldQty(a.id, offerOpenId);
+  if (!want || free >= want) return "";
+  return others ? `<span class="hflag">${free > 0 ? T(`Only ${fmt(free)} free`, `Слободни само ${fmt(free)}`) : T("None free", "Нема слободни")}</span><span>${T(`${fmt(a.stock)} in stock, ${fmt(others)} reserved for other offers`, `на залиха ${fmt(a.stock)}, за други понуди ${fmt(others)}`)}</span>`
+    : `<span>${T(`In stock: ${fmt(a.stock)}`, `На залиха: ${fmt(a.stock)}`)}</span>`;
 }
 function marginLine(it, i) {
   const c = itemCost(it);
@@ -5994,6 +6026,8 @@ function updateTotal() {
     if (gain) gain.innerHTML = gainHtml(it);
     const c = itemCost(it), q = it.unit === "m" ? 0 : (it.qty || 0);
     if (!it.free && c > 0) { cost += c * q; sale += (it.price || 0) * q; }
+    const hold = $("of-it-hold-" + i), said = hold ? holdNote(it) : "";
+    if (hold) { hold.innerHTML = said; hold.style.display = said ? "" : "none"; }
   });
   const mkRow = $("of-mk-row"), mkNow = $("of-mk-now");
   if (mkRow) mkRow.style.display = seesCosts() && offerItems.some((it) => !it.free && itemCost(it) > 0) ? "" : "none";
@@ -7687,7 +7721,7 @@ function planOfferDraw() {
     const right = r.kind === "work" ? "" : cable ? (r.est ? `≈ ${fmt(r.est)} m` : "") : `× ${r.qty}`;
     const note = r.on && r.kind !== "work" && !a ? `<span class="hflag">${T("choose the product — without one it is left out", "избери производ — без него не се додава")}</span>`
       : has ? T(`on the offer already: ${cable ? "yes" : has}`, `веќе во понудата: ${cable ? "да" : has}`)
-      : a && !cable ? `${fmt((a.sell_price || 0) * r.qty)} ден.${(parseFloat(a.stock) || 0) < r.qty ? ` · ${T("in stock", "на залиха")} ${fmt(Math.max(0, parseFloat(a.stock) || 0))}` : ""}`
+      : a && !cable ? `${fmt((a.sell_price || 0) * r.qty)} ден.${freeOf(a) < r.qty ? ` · <span class="${heldQty(a.id) ? "hflag" : ""}">${heldQty(a.id) ? T("free", "слободни") : T("in stock", "на залиха")} ${fmt(Math.max(0, freeOf(a)))}</span>` : ""}`
       : a ? `≈ ${fmt((a.sell_price || 0) * (r.est || 0))} ден. · ${T("charged by the metres used", "се наплаќа по потрошени метри")}` : r.kind === "work" ? T("the price you type in the offer", "цената ја внесуваш во понудата") : "";
     let choose = "";
     if (r.kind !== "work") {
@@ -9365,28 +9399,34 @@ async function printReport() {
 
 /* ---------- order list by supplier ---------- */
 let orderQty = {}, orderGroups = [];
+// what is already bought and has not come: only the owner's phone knows the purchases
+const onWay = (id) => seesCosts() ? state.purchases.reduce((s, p) => s + purPending(p).reduce((n, it) => n + (it.article_id === id ? linePending(p, it) : 0), 0), 0) : 0;
+// enough for what is promised, and back to twice the minimum; what is on the way is not ordered again
+const orderWant = (a) => { const n = Math.ceil((a.min_stock || 0) * 2 - freeOf(a) - onWay(a.id)); return Math.max(onWay(a.id) ? 0 : 1, n); };
+const orderOf = (a) => orderQty[a.id] ?? orderWant(a);
 function openOrderSheet() {
-  const low = state.stock.filter((a) => (a.min_stock || 0) > 0 && a.stock <= a.min_stock);
-  if (!low.length) return openSheet('<h2>Order list</h2><p class="muted">Nothing is at or below its minimum right now.</p>');
+  const low = state.stock.filter(isLow), miss = low.filter((a) => shortOf(a) > 0).length;
+  if (!low.length) return openSheet(`<h2>Order list</h2><p class="muted">${T("Nothing to order: everything is above its minimum, and what is promised is in stock.", "Нема што да се нарача: сè е над минимумот, а ветеното е на залиха.")}</p>`);
   const map = {};
-  for (const a of low) {
-    if (orderQty[a.id] === undefined) orderQty[a.id] = Math.max(1, Math.ceil((a.min_stock || 0) * 2 - (a.stock || 0)));
+  // what an accepted offer waits for comes first
+  for (const a of low.slice().sort((x, y) => (shortOf(y) > 0) - (shortOf(x) > 0))) {
     const s = a.supplier || T("No supplier", "Без добавувач");
     (map[s] = map[s] || []).push(a);
   }
   orderGroups = Object.entries(map).map(([supplier, items]) => ({ supplier, items }));
   openSheet(`
     <h2>Order list</h2>
-    <p class="muted">${T(`${low.length} article${low.length === 1 ? " is" : "s are"} at or below the minimum. Adjust the quantities, then copy the list or make a PDF for each supplier.`,
-      `Артикли на или под минимумот: ${low.length}. Поправи ги количините, па копирај ја листата или направи PDF за секој добавувач.`)}</p>
+    <p class="muted">${T(`${low.length} article${low.length === 1 ? "" : "s"} to order${miss ? `, ${miss} of them missing for accepted offers` : ""}. Adjust the quantities, then copy the list or make a PDF for each supplier.`,
+      `Артикли за нарачка: ${low.length}${miss ? `, од нив ${miss} ${miss === 1 ? "фали" : "фалат"} за прифатени понуди` : ""}. Поправи ги количините, па копирај ја листата или направи PDF за секој добавувач.`)}</p>
     ${orderGroups.map((g, gi) => `
       <div class="sec">${esc(g.supplier)}</div>
-      ${g.items.map((a) => `<div class="row" style="gap:10px;align-items:center;margin-bottom:8px">
+      ${g.items.map((a) => { const res = heldQty(a.id), way = onWay(a.id); return `<div class="row" style="gap:10px;align-items:center;margin-bottom:8px">
         <div style="flex:1;min-width:0"><b>${esc(a.name)}</b>
-          <div class="muted">${esc(a.code || "")}${a.code ? " · " : ""}${T("stock", "залиха")} ${fmt(a.stock)} / ${T("min", "мин.")} ${fmt(a.min_stock)} ${unitLbl(a.unit)}</div></div>
+          <div class="muted" style="font-size:13px">${[a.code ? esc(a.code) : "", `${T("stock", "залиха")} ${fmt(a.stock)} ${unitLbl(a.unit)}`, res ? `${T("reserved", "резервирани")} ${fmt(res)}` : "", way ? `${T("on the way", "на пат")} ${fmt(way)}` : "", a.min_stock ? `${T("min", "мин.")} ${fmt(a.min_stock)}` : ""].filter(Boolean).join(" · ")}</div>
+          ${shortOf(a) > 0 ? `<div class="hflag" style="font-size:13px">${T(`${fmt(shortOf(a))} missing for accepted offers`, `Фалат ${fmt(shortOf(a))} за прифатени понуди`)}${way >= shortOf(a) ? " — " + T("they are on the way", "на пат се") : ""}</div>` : ""}</div>
         <input class="mono" type="number" inputmode="decimal" min="0" step="any" style="width:78px;text-align:right"
-          value="${orderQty[a.id]}" oninput="orderQty['${a.id}']=parseFloat(this.value)||0">
-      </div>`).join("")}
+          value="${orderOf(a)}" oninput="orderQty['${a.id}']=parseFloat(this.value)||0">
+      </div>`; }).join("")}
       <div class="grid2" style="margin-bottom:6px">
         <button class="btn sm ghost" style="width:100%" onclick="copyOrder(${gi})">Copy text</button>
         <button class="btn sm" style="width:100%" onclick="printOrder(${gi})">PDF</button>
@@ -9395,8 +9435,7 @@ function openOrderSheet() {
 }
 function orderLines(gi) {
   const g = orderGroups[gi];
-  return g.items.filter((a) => (orderQty[a.id] || 0) > 0)
-    .map((a) => ({ a, qty: orderQty[a.id] }));
+  return g.items.filter((a) => orderOf(a) > 0).map((a) => ({ a, qty: orderOf(a) }));
 }
 async function copyOrder(gi) {
   const g = orderGroups[gi], lines = orderLines(gi);
@@ -9537,35 +9576,164 @@ async function generateDocx(o) {
 // A piece item leaves stock once the job is agreed or money has arrived.
 // Metre items are booked later by Close job, so they are skipped here.
 const deductLines = (o) => (o.items || []).filter((it) => it.article_id && it.unit !== "m" && (it.qty || 0) > 0);
-const needsDeduct = (o) => !o.stock_deducted && deductLines(o).length > 0
+const needsDeduct = (o) => !o.stock_deducted && o.status !== "rejected" && deductLines(o).length > 0
   && (o.status === "accepted" || offerPaid(o) > 0);
 
-// Offered right after accepting or taking payment, so stock never quietly stays on the shelf.
-// Accepting an offer means two things happen: the kit leaves the shelf and
-// somebody has to go and fit it. Asking about them separately meant two
-// dialogs and a job you had to remember to create, so they are one step.
+/* ---------- promised already ----------
+   What is in an accepted offer, or in one with money on it, and still on the shelf belongs to that offer: it is
+   reserved until the work is finished, when it leaves the shelf by itself. Free is what is left to promise to
+   someone else. Worked out here from the offers and their jobs, so it is right the moment one is accepted. */
+const HOLD_DAYS = 120;             // with no job, no invoice and not paid in full, an offer holds its goods this long
+let heldNow = null;
+function held() {
+  if (heldNow) return heldNow;
+  Promise.resolve().then(() => { heldNow = null; });       // good for one drawing; the next one works it out again
+  const jobs = new Map(), billed = new Set(state.invoices.filter((i) => i.offer_id && !i.cancelled).map((i) => i.offer_id)), offers = [], over = [];
+  for (const j of state.jobs) if (j.offer_id) jobs.set(j.offer_id, [...(jobs.get(j.offer_id) || []), j]);
+  for (const o of state.offers) {
+    if (o.status !== "accepted" && !needsDeduct(o)) continue;
+    // cable is measured when the work is done: until then it counts as the metres worked out on the plan
+    const lines = [...(needsDeduct(o) ? deductLines(o) : []), ...(o.status === "accepted" ? metersOpenOf(o.items).filter((it) => it.article_id && it.est > 0).map((it) => ({ ...it, qty: it.est })) : [])];
+    if (!lines.length) continue;
+    const all = jobs.get(o.id) || [], live = all.filter((j) => j.status !== "cancelled"), open = live.filter((j) => j.status !== "done");
+    if (all.length && !live.length) continue;              // called off: it holds nothing
+    const ahead = live.length ? open.length > 0 : !billed.has(o.id) && !offerSettled(o) && daysSince(String(o.offer_date || o.created_at || todayStr()).slice(0, 10)) <= HOLD_DAYS;
+    if (!ahead) { if (needsDeduct(o)) over.push(o); continue; }
+    const sum = new Map();
+    for (const it of lines) { const x = sum.get(it.article_id) || { article_id: it.article_id, name: it.name, unit: it.unit, qty: 0, short: 0 }; x.qty += parseFloat(it.qty) || 0; sum.set(it.article_id, x); }
+    offers.push({ o, day: open.map((j) => j.scheduled_on).filter(Boolean).sort()[0] || "", lines: [...sum.values()] });
+  }
+  // what is on the shelf goes first to the work that comes first, then to the offers without a date, by age
+  offers.sort((x, y) => (x.day || "9").localeCompare(y.day || "9") || String(x.o.offer_date || "").localeCompare(String(y.o.offer_date || "")) || String(x.o.number).localeCompare(String(y.o.number)));
+  // taken out on this phone and not sent yet: the number from the server still has it
+  const away = new Map(), undone = new Set(outbox.filter((x) => ownChange(x) && x.t === "movements" && x.do === "delete").flatMap((x) => x.id));
+  for (const x of outbox) if (ownChange(x) && x.t === "movements" && x.do === "insert") for (const r of opRows(x)) if (!undone.has(r.id)) away.set(r.article_id, (away.get(r.article_id) || 0) + (r.type === "out" ? r.qty : -r.qty));
+  const by = new Map(), left = new Map(state.stock.map((a) => [a.id, (parseFloat(a.stock) || 0) - (away.get(a.id) || 0)]));
+  for (const h of offers) for (const l of h.lines) {
+    const have = left.get(l.article_id);
+    if (have !== undefined) { l.short = Math.round(Math.max(0, l.qty - Math.max(0, have)) * 1000) / 1000; left.set(l.article_id, have - l.qty); }
+    by.set(l.article_id, [...(by.get(l.article_id) || []), { h, l }]);
+  }
+  return (heldNow = { offers, over, by, away });
+}
+const heldFor = (offerId) => held().offers.find((h) => h.o.id === offerId) || null;
+// but: an offer not to count — the one being written
+const heldQty = (id, but) => (held().by.get(id) || []).reduce((s, x) => s + (x.h.o.id === but ? 0 : x.l.qty), 0);
+const freeOf = (a, but) => Math.round(((parseFloat(a.stock) || 0) - (held().away.get(a.id) || 0) - heldQty(a.id, but)) * 1000) / 1000;
+const shortOf = (a) => held().by.has(a.id) ? Math.max(0, -freeOf(a)) : 0;                    // promised, and not on the shelf
+const isLow = (a) => shortOf(a) > 0 || (a.min_stock > 0 && freeOf(a) <= a.min_stock);
+// "12 ком", and when some of it is promised, how many are free
+const freeWords = (a, but) => { const f = freeOf(a, but); return f < 0 ? T(`${fmt(-f)} missing`, `фалат ${fmt(-f)}`) : T(`${fmt(f)} free`, `слободни ${fmt(f)}`); };
+const stockWords = (a, but) => `${fmt(a.stock)} ${unitLbl(a.unit)}${heldQty(a.id, but) ? " · " + freeWords(a, but) : ""}`;
+const heldText = (lines) => lines.map((l) => `${fmt(l.qty)} ${l.unit === "m" ? "m" : "×"} ${l.name}`).join(", ");
+const heldShort = (lines) => heldText(lines.filter((l) => l.short > 0).map((l) => ({ ...l, qty: l.short })));
+// the same id on every phone for the same line of the same offer: two phones taking it out take it out once
+function sameId(text) {
+  let a = 1779033703, b = 3144134277, c = 1013904242, d = 2773480762;
+  const mix = (k) => { a = b ^ Math.imul(a ^ k, 597399067); b = c ^ Math.imul(b ^ k, 2869860233); c = d ^ Math.imul(c ^ k, 951274213); d = a ^ Math.imul(d ^ k, 2716044179); };
+  for (let i = 0; i < text.length; i++) mix(text.charCodeAt(i));
+  for (let i = 0; i < 8; i++) mix(a ^ (d >>> 15));
+  const h = [a, b, c, d].map((n) => (n >>> 0).toString(16).padStart(8, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20)}`;
+}
+const outRow = (o, i, it, qty, what) => ({ id: sameId(`${o.id}:${i}:${what || "out"}`), article_id: it.article_id, type: "out", qty, ref: o.number, note: "Offer " + o.number });
+const outRows = (o) => (o.items || []).flatMap((it, i) => (deductLines({ items: [it] }).length ? [outRow(o, i, it, it.qty)] : []));
+// The pieces of these offers leave the shelf (or are only let go of, when they left it long ago), and the offers say so.
+// Kept like a job, so it works with no signal. What comes back puts it all as it was.
+function takeOut(list, moves, of) {
+  const rows = moves ? list.flatMap(outRows) : [], ids = list.map((o) => o.id), key = of || ids.map((x) => "offer:" + x);
+  taskSave([...(rows.length ? [{ t: "movements", do: "insert", row: rows, of: key }] : []), { t: "offers", do: "update", id: ids, set: { stock_deducted: true }, of: key }]);
+  return () => {
+    const back = [];
+    for (let i = 0; i < rows.length; i += 80) back.push({ t: "movements", do: "delete", id: rows.slice(i, i + 80).map((r) => r.id), of: key });
+    taskSave([...back, { t: "offers", do: "update", id: ids, set: { stock_deducted: false }, of: key }]);
+    render();
+  };
+}
+const outSaid = (n) => T(`Taken out of stock · ${n} item${n === 1 ? "" : "s"}`, `Разнижено од магацин · ставки: ${n}`);
+function heldDone(list, moves, again) {
+  if (!list.length) return;
+  const back = takeOut(list, moves), n = sumBy(list, (o) => deductLines(o).length);
+  closeSheet(); render();
+  if (again) setTimeout(openHeldSheet, 240);
+  toastUndo(moves ? outSaid(n) : T("No longer reserved — the stock did not change", "Веќе не се резервирани — залихата не е сменета"), () => { back(); if (again) openHeldSheet(); });
+}
+const heldOne = (id) => state.offers.filter((o) => o.id === id && needsDeduct(o));
+function heldOut(id, again) { heldDone(heldOne(id), true, again); }
+function heldGone(id, again) { heldDone(heldOne(id), false, again); }
+function heldAll(moves) { heldDone(held().over.slice(), moves, true); }
+// The work is finished: what was reserved for it leaves the shelf, unless another job of the same offer is still to do.
+function stockGoes(jobId) {
+  const j = state.jobs.find((x) => x.id === jobId), o = j && j.offer_id ? state.offers.find((x) => x.id === j.offer_id) : null;
+  if (!o || !needsDeduct(o) || state.jobs.some((x) => x.offer_id === o.id && x.status !== "done" && x.status !== "cancelled")) return;
+  const n = deductLines(o).length, back = takeOut([o], true, "job:" + jobId);
+  setTimeout(() => toastUndo(T("Finished", "Завршена") + " · " + outSaid(n).toLowerCase(), () => { back(); toast(T("Back in stock", "Вратени на залиха")); }), 320);
+}
+// put back on the shelf what an offer took, any time later
+async function putBack(id) {
+  const o = state.offers.find((x) => x.id === id);
+  if (!o || !o.stock_deducted) return;
+  if (!await ask(T("Put this offer's items back in stock?", "Да се вратат ставките од понудата на залиха?") + "\n\n" + heldText(deductLines(o)), T("Put back", "Врати"))) return;
+  try {
+    const arts = [...new Set(deductLines(o).map((it) => it.article_id))];
+    if (arts.length) await dbq(db.from("movements").delete().eq("ref", o.number).eq("type", "out").in("article_id", arts), T("Stock not updated", "Магацинот не е ажуриран"));
+    await dbq(db.from("offers").update({ stock_deducted: false }).eq("id", id), T("Offer not updated", "Понудата не е сменета"));
+  } catch { return; }
+  closeSheet(); await refreshAll(["offers", "stock"]); render(); toast(T("Back in stock", "Вратени на залиха"));
+}
+// all of it in one place: what waits for work, and what was never taken out though the work is over
+function openHeldSheet() {
+  const { offers, over } = held(), who = (o) => [o.number, (o.clients && o.clients.name) || (state.clients.find((c) => c.id === o.client_id) || {}).name].filter(Boolean).map(esc).join(" · ");
+  const top = (o, day) => `<div class="row tapp" role="button" tabindex="0" style="gap:10px;align-items:flex-start" onclick="closeSheet();setTimeout(()=>openOfferSheet('${o.id}'),240)">
+      <div style="flex:1;min-width:0"><b>${esc(o.title || o.number)}</b><div class="muted" style="font-size:12.5px">${who(o)}</div></div>
+      <span class="muted nw" style="font-size:12.5px">${day} ›</span></div>`;
+  openSheet(`<h2>${T("Reserved stock", "Резервирана стока")}</h2>
+    <p class="muted" style="margin-bottom:12px">${T("What is in accepted offers and still on the shelf. It leaves the stock by itself when the work is finished.",
+      "Она што е во прифатени понуди, а уште е на залиха. Автоматски се разнижува кога работата ќе заврши.")}</p>
+    ${offers.map((h) => `<div class="card">${top(h.o, h.day ? dm(h.day) : T("no date", "без датум"))}
+      <div style="font-size:13.5px;margin-top:6px">${esc(heldText(h.lines))}</div>
+      ${h.lines.some((l) => l.short > 0) ? `<div class="hflag" style="font-size:13px;margin-top:4px">${T("Missing", "Фалат")}: ${esc(heldShort(h.lines))}</div>` : ""}</div>`).join("")
+      || `<div class="empty">${T("Nothing is reserved.", "Ништо не е резервирано.")}</div>`}
+    ${over.length ? `<div class="sec">${T("Work over, never taken out", "Завршени, а не разнижени")} · ${over.length}</div>
+      <p class="muted">${T("The work is finished, paid or old, so these no longer count as reserved. If they are still in the app's stock, take them out. If you did it by hand or by a count, they are out already.",
+        "Работата е завршена, платена или стара, па ова не се смета за резервирано. Ако во апликацијата се уште на залиха, разнижи ги. Ако си ги тргнал рачно или со попис, веќе се извадени.")}</p>
+      ${over.length > 1 ? `<div class="jc-acts" style="grid-template-columns:1fr 1fr;margin:0 0 12px"><button class="btn sm" style="width:100%" onclick="heldAll(true)">${T("Take all out", "Разнижи ги сите")}</button>
+        <button class="btn sm ghost" style="width:100%" onclick="heldAll(false)">${T("All are out already", "Сите се извадени")}</button></div>` : ""}
+      ${over.slice(0, 40).map((o) => `<div class="card">${top(o, o.offer_date ? dmy(o.offer_date) : "")}
+        <div style="font-size:13.5px;margin-top:6px">${esc(heldText(deductLines(o)))}</div>
+        <div class="jc-acts" style="grid-template-columns:1fr 1fr"><button class="btn sm" style="width:100%" onclick="heldOut('${o.id}',true)">${T("Take out", "Разнижи")}</button>
+          <button class="btn sm ghost" style="width:100%" onclick="heldGone('${o.id}',true)">${T("Out already", "Веќе се извадени")}</button></div></div>`).join("")}` : ""}`);
+}
+
+// Asked once, when an offer is accepted: who goes and when, and whether the goods wait on the shelf for the work
+// (reserved) or leave it now. Asked again only when the work is over and they never left.
+const deductAsks = (o) => (o.status === "accepted" && !state.jobs.some((j) => j.offer_id === o.id)) || held().over.includes(o);
+const holdFirst = () => { try { return localStorage.getItem("centrala_hold") !== "out"; } catch { return true; } };
+const holdSays = (hold) => hold ? T("They stay on the shelf for this offer, and leave it by themselves when the work is finished.", "Остануваат на залиха за оваа понуда и автоматски се разнижуваат кога работата ќе заврши.")
+  : T("They leave the stock now.", "Се разнижуваат веднаш.");
+function acHold(hold) {
+  $("ac-hold").classList.toggle("on", hold); $("ac-deduct").classList.toggle("on", !hold);
+  $("ac-say").textContent = holdSays(hold);
+}
 async function promptDeduct(id) {
   const o = state.offers.find((x) => x.id === id);
-  if (!o) return;
-  const lines = needsDeduct(o) ? deductLines(o) : [];
-  const accepted = o.status === "accepted";
-  const hasJob = state.jobs.some((j) => j.offer_id === id);
-  if (!lines.length && (!accepted || hasJob)) return;
-
+  if (!o || !deductAsks(o)) return;
+  const lines = needsDeduct(o) ? deductLines(o) : [], accepted = o.status === "accepted", hasJob = state.jobs.some((j) => j.offer_id === id), hold = holdFirst();
   const cname = (state.clients.find((c) => c.id === o.client_id) || {}).name || "";
+  // more than is free: said here, while there is time to order
+  const few = lines.filter((it) => { const a = state.stock.find((x) => x.id === it.article_id); return a && freeOf(a, id) < it.qty; });
   openSheet(`
-    <h2>${accepted ? T("Offer accepted", "Понудата е прифатена") : T("Payment received", "Примено плаќање")}</h2>
+    <h2>${accepted ? (hasJob ? T("Work finished", "Работата е завршена") : T("Offer accepted", "Понудата е прифатена")) : T("Payment received", "Примено плаќање")}</h2>
     <p class="muted">${esc(o.number)}${o.title ? " · " + esc(o.title) : ""}${cname ? " · " + esc(cname) : ""}</p>
 
-    ${lines.length ? `<div class="sec">${T("Off the shelf", "Од магацин")}</div>
+    ${lines.length ? `<div class="sec">${T("From stock", "Од магацин")}</div>
       <div class="card">
-        ${lines.map((it) => `<div class="mov"><span>${esc(it.name)}</span>
-          <span class="mono">× ${fmt(it.qty)}</span></div>`).join("")}
-        <div class="row" style="margin-top:10px">
-          <button class="clbox on" id="ac-deduct"
-            onclick="this.classList.toggle('on');this.textContent=this.classList.contains('on')?'\u2713':''">✓</button>
-          <span>${T("Take these out of stock now", "Разниже ги сега")}</span>
-        </div>
+        ${lines.map((it) => { const a = few.includes(it) && state.stock.find((x) => x.id === it.article_id); return `<div class="mov"><span>${esc(it.name)}${a ? `<br><span class="hflag nw" style="font-size:13px">${freeOf(a, id) > 0 ? T(`only ${fmt(freeOf(a, id))} free`, `слободни само ${fmt(freeOf(a, id))}`) : T("none free", "нема слободни")}</span>` : ""}</span>
+          <span class="mono nw">× ${fmt(it.qty)}</span></div>`; }).join("")}
+        ${accepted && !hasJob ? `<div class="chips" style="margin-top:12px"><button class="chip ${hold ? "on" : ""}" id="ac-hold" onclick="acHold(true)">${T("Reserve them", "Резервирај")}</button>
+            <button class="chip ${hold ? "" : "on"}" id="ac-deduct" onclick="acHold(false)">${T("Take out now", "Разнижи сега")}</button></div>
+          <p class="muted" id="ac-say" style="font-size:12.5px;margin:8px 0 0">${holdSays(hold)}</p>` : ""}
+        ${few.length ? `<p class="muted" style="font-size:12.5px;margin:8px 0 0">${T("What is missing is in the list To order.", "Она што фали е во листата „За нарачка“.")}</p>` : ""}
       </div>` : ""}
 
     ${accepted && !hasJob ? `<div class="sec">${T("The work", "Работата")}</div>
@@ -9580,9 +9748,10 @@ async function promptDeduct(id) {
       </select>
       <p class="muted" style="font-size:12.5px">${T(
         "The job is created either way — leave the date empty if it is not agreed yet and it will wait under To do.",
-        "Работата се создава во секој случај — остави го датумот празен ако не е договорен и ќе чека под За работа.")}</p>` : ""}
-
-    <button class="btn" onclick="finishAccept('${id}')">${T("Done", "Готово")}</button>
+        "Работата се создава во секој случај — остави го датумот празен ако не е договорен и ќе чека под За работа.")}</p>
+      <button class="btn" onclick="finishAccept('${id}')">${T("Done", "Готово")}</button>`
+    : `<button class="btn" onclick="heldOut('${id}')">${T("Take them out of stock", "Разнижи ги од магацин")}</button>
+      <button class="btn ghost" onclick="heldGone('${id}')">${T("They are out already", "Веќе се извадени")}</button>`}
     <button class="btn ghost" onclick="closeSheet()">${T("Not now", "Не сега")}</button>
   `);
 }
@@ -9590,15 +9759,17 @@ async function promptDeduct(id) {
 async function finishAccept(id) {
   const o = state.offers.find((x) => x.id === id);
   if (!o) return closeSheet();
-  const deduct = $("ac-deduct") && $("ac-deduct").classList.contains("on");
+  const deduct = !!$("ac-deduct") && $("ac-deduct").classList.contains("on");
+  if ($("ac-deduct")) try { localStorage.setItem("centrala_hold", deduct ? "out" : "hold"); } catch { /* asked with the usual one first */ }
   const wantJob = !!$("ac-who");
   const date = ($("ac-date") || {}).value || null;
   const time = ($("ac-time") || {}).value || null;
   const who = ($("ac-who") || {}).value || state.uid;
   closeSheet();
 
-  let jobMade = false;
-  if (deduct) await deductStock(id, true);
+  let jobMade = false, back = null;
+  const n = needsDeduct(o) ? deductLines(o).length : 0;
+  if (deduct && n) back = takeOut([o], true);
   if (wantJob) {
     // if the client has exactly one site, it is the obvious place
     const sites = state.sites.filter((s) => s.client_id === o.client_id);
@@ -9613,25 +9784,12 @@ async function finishAccept(id) {
     } catch { /* the message is already shown */ }
     await refreshAll(["jobs"]); render();
   }
-  // one message covering both, since deducting shows its own on the way past
+  // one message for all of it
   const bits = [];
-  if (deduct) bits.push(T("stock taken out", "разнижено"));
+  if (n) bits.push(back ? outSaid(n) : T(`Reserved: ${n} item${n === 1 ? "" : "s"}`, `Резервирани ставки: ${n}`));
   if (jobMade) bits.push(date ? T("job on ", "работа на ") + dmy(date) : T("job added, no date yet", "работа додадена, без датум"));
-  if (bits.length) toast(bits.join(" · "));
-}
-async function deductStock(id, silent) {
-  const o = state.offers.find((x) => x.id === id);
-  if (!o) return;
-  if (o.stock_deducted) return toast(T("Already taken out of stock", "Веќе е разнижено од магацин"));
-  if (!silent && !await ask(T("Take this offer's items out of stock?", "Да се разнижат ставките од понудата од магацин?"))) return;
-  const rows = deductLines(o)
-    .map((it) => ({ article_id: it.article_id, type: "out", qty: it.qty || 0, ref: o.number, note: "Offer " + o.number }));
-  try {
-    if (rows.length) await dbq(db.from("movements").insert(rows), T("Stock not updated", "Магацинот не е ажуриран"));
-    await dbq(db.from("offers").update({ stock_deducted: true }).eq("id", id), T("Offer not updated", "Понудата не е сменета"));
-  } catch { return; }
-  closeSheet(); await refreshAll(["offers", "stock"]); render();
-  toast(T(`Taken out of stock · ${rows.length} article${rows.length === 1 ? "" : "s"}`, `Разнижено од магацин · артикли: ${rows.length}`));
+  if (back) { render(); toastUndo(bits.join(" · "), back); }
+  else if (bits.length) toast(bits.join(" · "));
 }
 async function delOffer(id) {
   const row = state.offers.find((x) => x.id === id);
@@ -9735,8 +9893,8 @@ async function savePayment(id) {
   } catch { return; }
   closeSheet(); await refreshAll(["offers", "payments", "cash", "cashTotal", "invoices"]); render();
   toast(payMethod === "cash" ? T("Payment added to the register", "Уплатата е додадена во касата") : T("Payment recorded", "Уплатата е запишана"));
-  const pending = needsDeduct(state.offers.find((x) => x.id === id) || {});
-  setTimeout(() => (pending ? promptDeduct(id) : openOfferSheet(id)), 300);
+  const o2 = state.offers.find((x) => x.id === id);
+  setTimeout(() => (o2 && deductAsks(o2) ? promptDeduct(id) : openOfferSheet(id)), 300);
 }
 async function delPayment(pid) {
   const p = state.payments.find((x) => x.id === pid);
@@ -9823,12 +9981,10 @@ async function closeJob(id, then) {
       const v = parseFloat(raw);
       if (raw === "" || !isFinite(v) || v < 0) return toast(T("Enter the metres for every line — 0 if none was used", "Внеси метри за секоја ставка — 0 ако не е потрошено"));
       it.consumed = v;
-      if (it.article_id && v > 0) movRows.push({ id: newId(), article_id: it.article_id, type: "out", qty: v, ref: o.number, note: "Offer " + o.number });
+      if (it.article_id && v > 0) movRows.push(outRow(o, i, it, v, "m"));
     }
   }
-  if (!o.stock_deducted) items.forEach((it) => {
-    if (it.article_id && it.unit !== "m") movRows.push({ id: newId(), article_id: it.article_id, type: "out", qty: it.qty || 0, ref: o.number, note: "Offer " + o.number });
-  });
+  if (!o.stock_deducted) movRows.push(...outRows(o));
   const total = items.reduce((s, it) => {
     const t = it.unit === "m" ? it.consumed * (it.price || 0) : (it.free ? (it.price || 0) : (it.qty || 0) * (it.price || 0));
     return s + (t || 0);
@@ -14935,7 +15091,7 @@ function renderHome() {
   }
 
   if (state.perm.elaks) {
-    const low = state.stock.filter((a) => a.min_stock > 0 && a.stock <= a.min_stock);
+    const low = state.stock.filter(isLow), miss = low.filter((a) => shortOf(a) > 0).length;
     const sent = state.offers.filter((o) => o.status === "sent");
     const expired = sent.filter(offerExpired), ask = sent.filter((o) => followDue(o) && !followOld(o));
     const curMonth = today.slice(0, 7);
@@ -14946,12 +15102,13 @@ function renderHome() {
     const billsOpen = state.purchases.filter((p) => purchaseBalance(p) > 0.005);
     const billsLate = billsOpen.filter(purchaseOverdue);
     const billsSum = sumBy(billsOpen, purchaseBalance);
-    const pendingStock = state.offers.filter(needsDeduct);
+    const pendingStock = held().over;
     const waiting = state.purchases.filter((p) => (p.items || []).length && !purFullyArrived(p));
     html += `<div class="hcard" role="button" tabindex="0" onclick="state.elaksView='inv';tab('elaks')">
       <h3>Elaks</h3>
       ${seesCosts() ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='inv';tab('elaks');openCashSheet()"><span>Cash register</span><b>${fmt(cashBal())} ден.</b></div>` : ""}
       <div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='inv';tab('elaks');openOrderSheet()"><span>Low stock</span><b class="${low.length ? "hflag" : "hok"}">${low.length ? low.length + " " + T(low.length === 1 ? "article" : "articles", low.length === 1 ? "артикл" : "артикли") : T("all ok", "сè е во ред")}</b></div>
+      ${miss ? `<div class="hnote warn">${T(`${miss} missing for accepted offers`, `${miss} ${miss === 1 ? "фали" : "фалат"} за прифатени понуди`)}</div>` : ""}
       ${(() => {
         const t = todayStr();
         const todays = state.jobs.filter((j) => j.scheduled_on === t && j.status !== "done" && j.status !== "cancelled");
@@ -14969,7 +15126,7 @@ function renderHome() {
       <div class="hnote">${owed.length} ${T(owed.length > 1 ? "offers" : "offer", owed.length > 1 ? "понуди" : "понуда")}</div>` : ""}
       ${waiting.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='pur';tab('elaks')"><span>Waiting to arrive</span>
         <b style="color:var(--amber)">${waiting.length}</b></div>` : ""}
-      ${pendingStock.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='off';state.offStatus='accepted';tab('elaks')"><span>Stock not taken out</span>
+      ${pendingStock.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='inv';tab('elaks');openHeldSheet()"><span>Stock not taken out</span>
         <b class="hflag">${pendingStock.length}</b></div>` : ""}
       ${billsOpen.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();runGo('bills')"><span>Owed to suppliers</span>
         <b class="${billsLate.length ? "hflag" : ""}">${fmt(billsSum)} ден.</b></div>
@@ -16993,7 +17150,7 @@ async function openJobCard(id) {
       </div>` : ""}
 
     ${fit.length ? `<div class="sec">${T("What goes in", "Што се монтира")}</div>
-      <div class="card">${fit.map((it) => `<div class="mov"><span>${esc(it.name)}</span><span class="mono">${
+      <div class="card">${fit.map((it) => `<div class="mov"><span>${esc(it.name)}${(() => { const l = it.article_id && it.unit !== "m" && (heldFor(o.id) || { lines: [] }).lines.find((x) => x.article_id === it.article_id && x.short > 0); return l ? ` <span class="hflag nw">· ${T(`${fmt(l.short)} missing`, `фалат ${fmt(l.short)}`)}</span>` : ""; })()}</span><span class="mono nw">${
         it.unit === "m" ? (metred(it) ? fmt(it.consumed) + " m" : T("by the metre", "на метар")) : it.free ? "" : it.qty ? "× " + fmt(it.qty) : ""}</span></div>`).join("")}</div>` : ""}
 
     ${j.note ? `<div class="sec">${T("Note", "Белешка")}</div><p style="margin:0 0 6px">${esc(j.note)}</p>` : ""}
@@ -18283,7 +18440,7 @@ function offerExpired(o) {
 function updateBadges() {
   const today = todayStr();
   const n = taskBuckets(today).attention;
-  const low = state.stock.filter((a) => a.min_stock > 0 && a.stock <= a.min_stock).length;
+  const low = state.stock.filter(isLow).length;
   const set = (name, v) => { const e = $("bdg-" + name); if (e) { e.textContent = v; e.classList.toggle("on", v > 0); } };
   set("today", n); set("elaks", low);
   // The same count on the app's icon, where the phone can show a number —
