@@ -453,17 +453,17 @@ Deno.serve(async (req) => {
     }
   } catch (e) { console.error("rent reminder", e); }
 
-  // ---- 5. offer follow-up: sent and quiet for 5+ days ----
+  // ---- 5. offer follow-up: sent and quiet for 5+ days, and again on the day set when they were
+  // last asked (follow_next, migration 0015: a database without it has no such column, so all are read) ----
   try {
-    const { data: offers } = await db.from("offers")
-      .select("id, number, offer_date, followup_sent, clients(name)").eq("status", "sent");
+    const { data: offers } = await db.from("offers").select("*, clients(name)").eq("status", "sent");
     for (const o of offers ?? []) {
-      if (o.followup_sent) continue;
       const days = Math.floor((Date.parse(today) - Date.parse(o.offer_date)) / 86400000);
-      if (days >= 5) {
+      const again = !!o.follow_next && today >= o.follow_next && (!o.followup_sent || o.followup_sent < o.follow_next);
+      if (again || (!o.follow_next && !o.followup_sent && days >= 5)) {
         await sendToAll(["Offer with no answer", "Понуда без одговор"], both((l) =>
           [o.number, o.clients?.name, say([`sent ${days} days ago`, `испратена пред ${days} дена`], l)].filter(Boolean).join(" · ")),
-          `off-${o.id}`, (r) => sees(r, "elaks"));
+          `off-${o.id}`, (r) => sees(r, "elaks"), undefined, undefined, `offer:${o.id}`);
         await db.from("offers").update({ followup_sent: today }).eq("id", o.id);
       }
     }

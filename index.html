@@ -410,6 +410,8 @@ ul.whatsnew{margin:6px 0 14px 18px;display:flex;flex-direction:column;gap:8px;fo
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);
   background:var(--navy-deep);color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;z-index:40;
   opacity:0;pointer-events:none;transition:opacity .2s;display:flex;align-items:center;gap:12px;max-width:92vw}
+/* over an open sheet it would lie on the sheet's own buttons: above it then (a full-screen one has its title there) */
+.sheet.on:not(.full) ~ .toast{bottom:auto;top:calc(14px + env(safe-area-inset-top))}
 .toast.act{pointer-events:auto}
 .toast button{color:var(--amber);font-weight:700;font-size:13.5px;white-space:nowrap}
 .toast.on{opacity:1}
@@ -592,6 +594,13 @@ a.btn{text-decoration:none;display:block;text-align:center}
 .pl-cab{margin-top:8px}
 .pl-cab summary{font-size:13.5px;color:var(--muted);cursor:pointer;padding:4px 0}
 .po-row select{margin-top:8px}
+/* an offer with no answer: what to do about it, four to a card */
+.sheet h2 + #fo-list > .card:first-of-type{margin-top:10px}
+.fo-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.fo-acts .btn{margin:0;width:100%;padding-left:6px;padding-right:6px}
+/* ranked bars: the name and its number, and the bar under them */
+.hbars > div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;padding:7px 0;font-size:14px}
+.hbars i{grid-column:1/-1;display:block;height:10px;min-width:3px;border-radius:0 4px 4px 0;background:var(--work)}
 /* the client signs: a big clear box, and nothing in it but the line to sign on */
 .ho-pad{position:relative;margin-top:6px;border:2px solid var(--line);border-radius:14px;background:#fff;height:34vh;min-height:190px;max-height:330px;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
 .ho-pad svg{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -1856,13 +1865,14 @@ function handleShortcut() {
 // Where a shortcut or a notification takes you. The money and stock ones go
 // to what they are about: an invoice, a supplier bill, the unpaid list, the order list.
 async function runGo(go) {
-  if (/^(order|unpaid|bills|invoice:|purchase:)/.test(go)) {
+  if (/^(order|unpaid|bills|invoice:|purchase:|offer:)/.test(go)) {
     if (!state.perm.elaks) return tab("home");
     const [what, id] = go.split(":");
     if (what === "order") { state.elaksView = "inv"; tab("elaks"); return openOrderSheet(); }
     if (what === "unpaid" || what === "invoice") { state.elaksView = "invoice"; state.invFilter = "unpaid"; tab("elaks"); }
     if ((what === "bills" || what === "purchase") && !seesCosts()) return tab("elaks");
     if (what === "bills" || what === "purchase") { state.elaksView = "pur"; tab("elaks"); }
+    if (what === "offer") { state.elaksView = "off"; tab("elaks"); await ensureLoaded("offers", id); return openFollowSheet(id); }
     if (what === "invoice" && await ensureLoaded("invoices", id)) openInvoiceSheet(id);
     if (what === "purchase" && await ensureLoaded("purchases", id)) openPurchaseSheet(id);
     return;
@@ -5387,16 +5397,201 @@ function renderOffers() {
   const list = state.offers.filter((o) =>
     (state.offStatus === "all" || o.status === state.offStatus) &&
     (!q || o.number.toLowerCase().includes(q) || o.title.toLowerCase().includes(q) || (o.clients?.name || "").toLowerCase().includes(q)));
-  $("off-list").innerHTML = list.length ? list.map((o) => `
+  const ask = q || !["all", "sent"].includes(state.offStatus) ? 0 : state.offers.filter(followDue).filter((o) => !followOld(o)).length;
+  $("off-list").innerHTML = (ask ? `<div class="card row tapp" role="button" tabindex="0" onclick="openFollowSheet()" style="gap:10px">
+      <span class="led" style="background:var(--amber)"></span>
+      <div style="flex:1;min-width:0"><b>${T("Offers with no answer", "Понуди без одговор")} · ${ask}</b>
+        <div class="muted" style="font-size:13px">${T("Ask them now — the message is ready", "Прашај ги сега — пораката е готова")}</div></div><span class="muted">›</span></div>` : "") + (list.length ? list.map((o) => `
     <div class="card offer row" role="button" tabindex="0" onclick="openOfferSheet('${o.id}')">
       <span class="led ${o.status}"></span>
       <div style="flex:1;min-width:0">
         <b>${esc(o.title)}</b>
-        <div class="o-num">${o.number} · ${esc(o.clients?.name || T("no client", "без клиент"))} · ${STATUS[o.status]}${offerPaid(o) ? (offerSettled(o) ? ` · <span style="color:var(--personal)">${T("paid", "платена")}</span>` : ` · <span style="color:var(--amber)">${T("part paid", "делумно платена")}</span>`) : ""}${needsDeduct(o) ? ` · <span style="color:var(--danger)">${T("stock not taken out", "не е разнижено од магацин")}</span>` : ""}${authorTag(o.created_by)}${offerExpired(o) ? ` · <span style="color:var(--danger)">${T("expired", "истечена")}</span>` : ""}</div>
+        <div class="o-num">${o.number} · ${esc(o.clients?.name || T("no client", "без клиент"))} · ${STATUS[o.status]}${o.status === "rejected" && o.lost_reason ? " · " + lostWhy(o.lost_reason).toLowerCase() : ""}${offerPaid(o) ? (offerSettled(o) ? ` · <span style="color:var(--personal)">${T("paid", "платена")}</span>` : ` · <span style="color:var(--amber)">${T("part paid", "делумно платена")}</span>`) : ""}${needsDeduct(o) ? ` · <span style="color:var(--danger)">${T("stock not taken out", "не е разнижено од магацин")}</span>` : ""}${authorTag(o.created_by)}${offerExpired(o) ? ` · <span style="color:var(--danger)">${T("expired", "истечена")}</span>` : ""}</div>
       </div>
       <span class="o-total mono">${fmt(o.grand_total)}</span>
     </div>`).join("") + olderButton("offers", T("Show older offers", "Прикажи постари понуди"))
-    : (state.loading ? SKEL(3) : '<div class="empty">No offers.<br>Create with +</div>' + olderButton("offers", T("Show older offers", "Прикажи постари понуди")));
+    : (state.loading ? SKEL(3) : '<div class="empty">No offers.<br>Create with +</div>' + olderButton("offers", T("Show older offers", "Прикажи постари понуди"))));
+}
+/* ---------- offers with no answer ----------
+   Sent and quiet: whom to ask today, with the words ready, and what they said. When one is lost, why —
+   so after a year you know what costs you work. Who was asked, when to ask again and the reason are
+   kept on the offer (migration 0015); without it the messages and the answers still work. */
+const FOLLOW_AFTER = 5, FOLLOW_AGAIN = 7, FOLLOW_OLD = 60;      // days: the first question, the next one, and when it is history
+const LOST_WHY = [["price", "Too expensive", "Скапо"], ["other_firm", "Chose someone else", "Избра друг"], ["gave_up", "Gave up on it", "Се откажа"],
+  ["silent", "No answer", "Нема одговор"], ["other", "Something else", "Друго"]];
+const lostWhy = (k) => { const w = LOST_WHY.find(([x]) => x === k); return w ? T(w[1], w[2]) : ""; };
+const dayPlus = (day, n) => { const d = new Date(day + "T12:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+const daysSince = (day) => Math.round((new Date(todayStr() + "T12:00") - new Date(day + "T12:00")) / 864e5);
+const followOn = (o) => o.follow_next || dayPlus(o.offer_date || todayStr(), FOLLOW_AFTER);
+const followDue = (o) => o.status === "sent" && followOn(o) <= todayStr();
+const followOld = (o) => daysSince([o.offer_date || todayStr(), o.followed_on, o.follow_next].filter(Boolean).sort().pop()) > FOLLOW_OLD;
+let fo = { first: null, old: false };
+async function offerSet(o, set) {
+  try { await dbq(db.from("offers").update(set).eq("id", o.id), T("Not saved", "Не е зачувано")); } catch { return false; }
+  Object.assign(state.offers.find((x) => x.id === o.id) || o, set);
+  render();
+  return true;
+}
+async function openFollowSheet(first) {
+  fo = { first: first || null, old: false };
+  followDraw();
+  if (offlineNow()) return;
+  // offers from years ago that nobody closed are not among the recent ones the app holds
+  const r = await within(15000, whole(() => db.from("offers").select("*, clients(name)").eq("status", "sent")), { error: { message: "timed out" } });
+  if (r.error) return console.warn("offers sent", r.error);
+  const have = new Set(state.offers.map((o) => o.id)), more = r.data.filter((o) => !have.has(o.id));
+  if (!more.length) return;
+  state.offers.push(...more);
+  state.olderIds.offers = (state.olderIds.offers || []).concat(more.map((o) => o.id));
+  if ($("fo-list")) followDraw();
+}
+function followDraw() {
+  const sent = state.offers.filter((o) => o.status === "sent"), old = sent.filter((o) => followOld(o) && o.id !== fo.first);
+  const live = sent.filter((o) => !old.includes(o)), due = live.filter((o) => followDue(o) || o.id === fo.first)
+    .sort((a, b) => (b.id === fo.first) - (a.id === fo.first) || String(b.offer_date).localeCompare(String(a.offer_date)));
+  const later = live.filter((o) => !due.includes(o)).sort((a, b) => followOn(a).localeCompare(followOn(b)));
+  openSheet(`<h2>${T("Offers with no answer", "Понуди без одговор")}</h2><div id="fo-list">
+    <p class="muted">${due.length ? T("Ask them, or write down what they said.", "Прашај ги, или запиши што рекле.") : T("Nobody to ask today.", "Денес нема кого да прашаш.")}</p>
+    ${due.map(followCard).join("")}
+    ${later.length ? `<div class="sec">${T("Not yet", "Уште не")} · ${later.length}</div>${later.map((o) => `<div class="mov tapp" role="button" tabindex="0" onclick="openFollowSheet('${o.id}')">
+      <span style="min-width:0">${esc(o.title || o.number)}<span class="muted" style="display:block;font-size:12.5px">${esc((o.clients && o.clients.name) || T("no client", "без клиент"))}</span></span>
+      <span class="muted nw">${T("ask on", "на")} ${dm(followOn(o))} ›</span></div>`).join("")}` : ""}
+    ${old.length ? `<div class="sec">${T(`Older than ${FOLLOW_OLD} days`, `Постари од ${FOLLOW_OLD} дена`)} · ${old.length}</div>
+      <p class="muted" style="font-size:12.5px;margin:0 0 8px">${T("Most of these are lost by now. Close them and the list shows only what can still be won.",
+        "Повеќето од нив се веќе изгубени. Затвори ги, па на листата остануваат само тие што уште може да ги добиеш.")}</p>
+      <div class="grid2"><button class="btn sm ghost" style="width:100%" onclick="fo.old=!fo.old;followDraw()">${fo.old ? T("Hide them", "Скриј ги") : T("Show them", "Прикажи ги")}</button>
+        <button class="btn sm ghost" style="width:100%" onclick="followCloseOld()">${T("Close all as lost", "Затвори ги сите")}</button></div>
+      ${fo.old ? old.sort((a, b) => String(b.offer_date).localeCompare(String(a.offer_date))).map(followCard).join("") : ""}` : ""}
+    <button class="btn ghost" style="margin-top:14px" onclick="openOfferResults()">${T("How many offers you win", "Колку понуди добиваш")} ›</button></div>`);
+}
+function followCard(o) {
+  const c = state.clients.find((x) => x.id === o.client_id), n = daysSince(o.offer_date || todayStr()), until = dayPlus(o.offer_date || todayStr(), o.validity || 7);
+  return `<div class="card">
+    <div class="row tapp" role="button" tabindex="0" style="gap:10px;align-items:flex-start" onclick="openOfferSheet('${o.id}')">
+      <div style="flex:1;min-width:0"><b>${esc(o.title || o.number)}</b>
+        <div class="muted" style="font-size:13px">${esc((c && c.name) || T("no client", "без клиент"))} · ${esc(o.number)}</div>
+        <div class="muted" style="font-size:13px">${n <= 0 ? T("sent today", "испратена денес") : n === 1 ? T("sent yesterday", "испратена вчера") : T(`sent ${n} days ago`, `испратена пред ${n} дена`)}${
+          offerExpired(o) ? ` · <span class="hflag">${T("expired", "истече")} ${dm(until)}</span>` : ""}${o.follow_count ? ` · ${T("reminded", "потсетувања")}: ${o.follow_count}` : ""}</div></div>
+      <span class="o-total mono">${fmt(o.grand_total)}</span></div>
+    <div class="fo-acts">
+      <button class="btn sm" onclick="messageFollow('${o.id}')">${ICON.share}${T("Message", "Порака")}</button>
+      ${c && c.phone ? `<a class="btn sm ghost" href="tel:${esc(c.phone.replace(/[^\d+]/g, ""))}">${ICON.phone}${T("Call", "Јави се")}</a>`
+        : `<button class="btn sm ghost" onclick="openOfferSheet('${o.id}')">${ICON.doc}${T("The offer", "Понудата")}</button>`}
+      <button class="btn sm ghost" onclick="followWon('${o.id}')">${ICON.check}${T("Accepted", "Прифатена")}</button>
+      <button class="btn sm ghost" onclick="openFollowNo('${o.id}')">${T("No, or later", "Не, или подоцна")}</button></div></div>`;
+}
+function messageFollow(id) {
+  const o = state.offers.find((x) => x.id === id);
+  if (!o) return;
+  const c = state.clients.find((x) => x.id === o.client_id), co = setting("co_name", ""), sentOn = dmy(o.offer_date), until = dmy(dayPlus(o.offer_date || todayStr(), o.validity || 7));
+  const text = (lang, key) => {
+    const mk = lang === "mk", what = mk ? `понудата бр. ${o.number}${o.title ? ` за „${o.title}“` : ""}` : `offer no. ${o.number}${o.title ? ` for “${o.title}”` : ""}`;
+    return msgLines([...(mk ? ["Почитувани,", key === "expired"
+      ? `${what}, што ви ја испративме на ${sentOn}, истече на ${until}. Ако сè уште сте заинтересирани, јавете ни се и ќе ви ја обновиме со денешни цени.`
+      : key === "last" ? `ви пишуваме уште еднаш за ${what} од ${sentOn}. Ако сте се одлучиле поинаку, во ред е — само кажете ни, за да ја затвориме. Ако сè уште размислувате, тука сме за секое прашање.`
+      : `на ${sentOn} ви ја испративме ${what}. Дали имавте време да ја погледнете? Ако имате прашање или сакате нешто да смениме, слободно јавете се.${offerExpired(o) ? "" : ` Понудата важи до ${until}.`}`, "", "Поздрав,"]
+      : ["Hello,", key === "expired" ? `${what}, which we sent you on ${sentOn}, expired on ${until}. If you are still interested, let us know and we will renew it at today's prices.`
+      : key === "last" ? `we are writing once more about ${what} of ${sentOn}. If you have decided otherwise, that is fine — just let us know, so we can close it. If you are still thinking about it, we are here for any question.`
+      : `on ${sentOn} we sent you ${what}. Did you have time to look at it? If you have a question or would like something changed, just call us.${offerExpired(o) ? "" : ` The offer is valid until ${until}.`}`, "", "Best regards,"]), co]);
+  };
+  openMessage({ title: T("Ask about the offer", "Прашај за понудата"), to: [c && c.name, o.number].filter(Boolean).join(" · "), phone: (c && c.phone) || "", phone0: (c && c.phone) || "", text,
+    templates: [["remind", T("Reminder", "Потсетување")], ["expired", T("It expired", "Истече")], ["last", T("Last time", "Последен пат")]],
+    key: (o.follow_count || 0) > 1 ? "last" : offerExpired(o) ? "expired" : "remind",
+    fileLater: () => offerPdfFile(o), fileLabel: T("Add the offer (PDF)", "Додај ја понудата (PDF)"),
+    back: () => openFollowSheet(), backLabel: T("Offers with no answer", "Понуди без одговор"),
+    onSent: () => followAsked(id),
+    savePhone: c ? async (v) => { await dbq(db.from("clients").update({ phone: v }).eq("id", c.id), T("Number not kept", "Бројот не е зачуван")); c.phone = v; } : null });
+}
+async function followAsked(id) {
+  const o = state.offers.find((x) => x.id === id);
+  if (!o || !has15()) return;
+  const was = { followed_on: o.followed_on || null, follow_count: o.follow_count || 0, follow_next: o.follow_next || null }, next = backDays(-FOLLOW_AGAIN);
+  if (!await offerSet(o, { followed_on: todayStr(), follow_count: was.follow_count + 1, follow_next: next })) return;
+  toastUndo(T(`Noted. Back on the list on ${dm(next)}`, `Запишано. Пак е на листата на ${dm(next)}`), async () => { await offerSet(o, was); if ($("fo-list")) followDraw(); }, 8);
+}
+// said yes: the same next step as accepting it in the offer itself — the stock and the date
+async function followWon(id) {
+  const o = state.offers.find((x) => x.id === id), was = o && o.status;
+  if (!o || !await offerSet(o, { status: "accepted" })) return;
+  closeSheet();
+  setTimeout(() => promptDeduct(id), 260);
+  toastUndo(`${T("Accepted", "Прифатена")} · ${o.number}`, async () => { await offerSet(o, { status: was }); openFollowSheet(id); }, 8);
+}
+// the reason and a few words, here and in the offer itself
+const lostFields = (o) => `<div class="chips" id="lo-why">${LOST_WHY.map(([k, en, mk]) => `<button type="button" class="chip ${o.lost_reason === k ? "on" : ""}" data-k="${k}" onclick="lostPick(this)">${T(en, mk)}</button>`).join("")}</div>
+  <input id="lo-note" style="margin-top:8px" value="${esc(o.lost_note || "")}" placeholder="${T("A few words, if you like", "Неколку збора, по желба")}">`;
+function lostPick(b) {
+  const on = !b.classList.contains("on");
+  document.querySelectorAll("#lo-why .chip").forEach((x) => x.classList.toggle("on", x === b && on));
+  sheetDirty = true;
+}
+const lostRead = () => ({ lost_reason: (document.querySelector("#lo-why .chip.on") || { dataset: {} }).dataset.k || null, lost_note: $("lo-note").value.trim() || null });
+function openFollowNo(id) {
+  const o = state.offers.find((x) => x.id === id);
+  if (!o) return;
+  openSheet(`<h2>${T("What did the client say?", "Што рече клиентот?")}</h2>
+    <p class="muted">${esc([o.title || o.number, o.clients && o.clients.name].filter(Boolean).join(" · "))} · ${fmt(o.grand_total)} ден.</p>
+    ${has15() ? `<div class="sec">${T("Wants to wait", "Сака да почека")}</div>
+      <div class="chips">${[[3, "3 days", "3 дена"], [7, "a week", "1 недела"], [14, "2 weeks", "2 недели"], [30, "a month", "1 месец"], [90, "3 months", "3 месеци"]]
+        .map(([n, en, mk]) => `<button class="chip" onclick="followLater('${id}',${n})">${T(en, mk)}</button>`).join("")}</div>
+      <div class="sec">${T("Does not want it. Why?", "Не ја сака. Зошто?")}</div>${lostFields({})}` : ""}
+    <button class="btn danger" style="margin-top:14px" onclick="followLost('${id}')">${T("Close it as lost", "Затвори ја како изгубена")}</button>
+    <button class="btn ghost" onclick="openFollowSheet()">← ${T("Offers with no answer", "Понуди без одговор")}</button>`);
+}
+async function followLater(id, n) {
+  const o = state.offers.find((x) => x.id === id), was = { follow_next: (o && o.follow_next) || null }, next = backDays(-n);
+  if (!o || !await offerSet(o, { follow_next: next })) return;
+  openFollowSheet();
+  toastUndo(T(`Back on the list on ${dm(next)}`, `Пак е на листата на ${dm(next)}`), async () => { await offerSet(o, was); followDraw(); }, 8);
+}
+async function followLost(id) {
+  const o = state.offers.find((x) => x.id === id), was = o && o.status;
+  if (!o || !await offerSet(o, { status: "rejected", ...(has15() ? lostRead() : {}) })) return;
+  openFollowSheet();
+  toastUndo(`${T("Closed as lost", "Затворена како изгубена")} · ${o.number}`, async () => { await offerSet(o, { status: was, ...(has15() ? { lost_reason: null, lost_note: null } : {}) }); openFollowSheet(id); }, 8);
+}
+async function followCloseOld() {
+  const old = state.offers.filter((o) => o.status === "sent" && followOld(o)), ids = old.map((o) => o.id);
+  if (!ids.length || !await ask(T(`Close ${ids.length} old offers as lost?`, `Да се затворат ${ids.length} стари понуди како изгубени?`), T("Close them", "Затвори ги"))) return;
+  const put = async (set) => {
+    try { for (let i = 0; i < ids.length; i += 100) await dbq(db.from("offers").update(set).in("id", ids.slice(i, i + 100)), T("Not saved", "Не е зачувано")); } catch { return false; }
+    for (const o of state.offers) if (ids.includes(o.id)) Object.assign(o, set);
+    render(); followDraw(); return true;
+  };
+  if (await put({ status: "rejected", ...(has15() ? { lost_reason: "silent" } : {}) }))
+    toastUndo(T(`${ids.length} offers closed`, `Затворени понуди: ${ids.length}`), () => put({ status: "sent", ...(has15() ? { lost_reason: null } : {}) }));
+}
+// Of the offers that got an answer, how many were won — and what the others said.
+let orRows = null;
+async function openOfferResults() {
+  orRows = null;
+  openSheet(`<h2>${T("How many offers you win", "Колку понуди добиваш")}</h2><div id="or-body">${SKEL(3)}</div>`);
+  const r = await within(20000, whole(() => db.from("offers").select("id, status, grand_total, offer_date" + (has15() ? ", lost_reason" : ""))), { error: { message: "timed out" } });
+  if (!$("or-body")) return;
+  if (r.error) return void ($("or-body").innerHTML = `<div class="empty">${T("This needs a signal.", "За ова треба сигнал.")}</div>`);
+  orRows = r.data;
+  offerResults("year");
+}
+function offerResults(per) {
+  if (!$("or-body") || !orRows) return;
+  const from = per === "year" ? todayStr().slice(0, 4) + "-01-01" : per === "12m" ? backDays(365) : "", list = orRows.filter((o) => (o.offer_date || "") >= from);
+  const won = list.filter((o) => o.status === "accepted"), lost = list.filter((o) => o.status === "rejected"), wait = list.filter((o) => o.status === "sent").length, n = won.length + lost.length;
+  const why = [...LOST_WHY.map(([k]) => [k, lost.filter((o) => o.lost_reason === k).length]), ["", lost.filter((o) => !lostWhy(o.lost_reason)).length]].filter(([, x]) => x)
+    .sort((a, b) => !a[0] - !b[0] || b[1] - a[1]), top = Math.max(1, ...why.map(([, x]) => x));
+  $("or-body").innerHTML = `<div class="chips" style="margin:10px 0 12px">${[["year", T("This year", "Оваа година")], ["12m", T("Last 12 months", "Последни 12 месеци")], ["all", T("All", "Сите")]]
+      .map(([k, l]) => `<button class="chip ${k === per ? "on" : ""}" onclick="offerResults('${k}')">${l}</button>`).join("")}</div>
+    ${n ? `<div class="card"><div class="stat-row top">
+        <div class="stat"><span>${T("Won", "Добиени")}</span><b style="font-size:26px">${Math.round((won.length / n) * 100)}%</b></div>
+        <div class="stat"><span>${T("Accepted", "Прифатени")}</span><b>${won.length}</b></div>
+        <div class="stat"><span>${T("Lost", "Изгубени")}</span><b>${lost.length}</b></div></div>
+      <div class="mov" style="margin-top:10px"><span>${T("Accepted for", "Прифатени за")}</span><span class="mono">${fmt(sumBy(won, (o) => o.grand_total))} ден.</span></div>
+      <div class="mov"><span>${T("Lost", "Изгубени")}</span><span class="mono">${fmt(sumBy(lost, (o) => o.grand_total))} ден.</span></div>
+      ${wait ? `<div class="mov"><span>${T("Still waiting", "Уште чекаат")}</span><span class="mono">${wait}</span></div>` : ""}</div>
+    ${lost.length ? `<div class="sec">${T("Why they were lost", "Зошто се изгубени")}</div><div class="card hbars">${why.map(([k, x]) =>
+      `<div><span>${k ? lostWhy(k) : T("No reason written", "Без запишана причина")}</span><span class="mono">${x}</span><i style="width:${(x / top) * 100}%;${k ? "" : "background:var(--hb-miss)"}"></i></div>`).join("")}</div>` : ""}
+    <p class="muted" style="font-size:12.5px">${T("Counted by the date of the offer, of those that got an answer.", "Според датумот на понудата, од тие што добиле одговор.")}</p>`
+    : `<div class="empty">${T("No answered offers in this time.", "Нема понуди со одговор во овој период.")}</div>`}
+    <button class="btn ghost" onclick="openFollowSheet()">← ${T("Offers with no answer", "Понуди без одговор")}</button>`;
 }
 async function nextOfferNumber() {
   const y = new Date().getFullYear();
@@ -5477,8 +5672,9 @@ async function openOfferSheet(id, forClient, preset) {
       <div><label>Date</label><input id="of-date" type="date" value="${o.offer_date}"></div>
       <div><label>Validity (days)</label><input id="of-val" type="number" value="${o.validity}"></div>
     </div>
-    <label>Status</label><select id="of-status">${Object.keys(STATUS).map((s) =>
+    <label>Status</label><select id="of-status" onchange="$('of-lost').style.display=this.value==='rejected'?'':'none'">${Object.keys(STATUS).map((s) =>
       `<option value="${s}" ${o.status === s ? "selected" : ""}>${STATUS[s]}</option>`).join("")}</select>
+    <div id="of-lost" style="${o.status === "rejected" ? "" : "display:none"}">${has15() ? `<label>${T("Why was it lost", "Зошто е изгубена")}</label>${lostFields(o)}` : ""}</div>
     <div class="sec">Items</div>
     <input id="of-search" placeholder="Search article to add…" oninput="renderPicker()">
     <div id="of-picker"></div>
@@ -5822,6 +6018,7 @@ async function saveOffer(id, generate, pdf, share, send) {
   };
   const showTotal = offerShowsTotal();
   if (state.offerTotalCol) row.show_total = showTotal;
+  if (has15() && $("lo-why")) Object.assign(row, row.status === "rejected" ? lostRead() : { lost_reason: null, lost_note: null });
   if (!row.title) return toast(T("Enter a title", "Внеси наслов"));
   if (!offerItems.length) return toast(T("Add items", "Додај ставки"));
   let saved;
@@ -6010,8 +6207,14 @@ async function sendOfferFile(id) {
     console.error(e);
     return say(T("Could not share: ", "Не може да се сподели: ") + e.message);
   }
-  closeSheet(); toast(T("Sent", "Испратено"));
+  closeSheet(); offerWentOut(id);
   setTimeout(() => promptDeduct(id), 400);
+}
+// shared while still a draft: it is a sent one now, or nobody would ever be reminded about it
+async function offerWentOut(id) {
+  const o = state.offers.find((x) => x.id === id);
+  if (!o || o.status !== "draft" || !await offerSet(o, { status: "sent" })) return toast(T("Sent", "Испратено"));
+  toastUndo(T("Sent — the offer is marked as sent", "Испратено — понудата е означена како испратена"), async () => { await offerSet(o, { status: "draft" }); }, 8);
 }
 function downloadOfferFile(id) {
   if (!offerFile) return;
@@ -13745,7 +13948,9 @@ function renderMessage() {
            <button class="btn msg-vb" onclick="msgSend('viber')">Viber</button>
          </div>
          <button class="btn ghost" onclick="msgShare()">${ICON.share}${T("Other apps…", "Други апликации…")}</button>`}
-    <button class="btn ghost" onclick="msgCopy()">${T("Copy the words", "Копирај го текстот")}</button>`);
+    ${m.fileLater ? `<button class="btn ghost" onclick="msgAddFile()">${ICON.doc}${m.fileLabel}</button>` : ""}
+    <button class="btn ghost" onclick="msgCopy()">${T("Copy the words", "Копирај го текстот")}</button>
+    ${m.back ? `<button class="btn ghost" onclick="msg.back()">← ${m.backLabel}</button>` : ""}`);
   msgShareReady();
 }
 function msgShareReady() {
@@ -13755,6 +13960,15 @@ function msgShareReady() {
   l.textContent = msg.ready ? T("Send with the PDF", "Испрати со PDF")
     : msg.fileErr ? T("The PDF could not be made", "PDF-от не може да се направи")
     : T("Preparing the PDF…", "Се подготвува PDF…");
+}
+// it went out: whoever asked for it is told, once — a PDF and then its words are one message
+function msgNoted() { const m = msg; if (m && m.onSent && !m.noted) { m.noted = true; m.onSent(); } }
+// the PDF only if they want it: drawing it takes a while, and a reminder is mostly words
+function msgAddFile() {
+  const m = msg; if (!m || !m.fileLater) return;
+  if ($("msg-phone")) m.phone = $("msg-phone").value;
+  m.edited = msgWords(); m.makeFile = m.fileLater; m.fileLater = null;
+  openMessage({ ...m, ready: null });
 }
 // a template or language chip: the number typed so far stays, the words are written again
 function msgSet(what, v) {
@@ -13783,6 +13997,7 @@ async function msgSend(app) {
     toast(T("Also copied — paste it if Viber opens empty", "Копирано е — залепи ако Viber се отвори празен"));
   }
   msgKeepPhone(raw);
+  msgNoted();
 }
 // opening the Viber app, in one place so it can be watched
 function openLink(url) { location.href = url; }
@@ -13812,6 +14027,7 @@ async function msgShare() {
     return say(T("Could not share: ", "Не може да се сподели: ") + e.message);
   }
   msgKeepPhone(($("msg-phone") || {}).value || "");
+  if (m.onSent) msgNoted();
   if (m.ready) {
     // the sheet stays, on the second step: the words, which Viber left behind
     m.phone = ($("msg-phone") || {}).value || "";
@@ -13819,6 +14035,7 @@ async function msgShare() {
     m.fileSent = true;
     return renderMessage();
   }
+  if (m.back) return m.back();
   closeSheet(); toast(T("Sent", "Испратено"));
 }
 async function msgCopy() {
@@ -14472,7 +14689,7 @@ function renderHome() {
   if (state.perm.elaks) {
     const low = state.stock.filter((a) => a.min_stock > 0 && a.stock <= a.min_stock);
     const sent = state.offers.filter((o) => o.status === "sent");
-    const expired = sent.filter(offerExpired);
+    const expired = sent.filter(offerExpired), ask = sent.filter((o) => followDue(o) && !followOld(o));
     const curMonth = today.slice(0, 7);
     const monthProfit = state.offers.filter((o) => offerSettled(o) && (o.paid_at || "").slice(0, 7) === curMonth)
       .reduce((s, o) => s + profitOf(o.items).value, 0);
@@ -14495,8 +14712,9 @@ function renderHome() {
         return `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='job';state.jobFilter='${todays.length ? "today" : "upcoming"}';tab('elaks')"><span>${T("Work today", "Работа денес")}</span>
           <b>${todays.length}${late.length ? ` <span class="hflag">+${late.length} ${T("late", "задоцнети")}</span>` : ""}</b></div>`;
       })()}
-      <div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='off';state.offStatus='sent';tab('elaks')"><span>Offers awaiting reply</span><b>${sent.length}</b></div>
-      ${expired.length ? `<div class="hnote warn">${expired.length} ${T("expired", expired.length === 1 ? "истечена" : "истечени")}</div>` : ""}
+      <div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='off';tab('elaks');openFollowSheet()"><span>Offers awaiting reply</span><b>${sent.length}</b></div>
+      ${ask.length ? `<div class="hnote warn">${T(`${ask.length} to ask about now`, `${ask.length} на ред да ${ask.length === 1 ? "ја" : "ги"} прашаш`)}</div>`
+        : expired.length ? `<div class="hnote warn">${expired.length} ${T("expired", expired.length === 1 ? "истечена" : "истечени")}</div>` : ""}
       ${seesCosts() ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='inv';tab('elaks');openReportSheet()"><span>Profit paid this month</span><b>${fmt(monthProfit)} ден.</b></div>` : ""}
       ${owed.length ? `<div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.elaksView='off';state.offStatus='accepted';tab('elaks')"><span>Accepted, not paid yet</span><b class="hflag">${fmt(owedSum)} ден.</b></div>
       <div class="hnote">${owed.length} ${T(owed.length > 1 ? "offers" : "offer", owed.length > 1 ? "понуди" : "понуда")}</div>` : ""}
@@ -15873,7 +16091,7 @@ function renderWork() {
     ? `<div class="card row tapp" role="button" tabindex="0" onclick="state.workFilter='repeat';renderWork()" style="gap:10px">
         <span class="led" style="background:var(--amber)"></span>
         <div style="flex:1;min-width:0"><b>${T("Service due", "За сервис")} · ${counts.repeat}</b>
-          <div class="o-num">${T("Yearly visits and old recorder drives", "Годишни посети и стари дискови")}</div></div>
+          <div class="muted" style="font-size:13px">${T("Yearly visits and old recorder drives", "Годишни посети и стари дискови")}</div></div>
         <span class="muted">›</span></div>` : "";
   $("work-list").innerHTML = nudge + (list.length ? list.map((w) => {
     const st = WORK_STAGES[w.stage];
