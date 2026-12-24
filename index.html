@@ -9101,12 +9101,234 @@ async function openReportSheet(month) {
         <span>${o.number} · ${esc((state.clients.find((c) => c.id === o.client_id) || {}).name || T("no client", "без клиент"))}</span>
         <span class="mono" style="color:var(--amber)">${fmt(offerBalance(o))} ден. ›</span></div>`).join("")
       : `<p class="muted">${T("Everything accepted has been paid.", "Сè прифатено е платено.")}</p>`}
-    <button class="btn" onclick="printReport()">${T("Save as PDF", "Зачувај како PDF")}</button>
+    <button class="btn" onclick="openBooksSheet('${mo}')">${ICON.doc}${T("Excel file for the accountant", "Excel за сметководителот")}</button>
+    <button class="btn ghost" onclick="printReport()">${T("Save as PDF", "Зачувај како PDF")}</button>
   `);
 }
 function shiftMonth(mo, dir) {
   const [y, m] = mo.split("-").map(Number);
   return new Date(y, m - 1 + dir, 1).toLocaleDateString("sv-SE").slice(0, 7);
+}
+/* ---------- an Excel file ----------
+   Written here, with nothing to download: an .xlsx is a zip of small XML files, and the zip library is loaded
+   already for the offers. A cell is null, a text, or { v, s } — a number, a text, { day } or { f, v }: a formula
+   with its result, so a phone that does not calculate shows it too. */
+const XL = { text: 0, title: 1, head: 2, cell: 3, day: 4, num: 5, sumText: 6, sum: 7, small: 8, mid: 9, headNum: 10, bold: 11, boldNum: 12, warn: 13, warnText: 14 };
+const XL_STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="dd\\.mm\\.yyyy"/></numFmts>
+<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="15"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF5F6B7A"/><name val="Calibri"/></font><font><sz val="11"/><color rgb="FFB3261E"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE4EAF2"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="hair"><color rgb="FF9AA5B1"/></bottom><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF1F3A5F"/></top><bottom style="double"><color rgb="FF1F3A5F"/></bottom><diagonal/></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="15">${[[0, 0, 0, 0], [0, 1, 0, 0], [0, 2, 2, 1, `vertical="center" wrapText="1"`], [0, 0, 0, 1, `vertical="top" wrapText="1"`], [164, 0, 0, 1, `horizontal="center" vertical="top"`], [4, 0, 0, 1, `vertical="top"`],
+    [0, 2, 0, 2], [4, 2, 0, 2], [0, 3, 0, 0], [0, 0, 0, 1, `horizontal="center" vertical="top"`], [0, 2, 2, 1, `horizontal="right" vertical="center" wrapText="1"`], [0, 2, 0, 1], [4, 2, 0, 1], [0, 4, 0, 1, `vertical="top" wrapText="1"`], [0, 4, 0, 0]]
+    .map(([n, f, l, b, a]) => `<xf numFmtId="${n}" fontId="${f}" fillId="${l}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${a ? ` applyAlignment="1"><alignment ${a}/></xf>` : "/>"}`).join("")}</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+const xlCol = (i) => { let s = ""; for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+const xlDay = (day) => Math.round((Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) - Date.UTC(1899, 11, 30)) / 864e5);
+const xlText = (s) => String(s).replace(/(?![\t\n\r])\p{Cc}/gu, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+// sheets: [{ name, widths, rows, head }] — head: the row (from 1) that stays in view and repeats on every page
+function xlsxFile(name, sheets) {
+  if (!window.PizZip) throw new Error(T("The library for files did not load — check the connection and open the app again", "Делот за датотеки не се вчита — провери ја врската и отвори ја апликацијата пак"));
+  const strings = [], known = new Map();
+  const str = (s) => { if (!known.has(s)) { known.set(s, strings.length); strings.push(s); } return known.get(s); };
+  let used = 0;
+  const cell = (c, at) => {
+    if (c === null || c === undefined) return "";
+    const { v, s = 0 } = typeof c === "object" ? c : { v: c };
+    if (v === null || v === undefined || v === "") return `<c r="${at}" s="${s}"/>`;
+    if (typeof v === "number") return `<c r="${at}" s="${s}"><v>${v}</v></c>`;
+    if (v.day) return `<c r="${at}" s="${s}"><v>${xlDay(v.day)}</v></c>`;
+    if (v.f) return typeof v.v === "number" ? `<c r="${at}" s="${s}"><f>${xlText(v.f)}</f><v>${v.v}</v></c>` : `<c r="${at}" s="${s}" t="str"><f>${xlText(v.f)}</f><v>${xlText(v.v)}</v></c>`;
+    used++;
+    return `<c r="${at}" s="${s}" t="s"><v>${str(String(v))}</v></c>`;
+  };
+  const NS = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`, X = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n`, zip = new window.PizZip();
+  sheets.forEach((sh, n) => {
+    const wide = Math.max(1, ...sh.rows.map((r) => r.length));
+    zip.file(`xl/worksheets/sheet${n + 1}.xml`, `${X}<worksheet ${NS}><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${xlCol(wide - 1)}${sh.rows.length}"/>`
+      + `<sheetViews><sheetView showGridLines="0" workbookViewId="0"${n ? "" : ` tabSelected="1"`}>${sh.head ? `<pane ySplit="${sh.head}" topLeftCell="A${sh.head + 1}" activePane="bottomLeft" state="frozen"/>` : ""}</sheetView></sheetViews>`
+      + `<sheetFormatPr defaultRowHeight="15"/><cols>${sh.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>`
+      + `<sheetData>${sh.rows.map((r, y) => (r.length ? `<row r="${y + 1}">${r.map((c, x) => cell(c, xlCol(x) + (y + 1))).join("")}</row>` : "")).join("")}</sheetData>`
+      + `<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${sh.tall ? "portrait" : "landscape"}" fitToWidth="1" fitToHeight="0"/></worksheet>`);
+  });
+  zip.file("[Content_Types].xml", `${X}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>`
+    + `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, n) => `<Override PartName="/xl/worksheets/sheet${n + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}`
+    + `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/></Types>`);
+  const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
+  zip.file("_rels/.rels", `${X}<Relationships xmlns="${PKG}"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`);
+  const titles = sheets.map((sh, n) => (sh.head ? `<definedName name="_xlnm.Print_Titles" localSheetId="${n}">'${xlText(sh.name)}'!$${sh.head}:$${sh.head}</definedName>` : "")).join("");
+  zip.file("xl/workbook.xml", `${X}<workbook ${NS} xmlns:r="${REL}"><sheets>${sheets.map((sh, n) => `<sheet name="${xlText(sh.name)}" sheetId="${n + 1}" r:id="rId${n + 1}"/>`).join("")}</sheets>${titles ? `<definedNames>${titles}</definedNames>` : ""}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`);
+  zip.file("xl/_rels/workbook.xml.rels", `${X}<Relationships xmlns="${PKG}">${sheets.map((_, n) => `<Relationship Id="rId${n + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${n + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${REL}/styles" Target="styles.xml"/><Relationship Id="rId${sheets.length + 2}" Type="${REL}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`);
+  zip.file("xl/styles.xml", XL_STYLES);
+  zip.file("xl/sharedStrings.xml", `${X}<sst ${NS} count="${used}" uniqueCount="${strings.length}">${strings.map((s) => `<si><t xml:space="preserve">${xlText(s)}</t></si>`).join("")}</sst>`);
+  const TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  return new File([zip.generate({ type: "blob", mimeType: TYPE, compression: "DEFLATE" })], name, { type: TYPE });
+}
+
+/* ---------- the month for the accountant ----------
+   One file: the ДДВ added up, every invoice issued and every purchase, each with its base and ДДВ by rate.
+   ДДВ is counted by the date on the invoice here, whatever the report on this phone is set to. */
+let books = null;       // { mo, three, invs, buys, file }
+const centOf = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
+// base and ДДВ for each rate, to the cent and adding up to the lines' own sum
+function byRates(lines) {
+  const g = {};
+  for (const [gross, rate] of lines) g[rate] = (g[rate] || 0) + gross;
+  const out = {};
+  for (const r of Object.keys(g)) { const all = centOf(g[r]), net = centOf(all / (1 + Number(r) / 100)); if (all) out[r] = { net, vat: centOf(all - net) }; }
+  return out;
+}
+const invRates = (i) => byRates((i.items || []).map((it) => [itemTotal(it) || 0, itemVat(it)]));
+const buyRates = (b) => byRates((b.items || []).map((it) => [(parseFloat(it.qty) || 0) * (parseFloat(it.price) || 0), it.vat === undefined || it.vat === null ? 18 : parseFloat(it.vat) || 0]));
+const ratesSum = (r, k) => centOf(Object.values(r).reduce((s, x) => s + x[k], 0));
+// the first month and the one after the last: a month, or the three of its quarter
+function booksSpan(mo, three) {
+  const y = Number(mo.slice(0, 4)), m = Number(mo.slice(5, 7)), a = three ? m - ((m - 1) % 3) : m, first = `${y}-${String(a).padStart(2, "0")}`;
+  return { first, after: shiftMonth(first, three ? 3 : 1), last: shiftMonth(first, three ? 2 : 0) };
+}
+async function openBooksSheet(mo, three) {
+  if (!seesCosts()) return;
+  // the file goes out when the month is over: in the first half of a month it is the one before that is wanted
+  const m = mo || (Number(todayStr().slice(8)) <= 15 ? shiftMonth(todayStr().slice(0, 7), -1) : todayStr().slice(0, 7));
+  if (three === undefined) { try { three = localStorage.getItem("centrala_books") === "3"; } catch { three = false; } }
+  const { first, after, last } = booksSpan(m, three), step = three ? 3 : 1;
+  const label = three ? `${monthName(first).slice(0, 3)} – ${monthName(last).slice(0, 3)} ${last.slice(0, 4)}` : `${monthName(first)} ${first.slice(0, 4)}`;
+  const mine = books = { mo: first, three, label, first, last };
+  const head = `<h2>${T("For the accountant", "За сметководителот")}</h2>
+    <div class="row" style="justify-content:center;gap:14px;margin:6px 0 10px">
+      <button class="chip" onclick="openBooksSheet(shiftMonth('${first}', -${step}), ${!!three})" aria-label="${T("Earlier", "Порано")}">‹</button><b style="text-align:center">${label}</b>
+      <button class="chip" onclick="openBooksSheet(shiftMonth('${first}', ${step}), ${!!three})" aria-label="${T("Later", "Подоцна")}">›</button></div>
+    <div class="chips" style="justify-content:center;margin-bottom:12px">
+      <button class="chip ${three ? "" : "on"}" onclick="booksThree('${m}', false)">${T("One month", "Еден месец")}</button>
+      <button class="chip ${three ? "on" : ""}" onclick="booksThree('${m}', true)">${T("Three months", "Тримесечје")}</button></div>`;
+  openSheet(head + SKEL(2));
+  const [i, b] = await Promise.all([whole(() => db.from("invoices").select("*").gte("invoice_date", first + "-01").lt("invoice_date", after + "-01").order("invoice_date")).catch((e) => ({ error: e })),
+    whole(() => db.from("purchases").select("*").gte("doc_date", first + "-01").lt("doc_date", after + "-01").order("doc_date")).catch((e) => ({ error: e }))]);
+  if (books !== mine) return;                    // another month was asked for meanwhile
+  if (i.error || b.error) return openSheet(`${head}<p class="muted" style="color:var(--danger)">${T("Could not load the month — check your connection.", "Месецот не може да се вчита — провери ја врската.")}</p>`);
+  const num = (x, y) => String(x || "").localeCompare(String(y || ""), undefined, { numeric: true });
+  mine.invs = i.data.sort((x, y) => x.invoice_date.localeCompare(y.invoice_date) || num(x.number, y.number));
+  mine.buys = b.data.sort((x, y) => String(x.doc_date).localeCompare(String(y.doc_date)) || num(x.doc_no, y.doc_no));
+  let err = "";
+  try { mine.file = booksFile(mine); } catch (e) { console.error(e); err = e.message || String(e); }
+  const good = mine.invs.filter((x) => !x.cancelled), off = mine.invs.length - good.length, out = good.map(invRates), inp = mine.buys.map(buyRates);
+  const vo = sumBy(out, (r) => ratesSum(r, "vat")), vi = sumBy(inp, (r) => ratesSum(r, "vat")), can = mine.file && !!(navigator.canShare && navigator.canShare({ files: [mine.file] }));
+  const row = (l, v, colour) => `<div class="row bankrow"><span class="muted">${l}</span><span class="mono nw"${colour ? ` style="color:${colour}"` : ""}>${v}</span></div>`;
+  const gaps = booksGaps(mine);
+  openSheet(`${head}
+    <div class="card">
+      ${row(`${T("Invoices", "Фактури")} · ${good.length}`, fmt(sumBy(good, (x) => x.total)) + " ден.")}
+      ${off ? row(T("Cancelled, listed without an amount", "Сторнирани, запишани без износ"), off) : ""}
+      ${row(`${T("Purchases", "Набавки")} · ${mine.buys.length}`, fmt(sumBy(mine.buys, (x) => x.total)) + " ден.")}
+      ${row(T("ДДВ charged", "Излезен ДДВ"), fmt(vo) + " ден.")}
+      ${row(T("ДДВ on purchases", "Влезен ДДВ"), fmt(vi) + " ден.")}
+      <div class="row bankrow" style="border-top:1px solid var(--line);padding-top:8px"><b>${vo - vi >= 0 ? T("ДДВ to pay", "ДДВ за плаќање") : T("ДДВ to get back", "ДДВ за поврат")}</b><b class="mono nw">${fmt(Math.abs(vo - vi))} ден.</b></div>
+    </div>
+    ${gaps.length ? `<div class="sec">${T("Missing", "Недостасува")}</div>${gaps.slice(0, 5).map(([l, w, what, id]) => `<div class="mov tapp" role="button" tabindex="0" onclick="booksFix('${what}','${id}')"><span>${esc(l)}</span><span class="nw hflag">${w} ›</span></div>`).join("")}
+      ${gaps.length > 5 ? `<p class="muted" style="margin:6px 0 0">+ ${gaps.length - 5} ${T("more — marked in the file", "уште — обележани во датотеката")}</p>` : ""}` : ""}
+    ${err ? `<p style="color:var(--danger)">${esc(err)}</p>` : `<div style="margin-top:14px">${can
+      ? `<button class="btn amber" style="margin-top:0" onclick="booksShare()">${ICON.share}${T("Send the Excel file", "Испрати ја Excel датотеката")}</button><button class="btn ghost" onclick="booksSave()">${T("Save it on this phone", "Зачувај ја на телефонов")}</button>`
+      : `<button class="btn amber" style="margin-top:0" onclick="booksSave()">${ICON.doc}${T("Save the Excel file", "Зачувај ја Excel датотеката")}</button>
+         <p class="muted" style="font-size:12.5px;text-align:center;margin:10px 0 0">${T("It goes into Downloads. Attach it from there in Viber or an e-mail.", "Оди во Преземања (Downloads). Прикачи ја од таму во Viber или е-пошта.")}</p>`}</div>`}
+    <p class="muted" style="font-size:12.5px;text-align:center;overflow-wrap:anywhere">${mine.file ? esc(mine.file.name) + " · " : ""}${T("three sheets: ДДВ, invoices, purchases", "три листа: ДДВ, фактури, набавки")}</p>`);
+}
+function booksThree(mo, on) {
+  try { localStorage.setItem("centrala_books", on ? "3" : "1"); } catch { /* this time only */ }
+  openBooksSheet(mo, on);
+}
+const supplierOf = (name) => state.suppliers.find((s) => normName(s.name) === normName(name)) || null;
+// what the accountant would ask about: [whose, what is missing, what to open, its id]
+function booksGaps(b) {
+  const out = [], seen = new Set();
+  for (const i of b.invs.filter((x) => !x.cancelled)) {
+    const c = state.clients.find((x) => x.id === i.client_id);
+    if (has15() && c && !c.is_person && !edbClean(c.edb) && !seen.has(c.id)) { seen.add(c.id); out.push([c.name, T("no ЕДБ", "нема ЕДБ"), "client", c.id]); }
+  }
+  for (const p of b.buys) {
+    if (!p.doc_no) out.push([`${p.supplier || T("Purchase", "Набавка")} · ${dmy(p.doc_date)}`, T("no document number", "нема број"), "purchase", p.id]);
+    if (!(p.items || []).length && parseFloat(p.total) > 0) out.push([`${p.supplier || T("Purchase", "Набавка")} · ${dmy(p.doc_date)}`, T("no lines, so no ДДВ", "нема ставки, ни ДДВ"), "purchase", p.id]);
+    const s = supplierOf(p.supplier);
+    if (has15() && s && !edbClean(s.edb) && !seen.has(s.id)) { seen.add(s.id); out.push([s.name, T("no ЕДБ", "нема ЕДБ"), "supplier", s.id]); }
+  }
+  return out;
+}
+async function booksFix(what, id) {
+  if (what === "client") return openClientSheet(id, true);
+  if (what === "supplier") return openSupplierSheet(id);
+  if (await ensureLoaded("purchases", id)) openPurchaseSheet(id);
+}
+// the file itself, in Macedonian whatever the app is set to: it is for the accountant
+function booksFile(b) {
+  const out = b.invs.map((i) => (i.cancelled ? {} : invRates(i))), inp = b.buys.map(buyRates);
+  const rates = [...new Set([18, ...[...out, ...inp].flatMap((r) => Object.keys(r).map(Number))])].sort((x, y) => y - x);
+  const rateHead = rates.flatMap((r) => (r ? [{ v: `Основа ${r}%`, s: XL.headNum }, { v: `ДДВ ${r}%`, s: XL.headNum }] : [{ v: "Без ДДВ", s: XL.headNum }]));
+  const rateCells = (x) => rates.flatMap((r) => { const h = x[r]; return r ? [{ v: h ? h.net : null, s: XL.num }, { v: h ? h.vat : null, s: XL.num }] : [{ v: h ? h.net : null, s: XL.num }]; });
+  const months = MONTHS_MK[Number(b.first.slice(5, 7)) - 1] + (b.three ? ` – ${MONTHS_MK[Number(b.last.slice(5, 7)) - 1]}` : "") + " " + b.last.slice(0, 4);
+  const co = setting("co_name", "") || "Елакс", R0 = 4, C = 6, nRate = rateHead.length;       // the head is row 4; the rates start in the seventh column
+  const day = (d) => ({ v: d ? { day: String(d).slice(0, 10) } : null, s: XL.day }), t = (v, s = XL.cell) => ({ v, s });
+  const list = (title, heads, rows, sums) => {
+    const from = R0 + 1, to = R0 + rows.length, at = (i) => xlCol(C + i);
+    const sum = (i) => ({ v: rows.length ? { f: `SUM(${at(i)}${from}:${at(i)}${to})`, v: sums[i] } : 0, s: XL.sum });
+    return [[t(title, XL.title)], [t(`${co} · ${months}`, XL.small)], [], heads, ...rows,
+      [t(null, XL.sumText), t("Вкупно", XL.sumText), ...Array(C - 2).fill(t(null, XL.sumText)), ...Array.from({ length: nRate + 1 }, (_, i) => sum(i)), t(null, XL.sumText), t(null, XL.sumText)]];
+  };
+  const add = (all, totals) => [...rates.flatMap((r) => (r ? ["net", "vat"] : ["net"]).map((k) => centOf(all.reduce((s, x) => s + (x[r] ? x[r][k] : 0), 0)))), centOf(totals.reduce((s, x) => s + x, 0))];
+  // a line's own words when its parts do not add up to its total: said, not hidden
+  const odd = (r, total) => (Math.abs(ratesSum(r, "net") + ratesSum(r, "vat") - centOf(total)) > 0.05 ? (Object.keys(r).length ? "провери: ставките даваат " + centOf(ratesSum(r, "net") + ratesSum(r, "vat")).toLocaleString("en-US") : "нема ставки — ДДВ не е пресметан") : "");
+  const note = (parts) => { const x = parts.filter(Boolean).join("; "); return t(x || null, x && !/^(готовина|физичко лице)$/.test(x) ? XL.warn : XL.cell); };
+  const oRows = b.invs.map((i, n) => {
+    const c = state.clients.find((x) => x.id === i.client_id) || {}, total = i.cancelled ? 0 : centOf(i.total);
+    return [t(n + 1, XL.mid), t(i.number), day(i.invoice_date), day(i.due_date), t(c.name || ""), t(edbClean(c.edb), XL.mid), ...rateCells(out[n]), t(total, XL.num), day(i.cancelled ? null : invPaidOn(i)),
+      note([i.cancelled ? "СТОРНИРАНА" : "", c.is_person ? "физичко лице" : "", i.cancelled ? "" : odd(out[n], i.total)])];
+  });
+  const bRows = b.buys.map((p, n) => {
+    const s = supplierOf(p.supplier) || {};
+    return [t(n + 1, XL.mid), t(p.doc_no || ""), day(p.doc_date), day(p.due_date), t(p.supplier || ""), t(edbClean(s.edb), XL.mid), ...rateCells(inp[n]), t(centOf(p.total), XL.num), day(purchaseBalance(p) <= 0.005 ? p.paid_at : null),
+      note([!p.doc_no ? "нема број на документ" : "", odd(inp[n], p.total)])];
+  });
+  const oSum = add(out, b.invs.map((i) => (i.cancelled ? 0 : centOf(i.total)))), bSum = add(inp, b.buys.map((p) => centOf(p.total)));
+  const cols = (who) => [t("Ред. бр.", XL.head), t(who === "out" ? "Број на фактура" : "Број на документ", XL.head), t("Датум", XL.head), t("Рок", XL.head), t(who === "out" ? "Купувач" : "Добавувач", XL.head), t("ЕДБ", XL.head), ...rateHead, t("Вкупно со ДДВ", XL.headNum), t("Платена на", XL.head), t("Забелешка", XL.head)];
+  const widths = [6, 17, 11.5, 11.5, 34, 16, ...rateHead.map(() => 14), 15, 11.5, 30];
+  const O = "Излезни фактури", B = "Влезни фактури", oEnd = R0 + oRows.length + 1, bEnd = R0 + bRows.length + 1;
+  // the first sheet takes its figures from the sums of the other two: a line corrected there is corrected here
+  const good = b.invs.filter((i) => !i.cancelled).length, off = b.invs.length - good;
+  const block = (label, sheet, end, sums, count) => {
+    const ref = (i) => `'${sheet}'!${xlCol(C + i)}${end}`, nets = [], vats = []; let i = 0;
+    const per = rates.map((r) => { const at = i; i += r ? 2 : 1; nets.push(at); if (r) vats.push(at + 1); return [t(r ? `ДДВ ${r}%` : "Без ДДВ"), t(null), t({ f: ref(at), v: sums[at] }, XL.num), r ? t({ f: ref(at + 1), v: sums[at + 1] }, XL.num) : t(null, XL.num), t({ f: r ? `${ref(at)}+${ref(at + 1)}` : ref(at), v: centOf(sums[at] + (r ? sums[at + 1] : 0)) }, XL.num)]; });
+    const tot = (ix) => ({ f: ix.map(ref).join("+") || "0", v: centOf(ix.reduce((s, k) => s + sums[k], 0)) });
+    return { rows: [[t(label, XL.bold), t(count, XL.mid), t(tot(nets), XL.boldNum), t(tot(vats), XL.boldNum), t({ f: ref(nRate), v: sums[nRate] }, XL.boldNum)], ...per.map((r) => [{ ...r[0], v: "   од тоа " + r[0].v }, ...r.slice(1)])], vat: tot(vats).v };
+  };
+  const o = block("Излезни фактури", O, oEnd, oSum, good), n = block("Влезни фактури", B, bEnd, bSum, b.buys.length);
+  const bare = b.buys.filter((p, i) => !Object.keys(inp[i]).length && parseFloat(p.total) > 0).length;
+  const top = [[t("Преглед на ДДВ", XL.title)], [t(co, XL.bold)], [t([setting("co_edb", "") ? "ЕДБ " + setting("co_edb", "") : "", setting("co_embs", "") ? "ЕМБС " + setting("co_embs", "") : "", setting("co_address", "")].filter(Boolean).join(" · "), XL.small)],
+    [t(`Период: ${months}`, XL.small)], [], [t("", XL.head), t("Број", XL.head), t("Основа", XL.headNum), t("ДДВ", XL.headNum), t("Вкупно со ДДВ", XL.headNum)]];
+  const oAt = top.length + 1, nAt = oAt + o.rows.length, diff = centOf(o.vat - n.vat);
+  const sheet1 = [...top, ...o.rows, ...n.rows,
+    [t({ f: `IF(D${oAt}-D${nAt}>=0,"ДДВ за плаќање","ДДВ за поврат")`, v: diff >= 0 ? "ДДВ за плаќање" : "ДДВ за поврат" }, XL.sumText), t(null, XL.sumText), t(null, XL.sumText), t({ f: `ABS(D${oAt}-D${nAt})`, v: Math.abs(diff) }, XL.sum), t(null, XL.sumText)], [],
+    [t("ДДВ е пресметан според датумот на фактурите, не според тоа кога се платени.", XL.small)], ...(off ? [[t(`Сторнирани фактури: ${off}. Запишани се во листот „${O}“ без износ.`, XL.small)]] : []),
+    ...(bare ? [[t(`Набавки без внесени ставки: ${bare}. Нивниот ДДВ не е во пресметката — види „Забелешка“ во листот „${B}“.`, XL.warnText)]] : []), [t(`Подготвено на ${dmy(todayStr())}`, XL.small)]];
+  return xlsxFile(`${co} ${b.three ? `${b.first} до ${b.last}` : b.first}.xlsx`.replace(/[\\/:*?"<>|]+/g, "-"), [{ name: "ДДВ", widths: [34, 9, 16, 16, 18], rows: sheet1, tall: true },
+    { name: O, widths, head: R0, rows: list("Излезни фактури", cols("out"), oRows, oSum) }, { name: B, widths, head: R0, rows: list("Влезни фактури (набавки)", cols("in"), bRows, bSum) }]);
+}
+async function booksShare() {
+  const f = books && books.file;
+  if (!f) return;
+  try { await navigator.share({ files: [f], title: f.name.replace(/\.xlsx$/, "") }); }
+  catch (e) {
+    if (e && e.name === "AbortError") return;            // closed without choosing
+    console.error(e); return say(T("Could not share: ", "Не може да се сподели: ") + e.message);
+  }
+  toast(T("Sent", "Испратено"));
+}
+function booksSave() {
+  const f = books && books.file;
+  if (!f) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(f); a.download = f.name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  toast(T("Saved in Downloads", "Зачувано во Преземања"));
 }
 async function printReport() {
   const r = lastReport;
@@ -11006,6 +11228,7 @@ function openSupplierSheet(id) {
       <div><label>${T("E-mail", "Е-пошта")}</label><input id="sp-email" value="${esc(s.email || "")}"></div>
     </div>
     <label>${T("Address", "Адреса")}</label><input id="sp-addr" value="${esc(s.address || "")}">
+    ${has15() ? `<label>ЕДБ</label>${edbField("sp-edb", s.edb)}` : ""}
     <label>${T("Note", "Белешка")}</label><input id="sp-note" value="${esc(s.note || "")}">
     <button class="btn" onclick="saveSupplier('${id || ""}')">${T("Save", "Зачувај")}</button>
     ${id ? `<button class="btn ghost" onclick="openSupMerge('${id}')">${T("Merge with a duplicate…", "Спој со дупликат…")}</button>
@@ -11018,6 +11241,7 @@ async function saveSupplier(id) {
   if (!name) return toast(T("A supplier needs a name", "Добавувачот треба име"));
   const row = { phone: $("sp-phone").value.trim() || null, email: $("sp-email").value.trim() || null,
                 address: $("sp-addr").value.trim() || null, note: $("sp-note").value.trim() || null };
+  if ($("sp-edb")) row.edb = edbClean($("sp-edb").value) || null;
   try {
     if (id) {
       const old = state.suppliers.find((x) => x.id === id);
@@ -11739,6 +11963,7 @@ function openSetSheet(kind) {
         <span class="txt"><b>${T("Company details", "Податоци за фирма")}</b>
           <span>${setting("co_name", "") ? esc(setting("co_name", "")) : T("Needed before you can invoice", "Потребни се за фактурирање")}</span></span>
         <span class="chev">›</span></div>
+      ${seesCosts() ? `<button class="btn ghost" onclick="openBooksSheet()">${ICON.doc}${T("Excel file for the accountant", "Excel за сметководителот")}</button>` : ""}
       <div class="sec">Export as CSV</div>
       <button class="btn ghost" onclick="exportCsv('articles')">Articles and stock</button>
       <button class="btn ghost" onclick="exportCsv('movements')">Stock movements</button>
@@ -16371,7 +16596,9 @@ function renderInvoices() {
   const offerOf = (i) => state.offers.find((o) => o.id === i.offer_id) || {};
   const list = (state.invFilter === "unpaid" ? unpaid : state.invoices)
     .filter((i) => searchHit("invoice-search", i.number, invClient(i), offerOf(i).number, offerOf(i).title));
-  $("invoice-list").innerHTML = list.length ? list.map((i) => {
+  $("invoice-list").innerHTML = (state.invFilter === "all" && seesCosts() && state.invoices.length && !($("invoice-search").value || "").trim()
+    ? `<div class="card row tapp" role="button" tabindex="0" style="gap:12px;align-items:center" onclick="openBooksSheet()"><span class="thumb ph">${ICON.doc}</span><div style="flex:1;min-width:0"><b>${T("Excel file for the accountant", "Excel за сметководителот")}</b>
+        <div class="muted" style="font-size:13px">${T("Invoices, purchases and ДДВ of a month", "Фактури, набавки и ДДВ за еден месец")}</div></div><span class="muted">›</span></div>` : "") + (list.length ? list.map((i) => {
     const late = !invPaid(i) && i.due_date && i.due_date < todayStr();
     return `<div class="card offer row ${i.cancelled ? "done" : ""}" role="button" tabindex="0" onclick="openInvoiceSheet('${i.id}')">
       <div style="flex:1;min-width:0"><b>${T("Фактура", "Фактура")} ${esc(i.number)}</b>
@@ -16382,7 +16609,7 @@ function renderInvoices() {
           : i.due_date ? ` · ${T("due", "рок")} ${dmy(i.due_date)}` : ""}</div></div>
       <span class="o-total mono">${fmt(i.total)}</span>
     </div>`;
-  }).join("") : `<div class="empty">${T("No invoices yet.", "Нема фактури.")}</div>`;
+  }).join("") : `<div class="empty">${T("No invoices yet.", "Нема фактури.")}</div>`);
   // every unpaid one is always here; older paid ones come on request
   if (state.invFilter === "all") $("invoice-list").innerHTML += olderButton("invoices", T("Show older invoices", "Прикажи постари фактури"));
 }

@@ -2,7 +2,7 @@
 --  Tax numbers, signed handovers, offer follow-up, service contracts
 --
 --  1. clients: ЕДБ and ЕМБС, which an е-Фактура will need, and whether the
---     client is a private person, who has neither.
+--     client is a private person, who has neither. Suppliers: ЕДБ.
 --  2. offers: when the client was last asked, how many times, when to ask
 --     again, and — for one that was lost — why.
 --  3. job_handovers: the record a client signs when the work is done: what
@@ -26,6 +26,8 @@
 alter table public.clients add column if not exists edb text;
 alter table public.clients add column if not exists embs text;
 alter table public.clients add column if not exists is_person boolean not null default false;
+-- and the suppliers': the accountant needs it beside every purchase
+alter table public.suppliers add column if not exists edb text;
 
 -- 2. offers
 alter table public.offers add column if not exists followed_on date;
