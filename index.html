@@ -1891,7 +1891,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270101-122314";
+const BUILD = "20270101-124734";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -12153,7 +12153,7 @@ const onAndroid = () => /Android/i.test(navigator.userAgent);
 const wkHome = () => location.origin + location.pathname.replace(/index\.html$/, "");
 // opens the widget app; with no such app on the phone, comes back here and says so
 const wkLink = (what) => `intent://${what}#Intent;scheme=centrala-widget;package=mk.centrala.widget;S.browser_fallback_url=${encodeURIComponent(wkHome() + "?go=widget:none")};end`;
-let wk = null;                               // the page while it is open: { rows, app, missing, link, err, quiet }
+let wk = null;                               // the page while it is open: { rows, app, missing, link, err, quiet, asked }
 // what rings on a phone: kept with its key (prefs.alarm), where the widget function reads it
 const alarmOf = (r) => ({ on: false, tasks: true, jobs: 60, guests: false, quiet: null, ...((r && r.prefs) || {}).alarm });
 const hoursOf = (q) => (q && q.from && q.to ? q.from + "–" + q.to : "");
@@ -12186,6 +12186,7 @@ async function loadWidget() {
   if (!r.error && me && !here) { wkSave(null); renderSettings(); }     // switched off from another phone
   if (here && !!me.alarm !== !!alarmOf(here).on) { wkSave({ ...me, alarm: !!alarmOf(here).on }); renderSettings(); }
   if (here && here.seen_at) wk.link = "";                              // it did open
+  if (!here || here.seen_at !== wk.asked) delete wk.asked;             // and for the alarm
   drawWidget();
 }
 function drawWidget() {
@@ -12252,7 +12253,9 @@ function alarmCard(r) {
   if (!a.on) return h + "</div>";
   // it asks every half hour from five in the morning to eleven at night: silent for long, the phone has put it to sleep
   const hour = new Date().getHours();
-  if (r.seen_at && Date.now() - new Date(r.seen_at) > 3 * 3600e3 && hour >= 8 && hour < 23) h += `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0;color:var(--danger)">${
+  if ("asked" in wk) h += `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0">${T("It did not open?", "Не се отвори?")}</span>
+    <a class="btn sm nw" href="${esc(wkLink("alarm"))}">${T("Open it", "Отвори ја")}</a></div>`;
+  else if (r.seen_at && Date.now() - new Date(r.seen_at) > 3 * 3600e3 && hour >= 8 && hour < 23) h += `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0;color:var(--danger)">${
     T("The widget app has been silent since ", "Апликацијата за виџетот не се јавила од ") + dmyTime(r.seen_at) + T(". The phone may have put it to sleep, and then it does not ring for new things.", ". Можеби телефонот ја „заспал“, па не ѕвони за новото.")}</span>
     <a class="btn sm nw" href="${esc(wkLink("alarm"))}">${T("Open it", "Отвори ја")}</a></div>`;
   h += line(!!a.tasks, T("Tasks with a reminder", "Задачи со потсетник"), T("At the time you set in the task", "Во времето поставено во задачата"), `alarmSet({ tasks: ${!a.tasks} })`);
@@ -12271,6 +12274,9 @@ async function alarmSet(change) {
   const alarm = { ...alarmOf(r), ...change, ...(wk.quiet !== undefined ? { quiet: wk.quiet } : {}) }, prefs = { ...(r.prefs || {}), alarm };
   try { await dbq(db.from("widget_keys").update({ prefs }).eq("id", r.id), T("Not saved", "Не е зачувано")); } catch { return; } finally { if (wk) wk.busy = false; }
   r.prefs = prefs; wkSave({ ...me, alarm: alarm.on });
+  if (wk && change.on) wk.asked = r.seen_at; else if (wk && !alarm.on) delete wk.asked;
+  // the quiet hours were still being looked up when it was switched on
+  if (wk && wk.quiet !== undefined && hoursOf(wk.quiet) !== hoursOf(alarm.quiet)) alarmQuiet(wk.quiet);
   drawWidget(); renderSettings();
   if (change.on) { toast(T("On. The widget app opens: allow what it asks for.", "Вклучен. Се отвора апликацијата за виџетот: дозволи што ќе побара.")); location.href = wkLink("alarm"); }
   else if (change.on === false) toast(T("Off. This phone does not ring any more.", "Исклучен. Телефонов повеќе не ѕвони."));
