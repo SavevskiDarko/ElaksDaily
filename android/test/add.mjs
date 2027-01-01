@@ -19,7 +19,7 @@ async function add(what = "Нова задача") { await home("Нова зад
 await start(8787, "mk");
 begin("svc power stayon true", "input keyevent KEYCODE_WAKEUP", "wm dismiss-keyguard", "locksettings set-disabled true",
   "settings put secure accessibility_interactive_ui_timeout_ms 12000", "settings put secure accessibility_non_interactive_ui_timeout_ms 12000");      // it says that it is added a little longer: the test reads slowly
-adb("install", "-r", app); adb("install", "-r", centrala); sh(`pm grant ${HEARS} android.permission.RECORD_AUDIO`); soft("logcat", "-c"); soft("logcat", "-b", "crash", "-c");
+adb("install", "-r", app); adb("install", "-r", centrala); sh(`pm grant ${HEARS} android.permission.RECORD_AUDIO`); sh(`settings put secure voice_recognition_service ${HEARS}/.Hears`); soft("logcat", "-c"); soft("logcat", "-b", "crash", "-c");      // this one listens, also on a phone that has Google's
 for (let i = 0; i < 12; i++) { connect(KEY, "mk"); if ((await wait(/^(Поврзан ✓|Нема сигнал)$/))?.text === "Поврзан ✓") break; await sleep(3000); }      // perhaps no network yet
 await put("Среден", "Medium");
 if (!ok(await home(), "the widget is on the home screen")) process.exit(1);
@@ -35,7 +35,7 @@ ok(await until(() => !open(), 25), "the window goes by itself"); ok(await home()
 
 // with Enter, for today: it is in the widget. And taken back
 await add(); await wait(ASK); await write("Order two cameras at 6 work"); sh("input keyevent KEYCODE_ENTER");
-ok(await wait(/денес · 18:00 · Работа/, 10), "Enter adds it too"); ok(there("Order two cameras").length === 1, "once", state.added); await until(() => !open(), 25);
+ok(await wait(/денес · 18:00 · Работа/, 10), "Enter adds it too"); await until(() => !open(), 25); await until(() => there("Order two cameras").length); ok(there("Order two cameras").length === 1, "once", state.added);
 ok(await home("Order two cameras"), "a task for today is in the widget"); ok(find("5"), "and counted"); picture("4-in-the-widget");
 await add(); await wait(ASK); await write("Buy bread at 5"); await button("Додади"); await button("Врати");
 ok(await wait("Вратена"), "taken back: the window is there again"); ok(find("Buy bread at 5") && await until(() => !there("Buy bread").length), "with what was written, and the server has it no more", state.added);
