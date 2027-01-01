@@ -89,6 +89,15 @@ Any static hosting works — the same server as the Elaks website, Netlify, Clou
 4. Open the installed app → Опции → **Вклучи** push notifications.
 5. Repeat on your laptop browser — every device gets its own subscription.
 
+## 7. The widget for Android phones (optional)
+
+Today's tasks, jobs and guests on the home screen. It is a small app beside Centrala, in `android/` (see its README).
+
+1. SQL Editor → run `supabase/migrations/0016_widget.sql`.
+2. GitHub → this repository → Settings → Secrets and variables → Actions → New repository secret: name `WIDGET_KEY`, value 30 or more random letters and numbers. The widget app is signed with it, so **never change it**: phones would refuse every later version. Keep a copy in your password manager.
+3. GitHub → Actions → Widget app → Run workflow. It tries the app on three Android versions, signs it, and adds `centrala-widget.apk` to the repository.
+4. On each phone: Centrala → Settings → Widget, and its three steps.
+
 ## Daily use in one paragraph
 
 Morning: the digest push tells you how many tasks per context. **Денес** shows overdue + today; tap the square to complete; ↻ marks recurring tasks (standup, invoicing). **Лагер**: tap an article → + Прием / − Издавање; amber LED = below minimum (you'll also get a push), red = out of stock. **Понуди**: + creates an offer — search articles to add them (specs come along automatically), per-meter items show "???" and are excluded from the total with the footnote written for you, "Рачна ставка" is for montage/labor. "Зачувај + Генерирај .docx" downloads the finished Word offer. When a client accepts, set status to Прифатена and tap "Одземи од лагер" — the pieces leave inventory with the offer number as reference.

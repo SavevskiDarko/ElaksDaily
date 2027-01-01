@@ -1882,7 +1882,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270101-003230";
+const BUILD = "20270101-015445";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2771,6 +2771,15 @@ async function noteGo(at) {
 
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
+  { build: "20270101-012712", en: [
+    "A widget for the home screen of an Android phone: today's tasks, jobs and guests, and how many are late. Tap a line and it opens here; tap the microphone and say a new task. Settings → Widget.",
+    "Skip this day takes a repeating task off today's list at once, and you can undo it.",
+    "Days you blocked on Airbnb or Booking no longer count as a guest arriving.",
+  ], mk: [
+    "Виџет за почетниот екран на Android телефон: денешните задачи, работи и гости, и колку доцнат. Допри ред и се отвора тука; допри го микрофонот и кажи нова задача. Поставки → Виџет.",
+    "Прескокни го денов веднаш ја трга задачата што се повторува од денешната листа, и може да се врати.",
+    "Блокираните денови на Airbnb или Booking повеќе не се бројат како гостин што доаѓа.",
+  ] },
   { build: "20261224-110000", en: [
     "Elaks has a shorter menu: Work, Offers, Jobs, Stock and Plans on top, the rest under More. You choose what stays on top: More → Change the menu.",
     "Service contracts (More → Service): the app schedules each visit by itself and makes the invoice when the visit is finished. You only send it.",
@@ -12167,7 +12176,7 @@ function drawWidget() {
         <div class="row" style="gap:10px;margin-top:12px"><button class="clbox ${names ? "on" : ""}" role="switch" aria-checked="${names}" onclick="widgetNames('${r.id}')"
             aria-label="${T("Show client names", "Покажувај имиња на клиенти")}">${names ? "✓" : ""}</button>
           <span style="flex:1;min-width:0"><b>${T("Show client names", "Покажувај имиња на клиенти")}</b><span class="muted" style="display:block;font-size:12.5px">${
-            T("Off: no names and addresses of clients and guests. A name you typed into a title yourself can stay.", "Исклучено: без имиња и адреси на клиенти и гости. Име што сам си го напишал во наслов може да остане.")}</span></span></div>
+            T("Off: no names and addresses of clients and guests. A name you typed into a title yourself can stay.", "Исклучено: без имиња и адреси на клиенти и гости. Име рачно напишано во наслов може да остане.")}</span></span></div>
         ${old(r) ? `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0">${T("A newer widget app is ready.", "Има понова апликација за виџетот.")}</span>${mine ? get(T("Update", "Ажурирај")) : ""}</div>` : ""}</div>`;
     }).join("");
     if (!onAndroid()) h += `<div class="card">${T("The widget is for Android phones. Open Centrala on the phone, then Settings → Widget.", "Виџетот е за телефони со Android. Отвори ја Централа на телефонот, па Поставки → Виџет.")}</div>`;
