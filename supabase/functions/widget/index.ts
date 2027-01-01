@@ -6,6 +6,7 @@
 // widget can never show more than the app would show them. What it can change
 // is one thing: add a task as that person, and take back one it has added.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { evening } from "../push/close.ts";
 import { areasOf, idOf, type New, readNew, rowOf } from "./add.ts";
 import { addDays, askFor, type Asked, type Rows, widgetAnswer } from "./day.ts";
 
@@ -20,7 +21,8 @@ const skopje = () => {
 };
 
 // The whole-screen alarm asks two more things: which tasks have a reminder, and whom tasks and jobs are given to.
-// Only about those this person's own day has already, so it says nothing they may not see.
+// Only about those this person's own day has already, so it says nothing they may not see. And for "close the day",
+// how many questions there will be at its hour.
 const RINGS_SINCE = 3;                     // the version of the app on the phone that can ring
 async function alarmAsks(admin: any, rows: Rows, day: string): Promise<Asked> {
   const ids = askFor(rows, day), got = async (q: any) => {
@@ -28,11 +30,12 @@ async function alarmAsks(admin: any, rows: Rows, day: string): Promise<Asked> {
     if (error) throw new Error(error.message);                     // not "nothing rings": the phone keeps the times it has
     return data;
   };
-  const [tasks, jobs] = await Promise.all([
+  const [tasks, jobs, close] = await Promise.all([
     ids.tasks.length ? got(admin.from("tasks").select("id, remind, remind_before, assigned_to, owner_uid").in("id", ids.tasks)) : [],
     ids.jobs.length ? got(admin.from("jobs").select("id, assigned_to").in("id", ids.jobs)) : [],
+    ids.close ? evening(admin, rows.me, ids.close, day, String(ids.close.due_time).slice(0, 5)) : null,
   ]);
-  return { tasks, jobs };
+  return { tasks, jobs, close };
 }
 
 // A task from the widget's small window, added or taken back; says what was in the way, if anything.

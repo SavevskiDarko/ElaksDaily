@@ -297,6 +297,32 @@ button.t-time{padding:8px 0 8px 8px;margin:-8px 0}
 .al-row{display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 .al-row>div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;flex:1;min-width:0}
 .al-row b,.al-row .muted{display:block}
+/* ---- closing the day ---- */
+.cd-q{padding:12px 14px 13px}
+.cd-t{display:flex;align-items:flex-start;gap:9px}
+.cd-t>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.cd-t .led{margin-top:6px}
+.cd-acts{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:10px}
+.cd-acts>b{font-size:13.5px;margin-right:3px}
+.cd-acts .btn:disabled,.cd-back:disabled{opacity:.45}
+.cd-acts input{flex:1 1 88px;width:auto;min-width:0;max-width:150px;margin:0;padding:7px 10px}
+.cd-pick{display:flex;flex:1 1 205px;gap:7px;min-width:0}
+.cd-ok{display:flex;align-items:center;gap:10px;padding:8px 14px}
+.cd-ok>div,.cd-ok>.clbox{opacity:.75;overflow-wrap:anywhere}
+.cd-back{flex:none;padding:8px 0 8px 8px;color:var(--muted);font-size:13px;text-decoration:underline}
+.cd-all{display:flex;flex-wrap:wrap;align-items:center;gap:7px;min-height:30px;margin:4px 2px 10px;text-align:left}
+button.cd-all{width:calc(100% - 4px);margin:-4px 2px 4px;padding:10px 0}
+@media (max-width:359px){.cd-q .btn.sm{padding-left:9px;padding-right:9px}.cd-acts{gap:6px}.cd-all{gap:5px}.cd-all .chip.sm{padding-left:7px;padding-right:7px}}
+.cd-fl svg{display:block;width:26px;height:26px;fill:#F5B301;stroke:#E09C00;stroke-width:1.5}
+.cd-week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:13px;text-align:center}
+.cd-week .muted{display:block;font-size:12px;margin-bottom:5px}
+.cd-week i{display:flex;align-items:center;justify-content:center;height:30px;border-radius:9px;border:2px solid transparent;font-style:normal;font-weight:700;color:var(--muted)}
+.cd-week i:not([class]),.cd-week i[class=""]{background:var(--line);opacity:.4}
+.cd-week i.due{background:var(--hb-miss)}
+.cd-week i.skip{background:var(--line)}
+.cd-week i.done{background:var(--personal);color:#fff}
+.cd-week i.now{border:2px dashed var(--muted)}
+.qa-add.rec{background:var(--danger);color:#fff}
 
 /* ---- inventory ---- */
 .art{display:flex;align-items:center;gap:11px}
@@ -1091,6 +1117,9 @@ const ICON = (() => {
     home: svg('<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9.5 21v-7h5v7"/>'),
     calendar: svg('<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/>'),
     check: svg('<path d="M20 6 9 17l-5-5"/>'),
+    mic: svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 17v5"/>'),
+    enter: svg('<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>'),
+    stop: svg('<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>'),
     pen: svg('<path d="M4 20.5h16"/><path d="m14.5 4.5 4 4L9 18H5v-4z"/>'),
     flame: svg('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.4-.5-2-1-3-1.1-2.1-.2-4.1 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.2.4-2.3 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
     job: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>'),
@@ -1141,12 +1170,14 @@ function plainError(e) {
     return T("the server took too long — try again", "серверот не одговори навреме — обиди се пак");
   return T("something went wrong — try again", "нешто тргна наопаку — обиди се пак");
 }
-async function dbq(q, failMsg) {
+// again: it goes with an id of its own and may have arrived the first time; then it is as good as saved
+async function dbq(q, failMsg, again) {
   if (offlineNow()) {
     toast(T("No signal — not saved. Only tasks and jobs save without a signal.", "Нема сигнал — не е зачувано. Без сигнал се зачувуваат само задачите и работите."));
     throw new Error("offline");
   }
   const { data, error } = await q;
+  if (error && again && error.code === "23505") return null;
   if (error) { console.error(error); toast((failMsg || T("Not saved", "Не е зачувано")) + " — " + plainError(error)); throw error; }
   return data;
 }
@@ -1247,11 +1278,13 @@ function completionSets() {
 function applyPending() {
   sentLately = sentLately.filter((o) => Date.now() - o.sentAt < 15000);
   for (const o of [...sentLately, ...outbox.filter(ownChange)]) applyOp(o);
+  for (const t of state.tasks) if (cdIs(t)) t.title = cdName();      // the evening's own row, in the language of this phone
   completionSets();
 }
 // Make the change here and now, and send it — straight away with a signal,
 // whenever one comes without.
-function taskSave(ops) {
+// stock: what happens with the goods of a job that is finished by it (said in a toast, unless the caller says it)
+function taskSave(ops, stock = stockGoes) {
   // a visit of a service contract that is finished by this: its invoice comes next
   const over = ops.filter((o) => o.t === "jobs" && o.do === "update" && o.set && o.set.status === "done")
     .map((o) => ({ id: o.id, was: (state.jobs.find((j) => j.id === o.id) || {}).status })).filter((x) => x.was && x.was !== "done");
@@ -1261,7 +1294,7 @@ function taskSave(ops) {
   if (!keepOutbox()) toast(T("This phone's storage is full — keep Centrala open until there is a signal",
     "Меморијата на телефонот е полна — држи го Централа отворено додека има сигнал"));
   sendOutbox();
-  for (const x of over) { visitFinished(x.id, x.was); stockGoes(x.id); }
+  for (const x of over) { visitFinished(x.id, x.was); stock(x.id); }
   return true;
 }
 let sending = null, retryTimer = null, cutShort = null;
@@ -1891,7 +1924,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270101-205312";
+const BUILD = "20270101-230247";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -1972,6 +2005,7 @@ async function runGo(go) {
     return;
   }
   if (/^widget\b/.test(go)) { tab("set"); return openWidgetSheet(go === "widget:none"); }
+  if (/^close\b/.test(go)) { tab("home"); return openClose(go.slice(6)); }
   if (go === "today") return tab("today");
   if (go === "task") { tab("today"); return openTaskSheet(); }
   if (go === "voice") { tab("today"); return lockThen(() => startVoice()); }
@@ -2007,6 +2041,7 @@ async function runTaskIntent(id, action, on) {
   await refreshAll(["tasks", "completions"]);
   const t = state.tasks.find((x) => x.id === id);
   if (!t) return toast(T("That task is no longer there", "Таа задача веќе ја нема"));
+  if (cdIs(t)) { tab("home"); return openClose(on); }
   if (action === "done") {
     const day = t.recurrence && /^\d{4}-\d\d-\d\d$/.test(on || "") && !isNaN(Date.parse(on)) && occursOn(t, on) ? on : todayStr();
     if (!isDoneOn(t, day)) await toggleTask(id, day);
@@ -2135,6 +2170,7 @@ function render() {
   if (state.tab === "apt") renderApt();
   if (state.tab === "ins") renderPolicies();
   if (state.tab === "money") renderMoney();
+  if (sheetOpen) cdDraw();
 }
 function toast(msg) {
   const t = $("toast");
@@ -2322,7 +2358,11 @@ window.addEventListener("popstate", () => {
 ============================================================ */
 const moneyReady = () => !(state.noTable && (state.noTable.has("moneyEntries") || state.noTable.has("moneyCats")));
 const moneyMonthNow = () => state.moneyMonth || todayStr().slice(0, 7);
-const moneyNum = (v) => { const n = parseFloat(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+// "1.500" and "1,500" are fifteen hundred: a denar has no thousandths
+const moneyNum = (v) => {
+  const s = String(v ?? "").replace(/\s/g, ""), n = parseFloat(/^\d{1,3}([.,]\d{3})+([.,]\d{1,2})?$/.test(s) ? s.replace(/[.,](?=\d{3})/g, "").replace(",", ".") : s.replace(",", "."));
+  return Number.isFinite(n) ? n : 0;
+};
 const moneyCat = (id) => (state.moneyCats || []).find((c) => c.id === id) || null;
 const moneyCatName = (c) => c ? `${c.icon ? c.icon + " " : ""}${c.name}` : T("No category", "Без категорија");
 const moneyIn = (m) => (state.moneyEntries || []).filter((e) => (e.on_date || "").slice(0, 7) === m);
@@ -2656,6 +2696,7 @@ function setTheme(t) {
 const PUSH_KINDS = () => [
   ["tasks", T("Tasks", "Задачи"), T("reminders, tasks given to you, done by others", "потсетници, задачи за тебе, завршени од други"), true],
   ["digest", T("Morning summary", "Утрински преглед"), T("what is on today", "што е денес"), state.perm.owner],
+  ["close", cdName(), T("every evening at ", "секоја вечер во ") + cdHour(), cdOn()],
   ["jobs", T("Jobs", "Работи"), T("given to you, tomorrow's", "дадени тебе, утрешните"), state.perm.elaks],
   ["stock", T("Low stock", "Мала залиха"), "", state.perm.elaks],
   ["money", T("Money owed", "Долгови"), T("unpaid invoices, supplier bills, offers to follow up", "неплатени фактури, сметки кон добавувачи, понуди за следење"), state.perm.elaks && seesCosts()],
@@ -2785,9 +2826,13 @@ async function noteGo(at) {
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
   { build: "20270101-205000", en: [
+    "Close the day: every evening Centrala asks a few short questions, one tap each — is the job finished, is it paid, did the guest come, what was spent — and you can say or type anything else. What is written down already is not asked, and every answer can be undone. Turn it on from Home, or in Settings → Close the day.",
+    "It comes as a notification at 20:30, or at the hour you choose. With the widget app it can also ring on the whole screen.",
     "The widget's + and its microphone open a small window on the home screen: write or say a task, tap Add, and Centrala stays closed. With no signal it waits and is sent by itself. Settings → Widget and alarm → Update.",
     "A task you say or write is understood better: “tomorrow at 8 in the evening”, “order two cameras”.",
   ], mk: [
+    "Затвори го денот: секоја вечер Централа поставува неколку кратки прашања, со по еден допир — дали работата е готова, дали е платено, дали гостинот дојде, што е потрошено — а можеш да кажеш или напишеш и што друго. Она што веќе е запишано не го прашува, и секој одговор може да се врати. Вклучи го од Дома, или во Поставки → Затвори го денот.",
+    "Доаѓа како известување во 20:30, или во часот што ќе го избереш. Со апликацијата за виџетот може и да ѕвони на цел екран.",
     "+ и микрофонот на виџетот отвораат мал прозорец на почетниот екран: напиши или кажи задача, допри Додади, а Централа останува затворена. Без сигнал задачата чека и се праќа сама. Поставки → Виџет и аларм → Ажурирај.",
     "Подобро се разбира кажана или напишана задача: „утре во 8 навечер“, „нарачај две камери“.",
   ] },
@@ -2951,7 +2996,7 @@ function searchGroups() {
   const an = (id) => (state.apartments.find((a) => a.id === id) || {}).name || "";
   const g = [];
   const add = (label, list, hay, title, sub, go) => g.push({ label, list: list || [], hay, title, sub, go });
-  add(T("Tasks", "Задачи"), state.tasks.filter((t) => !t.done || t.recurrence), (t) => [t.title, t.notes],
+  add(T("Tasks", "Задачи"), state.tasks.filter((t) => (!t.done || t.recurrence) && !cdTheirs(t)), (t) => [t.title, t.notes],
     (t) => t.title, (t) => [t.due_date ? dmy(t.due_date) : T("no date", "без датум"), t.due_time ? t.due_time.slice(0, 5) : ""].filter(Boolean).join(" "),
     (t) => `tab('today');openTaskSheet('${t.id}')`);
   if (state.perm.elaks) {
@@ -3077,7 +3122,7 @@ function missLookback(t) {
 }
 
 // "Mine" means what I could pick up: assigned to me, or to nobody.
-const taskInScope = (t, ctx) =>
+const taskInScope = (t, ctx) => !cdTheirs(t) &&
   (!state.mineOnly || t.assigned_to === state.uid || !t.assigned_to)
   && (!ctx || ctx === "all" || t.context === ctx);
 
@@ -3205,15 +3250,20 @@ function quickAddParse() {
   return { ...p, context: ctx, due_date: p.due_date || viewDay() || todayStr() };
 }
 // what will be saved, said under the line as it is typed
-function quickAddHint() {
-  const el = $("tk-quick-hint");
-  if (!el) return;
-  const p = quickAddParse();
-  if (!p) { el.innerHTML = ""; return; }
+const addSaid = (p) => {
   const day = p.due_date === todayStr() ? T("today", "денес")
     : p.due_date === backDays(-1) ? T("tomorrow", "утре") : wd(p.due_date) + " " + dm(p.due_date);
-  el.innerHTML = `${T("Adds", "Додава")} <b>${esc(p.title)}</b> · ${day}${p.due_time ? " " + p.due_time : ""}`
-    + ` · ${CTX[p.context]}${p.priority ? " · ★" : ""}${p.due_time ? " · " + T("reminds then", "потсетува тогаш") : ""}`;
+  return `${T("Adds", "Додава")} <b>${esc(p.title)}</b> · ${day}${p.due_time ? " " + p.due_time : ""}`
+    + ` · ${ctxLbl(p.context)}${p.priority ? " · ★" : ""}${p.due_time ? " · " + T("reminds then", "потсетува тогаш") : ""}`;
+};
+const addRow = (p) => ({
+  id: newId(), title: p.title, context: p.context, due_date: p.due_date, due_time: p.due_time || null,
+  remind: !!p.due_time, remind_before: 0, priority: !!p.priority,
+  ...(p.context === "personal" ? { owner_uid: state.uid } : {}),
+});
+function quickAddHint() {
+  const el = $("tk-quick-hint"), p = el && quickAddParse();
+  if (el) el.innerHTML = p ? addSaid(p) : "";
 }
 function quickAddKey(e) {
   if (e.key !== "Enter" || e.isComposing) return;
@@ -3223,11 +3273,7 @@ function quickAddKey(e) {
 function quickAdd() {
   const p = quickAddParse();
   if (!p) { $("tk-quick").focus(); return toast(T("Type the task first", "Прво напиши ја задачата")); }
-  const row = {
-    id: newId(), title: p.title, context: p.context, due_date: p.due_date, due_time: p.due_time || null,
-    remind: !!p.due_time, remind_before: 0, priority: !!p.priority,
-    ...(p.context === "personal" ? { owner_uid: state.uid } : {}),
-  };
+  const row = addRow(p);
   taskSave([{ t: "tasks", do: "insert", row }]);
   $("tk-quick").value = ""; quickAddHint();
   renderToday(); updateBadges();
@@ -3619,7 +3665,7 @@ function swMove(e) {
   sw.row.classList.toggle("sw-r", sw.dx > 0);
   sw.row.classList.toggle("sw-l", sw.dx < 0);
   sw.row.classList.toggle("sw-go", Math.abs(sw.dx) >= SW_GO);
-  sw.row.dataset.sw = sw.dx > 0 ? "\u2713 " + T("Done", "Готово") : sw.later ? sw.later.label + " \u2192" : "";
+  sw.row.dataset.sw = sw.dx > 0 ? (sw.t && cdIs(sw.t) ? T("Answer", "Одговори") : "\u2713 " + T("Done", "Готово")) : sw.later ? sw.later.label + " \u2192" : "";
 }
 async function swEnd() {
   if (!sw) return;
@@ -3627,10 +3673,10 @@ async function swEnd() {
   clearTimeout(s0.hold);
   if (!s0.on) return;
   const { row, dx, t } = s0;
-  const go = Math.abs(dx) >= SW_GO && t;
+  const go = Math.abs(dx) >= SW_GO && t, leaves = go && !(dx > 0 && cdIs(t));      // the evening's own row only opens its questions
   row.classList.add("sw-back");
-  row.style.transform = go ? `translateX(${dx > 0 ? 110 : -110}%)` : "";
-  setTimeout(() => { row.classList.remove("sw-back", "sw-r", "sw-l", "sw-go"); if (!go) row.style.transform = ""; }, 220);
+  row.style.transform = leaves ? `translateX(${dx > 0 ? 110 : -110}%)` : "";
+  setTimeout(() => { row.classList.remove("sw-back", "sw-r", "sw-l", "sw-go"); if (!leaves) row.style.transform = ""; }, 220);
   if (!go) return;
   const day = row.dataset.day;
   if (dx > 0) return toggleTask(t.id, day);
@@ -3657,6 +3703,10 @@ function openTaskMenu(id, day) {
   const done = isDoneOn(t, day);
   const b = (label, call, cls = "ghost") => `<button class="btn ${cls}" onclick="closeSheet();setTimeout(()=>{${call}},240)">${label}</button>`;
   const plus = (n) => { const d = new Date(todayStr() + "T12:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+  if (cdIs(t)) return openSheet(`<h2>${esc(t.title)}</h2><p class="muted">${repeatLabel(t)} · ${wd(day)} ${dm(day)}</p>
+    ${b(done ? T("Not closed after all", "Сепак не е затворен") : T("Answer now", "Одговори сега"), done ? `toggleTask('${id}','${day}')` : `openClose('${day}')`, done ? "ghost" : "")}
+    ${done ? "" : b(T("Skip this day", "Прескокни го денов"), `skipOccurrence('${id}','${day}')`)}
+    ${b(T("Settings", "Поставки"), "openCloseSet()")}`);
   openSheet(`<h2>${esc(t.title)}</h2>
     <p class="muted">${t.recurrence ? repeatLabel(t) + " · " + wd(day) + " " + dm(day)
       : t.due_date ? T("Due", "Рок") + " " + wd(t.due_date) + " " + dmy(t.due_date) : T("No date", "Без датум")}</p>
@@ -3831,6 +3881,7 @@ async function toggleTask(id, onDate, btn) {
   // it is un-ticked, the day to clear is the one it was done on.
   const day = t.recurrence ? (onDate || todayStr()) : todayStr();
   const was = isDoneOn(t, day);
+  if (cdIs(t) && !was) return openClose(day);      // a day is closed by its questions, not by a tick
   const clearOn = !t.recurrence && was ? (t.last_done || day) : day;
   // the box answers the tap at once; the list catches up a moment later
   const tapped = Date.now();
@@ -3846,7 +3897,7 @@ async function toggleTask(id, onDate, btn) {
     : { done: !was, last_done: !was ? day : null };
   taskSave([{ t: "tasks", do: "update", id, set: upd },
     was ? { t: "task_completions", do: "delete", row: { task_id: id, done_on: clearOn } }
-      : { t: "task_completions", do: "upsert", row: { task_id: id, done_on: day, done_by: state.uid } }]);
+      : { t: "task_completions", do: "upsert", row: { task_id: id, done_on: day, done_by: state.uid, skipped: false } }]);      // skipped before, it is done all the same
   // long enough to see the tick land before the row moves down to Done
   const wait = 420 - (Date.now() - tapped);
   if (btn && wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -3867,10 +3918,10 @@ const habitStart = (t) => t.recur_from || t.due_date || null;
 // which repeating tasks are habits is yours to say, once the column is there
 const isHabit = (t) => !!t.recurrence && (state.habitCol ? !!t.habit : true);
 const habitSkipped = (t, d) => state.skipSet.has(t.id + ":" + d);
-function habitStreak(t) {
+function habitStreak(t, to = todayStr()) {
   let run = 0;
   for (let i = 0; i < 400; i++) {
-    const d = backDays(i);
+    const d = dayPlus(to, -i);
     if (!occursOn(t, d) || habitSkipped(t, d)) continue;
     if (isDoneOn(t, d)) run++;
     else if (i > 0) break;
@@ -3982,14 +4033,16 @@ function openHabitSheet(id) {
       <span><i style="opacity:.4"></i>${T("not one of its days", "не е негов ден")}</span>
     </div>
     ${open ? `<button class="btn" onclick="habitTick('${id}')">${ICON.check}${T("Tick off today", "Штиклирај за денес")}</button>` : ""}
-    <button class="btn ghost" onclick="openTaskSheet('${id}')">${T("Edit task", "Уреди задача")}</button>`);
+    ${cdIs(t) ? `<button class="btn ghost" onclick="openCloseSet()">${T("Settings", "Поставки")}</button>` : `<button class="btn ghost" onclick="openTaskSheet('${id}')">${T("Edit task", "Уреди задача")}</button>`}`);
 }
 async function habitTick(id) {
+  if (cdIs({ id })) return openClose();
   await toggleTask(id);
   openHabitSheet(id);
 }
 let tkChecklist = [];
 function openTaskSheet(id) {
+  if (id && cdIs({ id })) return openClose();
   if (!id && !myCtx().length) return toast(T("No task access yet", "Сè уште немаш пристап до задачи"));
   const t = id ? state.tasks.find((x) => x.id === id) : { context: defaultCtx(), due_date: todayStr() };
   tkChecklist = JSON.parse(JSON.stringify((t && t.checklist) || []));
@@ -4364,6 +4417,7 @@ function renderHistory() {
   const q = (($("hist-q") || {}).value || "").trim().toLowerCase();
   const rows = [];
   for (const t of state.tasks) {
+    if (cdTheirs(t)) continue;
     if (!t.recurrence) { if (t.done) rows.push({ t, on: t.last_done || "" }); continue; }
     for (const c of state.completions) if (c.task_id === t.id && !c.skipped) rows.push({ t, on: c.done_on, rec: true });
   }
@@ -9815,12 +9869,17 @@ function heldOut(id, again) { heldDone(heldOne(id), true, again); }
 function heldGone(id, again) { heldDone(heldOne(id), false, again); }
 function heldAll(moves) { heldDone(held().over.slice(), moves, true); }
 // The work is finished: what was reserved for it leaves the shelf, unless another job of the same offer is still to do.
-function stockGoes(jobId) {
+// How many lines left, and what puts them back; nothing when there was nothing to take.
+function stockGo(jobId) {
   const j = state.jobs.find((x) => x.id === jobId), o = j && j.offer_id ? state.offers.find((x) => x.id === j.offer_id) : null;
-  if (!o || !needsDeduct(o) || state.jobs.some((x) => x.offer_id === o.id && x.status !== "done" && x.status !== "cancelled")) return;
-  const n = deductLines(o).length, back = takeOut([o], true, "job:" + jobId);
-  setTimeout(() => toastUndo(T("Finished", "Завршена") + " · " + outSaid(n).toLowerCase(), () => { back(); toast(T("Back in stock", "Вратени на залиха")); }), 320);
+  if (!o || !needsDeduct(o) || offerJobOpen(o.id)) return null;
+  return { n: deductLines(o).length, back: takeOut([o], true, "job:" + jobId) };
 }
+function stockGoes(jobId) {
+  const g = stockGo(jobId);
+  if (g) setTimeout(() => toastUndo(T("Finished", "Завршена") + " · " + outSaid(g.n).toLowerCase(), () => { g.back(); toast(T("Back in stock", "Вратени на залиха")); }), 320);
+}
+const offerJobOpen = (offerId, but) => state.jobs.some((x) => x.offer_id === offerId && x.id !== but && x.status !== "done" && x.status !== "cancelled");
 // put back on the shelf what an offer took, any time later
 async function putBack(id) {
   const o = state.offers.find((x) => x.id === id);
@@ -10024,26 +10083,28 @@ function setPayMethod(m) {
     ? T("This payment goes into the cash register.", "Ова плаќање влегува во касата.")
     : T("Recorded as a bank payment — the cash register is not touched.", "Се запишува како плаќање преку банка — касата не се менува.");
 }
+// Money received on an offer: the payment itself, its line in the register when it came in cash, and the offer's
+// and the invoice's own "paid" with it. And all of it taken out again. What fails is said, and stops there; sent once
+// more with the same id it goes on from where it stopped.
+const PAID_IN = ["offers", "payments", "cash", "cashTotal", "invoices"];      // what it changes
+async function payIn(o, { id, amount, method, paid_on, note }) {
+  const client = state.clients.find((c) => c.id === o.client_id);
+  await dbq(db.from("offer_payments").insert({ id, offer_id: o.id, amount, method, paid_on, note: note || null }), T("Payment not saved", "Уплатата не е зачувана"), true);
+  if (method === "cash") await dbq(db.from("elaks_cash").insert({ id, amount, offer_id: o.id, payment_id: id,
+    note: `Offer ${o.number}${client ? " · " + client.name : ""}${note ? " · " + note : ""}` }), T("Cash entry not saved", "Ставката во каса не е зачувана"), true);
+  await syncOfferPaid(o.id);
+}
+async function payOut(offerId, id) {
+  await dbq(db.from("elaks_cash").delete().eq("payment_id", id), T("Cash entry not removed", "Ставката од касата не е отстранета"));
+  await dbq(db.from("offer_payments").delete().eq("id", id), T("Not removed", "Не е отстрането"));
+  await syncOfferPaid(offerId);
+}
 async function savePayment(id) {
   const o = state.offers.find((x) => x.id === id);
-  const client = state.clients.find((c) => c.id === o.client_id);
   const amt = parseFloat($("pay-amt").value);
   if (!amt || amt === 0) return toast(T("Enter the amount received", "Внеси го примениот износ"));
-  const date = $("pay-date").value || todayStr();
-  const note = $("pay-note").value.trim() || null;
-  try {
-    const pay = await dbq(db.from("offer_payments")
-      .insert({ offer_id: id, amount: amt, method: payMethod, paid_on: date, note })
-      .select().single(), T("Payment not saved", "Уплатата не е зачувана"));
-    if (payMethod === "cash") {
-      await dbq(db.from("elaks_cash").insert({
-        amount: amt, offer_id: id, payment_id: pay.id,
-        note: `Offer ${o.number}${client ? " · " + client.name : ""}${note ? " · " + note : ""}`,
-      }), T("Cash entry not saved", "Ставката во каса не е зачувана"));
-    }
-    await syncOfferPaid(id);
-  } catch { return; }
-  closeSheet(); await refreshAll(["offers", "payments", "cash", "cashTotal", "invoices"]); render();
+  try { await payIn(o, { id: newId(), amount: amt, method: payMethod, paid_on: $("pay-date").value || todayStr(), note: $("pay-note").value.trim() }); } catch { return; }
+  closeSheet(); await refreshAll(PAID_IN); render();
   toast(payMethod === "cash" ? T("Payment added to the register", "Уплатата е додадена во касата") : T("Payment recorded", "Уплатата е запишана"));
   const o2 = state.offers.find((x) => x.id === id);
   setTimeout(() => (o2 && deductAsks(o2) ? promptDeduct(id) : openOfferSheet(id)), 300);
@@ -10053,12 +10114,8 @@ async function delPayment(pid) {
   if (!p) return;
   if (!await ask(T(`Remove this payment of ${fmt(p.amount)} ден.?`, `Да се отстрани плаќањето од ${fmt(p.amount)} ден.?`)
     + (p.method === "cash" ? T("\n\nIts cash register entry goes with it.", "\n\nСо него се отстранува и ставката во касата.") : ""))) return;
-  try {
-    await dbq(db.from("elaks_cash").delete().eq("payment_id", pid), T("Cash entry not removed", "Ставката од касата не е отстранета"));
-    await dbq(db.from("offer_payments").delete().eq("id", pid), T("Not removed", "Не е отстрането"));
-    await syncOfferPaid(p.offer_id);
-  } catch { return; }
-  closeSheet(); await refreshAll(["offers", "payments", "cash", "cashTotal", "invoices"]); render();
+  try { await payOut(p.offer_id, pid); } catch { return; }
+  closeSheet(); await refreshAll(PAID_IN); render();
   setTimeout(() => openOfferSheet(p.offer_id), 240);
   toast(T("Payment removed", "Уплатата е отстранета"));
 }
@@ -10122,31 +10179,44 @@ function closeJobSheet(id, then) {
       ? T("Save, then the invoice", "Зачувај, па фактурата") : T("Save — the work is finished", "Зачувај — работата е завршена")}</button>
   `);
 }
-async function closeJob(id, then) {
-  const o = state.offers.find((x) => x.id === id);
-  const items = JSON.parse(JSON.stringify(o.items));
-  const movRows = [];
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (it.unit === "m" && !metred(it)) {
-      const raw = (($("cj-" + i) || {}).value || "").trim();
-      const v = parseFloat(raw);
-      if (raw === "" || !isFinite(v) || v < 0) return toast(T("Enter the metres for every line — 0 if none was used", "Внеси метри за секоја ставка — 0 ако не е потрошено"));
-      it.consumed = v;
-      if (it.article_id && v > 0) movRows.push(outRow(o, i, it, v, "m"));
-    }
+// The metres typed for the lines that have none yet, by the line's place in the offer; null when one is missing.
+function metresTyped(o, field) {
+  const out = {};
+  for (let i = 0; i < (o.items || []).length; i++) {
+    if (o.items[i].unit !== "m" || metred(o.items[i])) continue;
+    const raw = (($(field + i) || {}).value || "").trim(), v = parseFloat(raw.replace(",", "."));
+    if (raw === "" || !isFinite(v) || v < 0) { toast(T("Enter the metres for every line — 0 if none was used", "Внеси метри за секоја ставка — 0 ако не е потрошено")); return null; }
+    out[i] = v;
+  }
+  return out;
+}
+// They go on the offer's total and out of stock, with its pieces if those are still on the shelf, and the job is
+// finished with them. Gives back the new total, and what puts it all as it was.
+function cableIn(o, metres, job, at = new Date().toISOString()) {
+  const items = JSON.parse(JSON.stringify(o.items)), movRows = [];
+  for (const i in metres) {
+    items[i].consumed = metres[i];
+    if (items[i].article_id && metres[i] > 0) movRows.push(outRow(o, i, items[i], metres[i], "m"));
   }
   if (!o.stock_deducted) movRows.push(...outRows(o));
   const total = items.reduce((s, it) => {
     const t = it.unit === "m" ? it.consumed * (it.price || 0) : (it.free ? (it.price || 0) : (it.qty || 0) * (it.price || 0));
     return s + (t || 0);
   }, 0);
+  const of = "job:" + (job ? job.id : o.id), was = { items: o.items, grand_total: o.grand_total, total_note: o.total_note || null, stock_deducted: !!o.stock_deducted };
+  const jobWas = job ? { status: job.status, done_at: job.done_at || null } : null;
+  taskSave([...(movRows.length ? [{ t: "movements", do: "insert", row: movRows, of }] : []),
+    { t: "offers", do: "update", id: o.id, set: { items, grand_total: total, total_note: null, stock_deducted: true }, of },
+    ...(job ? [{ t: "jobs", do: "update", id: job.id, set: { status: "done", done_at: at }, of }] : [])]);
+  return { total, back: () => taskSave([...(movRows.length ? [{ t: "movements", do: "delete", id: movRows.map((r) => r.id), of }] : []),
+    { t: "offers", do: "update", id: o.id, set: was, of }, ...(job ? [{ t: "jobs", do: "update", id: job.id, set: jobWas, of }] : [])]) };
+}
+async function closeJob(id, then) {
+  const o = state.offers.find((x) => x.id === id), metres = metresTyped(o, "cj-");
+  if (!metres) return;
   // the metres are in once the work is over: its job is finished with them
   const job = state.jobs.find((j) => j.offer_id === id && j.status !== "done" && j.status !== "cancelled");
-  const of = "job:" + (job ? job.id : id);
-  taskSave([...(movRows.length ? [{ t: "movements", do: "insert", row: movRows, of }] : []),
-    { t: "offers", do: "update", id, set: { items, grand_total: total, total_note: null, stock_deducted: true }, of },
-    ...(job ? [{ t: "jobs", do: "update", id: job.id, set: { status: "done", done_at: new Date().toISOString() }, of }] : [])]);
+  const { total } = cableIn(o, metres, job);
   closeSheet(); render();
   const wasPaid = parseFloat(o.paid_amount) || 0;
   if (o.paid_at && Math.abs(total - wasPaid) > 0.005) {   // the invoice moved after it was paid
@@ -12162,7 +12232,7 @@ const wkHome = () => location.origin + location.pathname.replace(/index\.html$/,
 const wkLink = (what) => `intent://${what}#Intent;scheme=centrala-widget;package=mk.centrala.widget;S.browser_fallback_url=${encodeURIComponent(wkHome() + "?go=widget:none")};end`;
 let wk = null;                               // the page while it is open: { rows, app, missing, link, err, quiet, asked }
 // what rings on a phone: kept with its key (prefs.alarm), where the widget function reads it
-const alarmOf = (r) => ({ on: false, tasks: true, jobs: 60, guests: false, quiet: null, ...((r && r.prefs) || {}).alarm });
+const alarmOf = (r) => ({ on: false, tasks: true, jobs: 60, guests: false, close: true, quiet: null, ...((r && r.prefs) || {}).alarm });
 const hoursOf = (q) => (q && q.from && q.to ? q.from + "–" + q.to : "");
 
 // missing: sent back from a tap on Connect, as the phone has no widget app yet
@@ -12267,6 +12337,7 @@ function alarmCard(r) {
     T("The widget app has been silent since ", "Апликацијата за виџетот не се јавила од ") + dmyTime(r.seen_at) + T(". The phone may have put it to sleep, and then it does not ring for new things.", ". Можеби телефонот ја „заспал“, па не ѕвони за новото.")}</span>
     <a class="btn sm nw" href="${esc(wkLink("alarm"))}">${T("Open it", "Отвори ја")}</a></div>`;
   h += line(!!a.tasks, T("Tasks with a reminder", "Задачи со потсетник"), T("At the time you set in the task", "Во времето поставено во задачата"), `alarmSet({ tasks: ${!a.tasks} })`);
+  if (cdOn()) h += line(!!a.close, cdName(), T("Every evening at ", "Секоја вечер во ") + cdHour(), `alarmSet({ close: ${!a.close} })`);
   if (state.perm.elaks) h += line(a.jobs > 0, T("Jobs", "Работи"), T("Before they start", "Пред да почнат"), `alarmSet({ jobs: ${a.jobs > 0 ? 0 : 60} })`,
     `<div class="chips">${[[30, T("30 min", "30 мин")], [60, T("1 hour", "1 час")], [120, T("2 hours", "2 часа")]].map(([m, l]) => `<button class="chip sm ${a.jobs === m ? "on" : ""}" aria-pressed="${a.jobs === m}" onclick="alarmSet({ jobs: ${m} })">${l}</button>`).join("")}</div>`);
   if (state.perm.apts) h += line(!!a.guests, T("A guest leaves", "Гостин заминува"), T("30 minutes before", "30 минути претходно"), `alarmSet({ guests: ${!a.guests} })`);
@@ -12410,6 +12481,7 @@ function renderSettings() {
     + row("&#128276;", "Notifications", pushSub, "openSetSheet('push')")
     + row("&#128241;", T("Widget and alarm", "Виџет и аларм"), !wkMine() ? T("Today on your phone's home screen", "Денешниот ден на почетниот екран")
       : T("On this phone", "На овој телефон") + " · " + (wkMine().alarm ? T("alarm on", "аларм вклучен") : T("alarm off", "аларм исклучен")), "openWidgetSheet()")
+    + (cdCan() ? row("&#127769;", cdName(), cdOn() ? T("Every evening at ", "Секоја вечер во ") + cdHour() : T("A few questions every evening", "Неколку прашања секоја вечер"), "openCloseSet()") : "")
     + row("&#10003;", "Checklist templates",
         state.templates.length ? `${state.templates.length} ${T("saved", "зачувани")}` : T("None yet", "Сè уште нема"), "openSetSheet('templates')");
 
@@ -13560,19 +13632,25 @@ function openUnpaidStays(aptId) {
     ${!list.length && !rent.length ? `<p class="muted">${T("Everyone has paid.", "Сите платиле.")}</p>` : ""}`);
 }
 
+// the guest has come, and the reminder about it has done its job. Gives back what undoes both.
+async function arrived(s, at) {
+  await dbq(db.from("stays").update({ arrived_at: at }).eq("id", s.id), T("Not saved", "Не е зачувано"));
+  const task = state.tasks.find((t) => t.stay_id === s.id && !t.done);
+  if (task) await db.from("tasks").update({ done: true, last_done: localDay(at) }).eq("id", task.id);
+  await refreshAll(["stays", "tasks"]);
+  return async () => {
+    await dbq(db.from("stays").update({ arrived_at: null }).eq("id", s.id), T("Not saved", "Не е зачувано"));
+    if (task) await db.from("tasks").update({ done: false, last_done: null }).eq("id", task.id);
+    await refreshAll(["stays", "tasks"]);
+  };
+}
 async function markArrived(id) {
   const s = state.stays.find((x) => x.id === id);
   if (!s) return;
-  try { await dbq(db.from("stays").update({ arrived_at: new Date().toISOString() }).eq("id", id), T("Not saved", "Не е зачувано")); }
-  catch { return; }
-  // the reminder has done its job
-  const task = state.tasks.find((t) => t.stay_id === id && !t.done);
-  if (task) await db.from("tasks").update({ done: true, last_done: todayStr() }).eq("id", task.id);
-  await refreshAll(["stays", "tasks"]); render();
-  toastUndo(T("Arrived", "Пристигна") + " · " + s.guest_name, async () => {
-    await db.from("stays").update({ arrived_at: null }).eq("id", id);
-    await refreshAll(["stays"]); render();
-  });
+  let back;
+  try { back = await arrived(s, new Date().toISOString()); } catch { return; }
+  render();
+  toastUndo(T("Arrived", "Пристигна") + " · " + s.guest_name, async () => { try { await back(); } catch { return; } render(); });
 }
 // The codes, one tap from the guest you are dealing with — that is where
 // you need them, not buried in the apartment settings.
@@ -15328,20 +15406,28 @@ function parseSpoken(raw, heard) {
 
 let rec = null, voiceText = "", voiceFinal = "", voiceSession = "", voiceParsed = null;
 let voiceStopping = false, silenceT = null, maxT = null, tickT = null, voiceStart = 0, voiceErr = "";
+// Listening for a field on another screen, not for the sheet of its own: { show(text), end(text, error) }. It stays
+// after the end (over), as the phone may still report the end of a session that was stopped.
+let voiceInto = null;
 
 const VOICE_SILENCE_MS = 4000;   // how long a pause may last before it counts as "finished"
 const VOICE_MAX_MS = 90000;      // hard ceiling
 
 function startVoice() {
   if (!SR) return say(T("This phone's browser cannot listen.\n\nUse the microphone on your keyboard instead: tap +, then the mic key while typing the title.", "Прелистувачот на овој телефон не може да слуша.\n\nКористи го микрофонот на тастатурата: допри +, па копчето за микрофон додека го пишуваш насловот."));
-  voiceText = ""; voiceFinal = ""; voiceSession = ""; voiceParsed = null; voiceStopping = false; voiceErr = "";
-  voiceStart = Date.now();
+  voiceInto = null;
   openSheet(voiceSheetHtml("listening"));
   $("mic").classList.add("rec");
-  tickT = setInterval(() => {
+  listen();
+  if (!voiceStopping) tickT = setInterval(() => {
     const el = $("v-secs");
     if (el) el.textContent = Math.round((Date.now() - voiceStart) / 1000) + "s";
   }, 500);
+}
+function listen() {
+  clearTimeout(silenceT); clearTimeout(maxT); clearInterval(tickT);
+  voiceText = ""; voiceFinal = ""; voiceSession = ""; voiceParsed = null; voiceStopping = false; voiceErr = "";
+  voiceStart = Date.now();
   maxT = setTimeout(() => finishVoice(true), VOICE_MAX_MS);
   launchRec();
 }
@@ -15365,6 +15451,7 @@ function launchRec() {
       voiceText = despam(mergeText(mergeText(voiceFinal, voiceSession), interim));
       const el = $("v-text");
       if (el) el.textContent = voiceText || "…";
+      if (voiceInto && !voiceInto.over) voiceInto.show(voiceText);
       resetSilence();
     };
     rec.onerror = (e) => {
@@ -15427,6 +15514,10 @@ function finishVoice(force) {
   clearTimeout(silenceT); clearTimeout(maxT); clearInterval(tickT);
   try { rec && rec.stop(); } catch (_) {}
   const m = $("mic"); if (m) m.classList.remove("rec");
+  if (voiceInto) {
+    if (!voiceInto.over) { voiceInto.over = true; voiceInto.end(voiceText.trim(), voiceErr); }
+    return;
+  }
   if (!sheetOpen) return;
   if (voiceErr) return renderVoiceSheet("error", voiceErr);
   if (!voiceText.trim()) return renderVoiceSheet("error", T("I didn't hear anything.", "Не слушнав ништо."));
@@ -15528,6 +15619,632 @@ function editSpokenTask() {
   }, 240);
 }
 
+/* ---------- closing the day ----------
+   In the evening Centrala asks, in one place, for what it does not know yet: are the jobs finished and paid, are the
+   day's tasks done, did the guests come and pay, was anything spent, and is there anything else to write down. What is
+   in the app already is not asked. Each answer is saved the moment it is given, and can be taken back.
+   It is kept as a habit like any other: a private daily task with an hour and a reminder. Its id is made from the
+   person's own, so all their phones mean the same one; the reminder, the alarm, the widget and the days in a row come
+   with it, and the database stays as it is. The server counts the same questions for its message and for the alarm
+   (supabase/functions/push/close.ts): what changes here changes there. */
+const CD_HOUR = "20:30", CD_LATE = 5;      // not more than five late ones of a kind in one evening
+const cdId = (uid) => "c105eda7" + String(uid || "").slice(8);
+const cdIs = (t) => String(t.id).startsWith("c105eda7");
+const cdTheirs = (t) => cdIs(t) && t.id !== cdId(state.uid);      // another person's, seen by who may see their personal tasks
+const cdName = () => T("Close the day", "Затвори го денот");
+const cdCan = () => myCtx().includes("personal");
+const cdTask = () => state.tasks.find((t) => t.id === cdId(state.uid)) || null;
+const cdOn = () => { const t = cdTask(); return !!t && !(t.recur_until && t.recur_until < todayStr()); };
+const cdHour = () => String((cdTask() || {}).due_time || CD_HOUR).slice(0, 5);
+// until five in the morning it is still the evening before
+const cdDay = () => { const t = cdTask(), y = backDays(1); return new Date().getHours() < 5 && t && occursOn(t, y) ? y : todayStr(); };
+// when something happened, on a day that may be over already
+const cdAt = (day) => (day === todayStr() ? new Date() : new Date(day + "T21:00")).toISOString();
+
+// What this phone remembers of an evening. not: "not yet" and "nothing" are answers too. late: which late ones are
+// asked that evening, so that answering five does not bring five more.
+let cdMemo = null;
+function cdMem(day) {
+  if (!cdMemo || cdMemo.uid !== state.uid) {
+    let x = null;
+    try { x = JSON.parse(localStorage.getItem("centrala_close") || "null"); } catch { /* no storage: kept while the app is open */ }
+    cdMemo = x && x.uid === state.uid && x.days ? x : { uid: state.uid, days: {} };
+  }
+  return { not: [], late: null, ...cdMemo.days[day] };
+}
+function cdMemSet(day, change) {
+  const is = { ...cdMem(day), ...change };
+  cdMemo.days = { ...Object.fromEntries(Object.entries(cdMemo.days).filter(([d]) => d >= dayPlus(day, -1))), [day]: is };
+  try { localStorage.setItem("centrala_close", JSON.stringify(cdMemo)); } catch { /* as above */ }
+}
+const cdNot = (day) => cdMem(day).not;
+const cdSetNot = (day, k, on) => cdMemSet(day, { not: cdNot(day).filter((x) => x !== k).concat(on ? [k] : []) });
+
+// The offer of a job that was finished that day, when its money is not in order: not paid to the end, or paid more
+// than it came to. Nobody asks while another job of it is still to do, or its cable is not measured.
+function cdOwed(j, day) {
+  if (j.status !== "done" || !j.offer_id || !j.done_at || localDay(j.done_at) !== day) return null;
+  if (!state.perm.owner && j.assigned_to !== state.uid) return null;
+  const o = state.offers.find((x) => x.id === j.offer_id);
+  return o && o.status !== "rejected" && parseFloat(o.grand_total) > 0 && Math.abs(offerBalance(o)) > 0.005
+    && !metersOpenOf(o.items).length && !offerJobOpen(o.id) ? o : null;
+}
+// What can be asked about a day, in the order it is asked. link: only a way to somewhere; opt: shown, but nothing waits for it.
+function cdAsks(day) {
+  const out = [], hm = (v) => String(v || "").slice(0, 5), now = day === todayStr() ? nowHM() : "24:00", net = !offlineNow(), asked = cdMem(day).late;
+  const mine = (x) => !x.assigned_to || x.assigned_to === state.uid, still = (on, at) => on === day && hm(at) > now;      // its hour has not come yet
+  const put = (kind, rows) => {      // the day's own by the clock, then the late ones, the newest first
+    const own = rows.filter((x) => x.on === day).sort((a, b) => (a.at || "99").localeCompare(b.at || "99"));
+    const late = rows.filter((x) => x.on < day).sort((a, b) => b.on.localeCompare(a.on)), some = late.filter((x) => !asked || asked.includes(x.k)).slice(0, CD_LATE);
+    const all = [...own, ...some], more = late.length - some.length;
+    if (kind === "t" && all.length > 2) out.push({ k: "tall", link: true, n: all.length });
+    out.push(...all);
+    if (more) out.push({ k: kind + "late", link: true, n: more });
+  };
+  if (state.perm.elaks) {
+    put("j", state.jobs.filter((j) => j.status !== "done" && j.status !== "cancelled" && j.scheduled_on && j.scheduled_on <= day && mine(j) && !still(j.scheduled_on, j.scheduled_time))
+      .map((j) => ({ k: "j:" + j.id, j, on: j.scheduled_on, at: hm(j.scheduled_time) })));
+    if (net) for (const j of state.jobs) {
+      const o = cdOwed(j, day);
+      if (o && !out.some((a) => a.k === "p:" + o.id)) out.push({ k: "p:" + o.id, o, j, after: "j:" + j.id });
+    }
+  }
+  const guests = new Set();
+  if (state.perm.apts && net) for (const s of state.stays) {
+    const ci = dOnly(s.check_in), co = dOnly(s.check_out), came = s.arrived_at ? localDay(s.arrived_at) : "";
+    // long over and nothing new about it: most of them
+    if (!ci || ci > day || (co !== day && came !== day && ci < dayPlus(day, -60)) || stayBlocked(s)) continue;
+    // came late last night: asked once more
+    if (!s.arrived_at && (ci === day || (ci === dayPlus(day, -1) && co > day))) { guests.add(s.id); out.push({ k: "g:" + s.id, s }); continue; }
+    // paid: when the money should be there, or the day they came if that was later, and again the day they leave
+    const acct = state.accounts.find((a) => a.id === accountFor(s)), due = dayPlus(ci, parseInt((acct || {}).payout_delay_days) || 0);
+    if (((came > due ? came : due) === day || co === day) && stayBalance(s) > 0.005) { guests.add(s.id); out.push({ k: "q:" + s.id, s, after: "g:" + s.id }); }
+  }
+  const tasks = state.tasks.filter((t) => !cdIs(t) && myCtx().includes(t.context) && mine(t) && !(t.context === "personal" && t.owner_uid && t.owner_uid !== state.uid)
+    && !(t.stay_id && guests.has(t.stay_id)) && (t.recurrence ? occursOn(t, day) && !isSettledOn(t, day) : !t.done && t.due_date && t.due_date <= day)
+    && !still(t.recurrence ? day : t.due_date, t.due_time)).map((t) => ({ k: "t:" + t.id, t, on: t.recurrence ? day : t.due_date, at: hm(t.due_time) }));
+  put("t", tasks);
+  if (net && state.perm.money !== false && moneyReady()) out.push({ k: "money", opt: (state.moneyEntries || []).some((e) => e.kind === "expense" && e.on_date === day) });
+  if (!net) out.push({ k: "off", link: true });
+  out.push({ k: "more" });
+  return out;
+}
+const cdOpen = (day) => { const not = cdNot(day); return cdAsks(day).filter((a) => !a.link && !a.opt && !not.includes(a.k)); };
+const cdOne = (n) => n % 10 === 1 && n % 100 !== 11;      // 21 прашање, but 11 прашања
+const cdLeft = (n) => T(`${n} question${n === 1 ? "" : "s"}`, `${n} ${cdOne(n) ? "прашање" : "прашања"}`);
+const cdRow = (run) => run === 1 ? T("The first day", "Прв ден") : T(`${run} days in a row`, `${run} ${cdOne(run) ? "ден" : "дена"} по ред`);
+
+/* the evening screen */
+// day, order (each question keeps the place where it was first asked), got (what was answered here, and how it is taken
+// back), form (what is open in a question), val (what is typed), busy (being saved now), shut (the day is closed)
+let cd = null;
+const CD_LOAD = ["tasks", "completions", "jobs", "offers", "payments", "stays", "stayPays", "moneyEntries"];
+function openClose(day) {
+  if (!cdCan()) return tab("home");
+  if (!cdOn()) return state.tasksLoaded || state.fromCopy ? openCloseSet() : undefined;      // not read yet: nothing to say
+  const t = cdTask();
+  if (!(day === todayStr() || day === backDays(1)) || !occursOn(t, day)) day = cdDay();
+  if (!cd || cd.day !== day || cd.uid !== state.uid) cd = { uid: state.uid, day, order: [], tied: new Set(), got: new Map(), form: {}, val: {}, busy: new Set() };
+  cdClear(); cd.shut = isDoneOn(t, day);
+  openSheet(`<h2 style="margin-right:40px">${cdName()}</h2><p class="muted" id="cd-sub" style="margin-bottom:12px"></p><div id="cd-body"></div>`);
+  cdDraw();
+  // an answer about money waits for this: an older list coming in after it would ask the same again
+  cd.load = refreshAll(CD_LOAD).catch(() => {}).then(() => {
+    if (!cdMem(day).late) cdMemSet(day, { late: cdAsks(day).filter((a) => a.on < day).map((a) => a.k) });
+    render(); cdDraw();
+  });
+}
+// what was opened or typed and not answered; with an id, money is on its way: see cdMoney
+function cdClear() { cd.val = {}; for (const k in cd.form) if (!cd.form[k].id) delete cd.form[k]; }
+const CD_TURN = { j: 0, jlate: 1, p: 2, g: 3, q: 3, tall: 4, t: 5, tlate: 6, m: 7, money: 8, off: 9, x: 10, more: 11 };
+const cdTurn = (k) => CD_TURN[k.split(":")[0]];
+function cdPlace(k, after) {
+  if (cd.order.includes(k)) return;      // where it was asked it stays
+  let at = after ? cd.order.indexOf(after) : -1;
+  if (at >= 0) cd.tied.add(k);      // right under the one it follows
+  else { cd.order.forEach((x, i) => { if (!cd.tied.has(x) && cdTurn(x) <= cdTurn(k)) at = i; }); while (cd.tied.has(cd.order[at + 1])) at++; }
+  cd.order.splice(at + 1, 0, k);
+}
+function cdDraw() {
+  const el = $("cd-body");
+  if (!cd || !el) return;
+  const day = cd.day, past = day !== todayStr(), not = cdNot(day), asks = cdAsks(day), open = new Map(asks.map((a) => [a.k, a]));
+  for (const a of asks) cdPlace(a.k, a.after);
+  // open again in the data, by another phone or an Undo somewhere else: it is asked again
+  for (const k of [...cd.got.keys()]) if (open.has(k) && !not.includes(k) && !cd.busy.has(k)) cd.got.delete(k);
+  let list;
+  if (cd.shut) list = [["shut", cdShutCard()]];
+  else {
+    list = cd.order.map((k) => {
+      // "all done" stays in its line too, however few are left: the ones under it must not jump
+      const a = open.get(k) || (cd.form[k] && cd.form[k].id ? cd.form[k].a : k === "tall" ? { k, n: asks.filter((x) => x.t).length } : null);
+      if (cd.got.has(k)) return [k, cdDone(k, cd.got.get(k))];
+      if (a && not.includes(k) && !a.opt && k !== "more") return [k, cdDone(k, cdNotYet(a))];
+      return a ? [k, cdCard(a)] : null;
+    }).filter(Boolean);
+    list.push(["end", `<button class="btn" style="margin-top:6px" onclick="cdShut()">${T("The day is closed", "Денот е затворен")} ✓</button>`]);
+  }
+  const n = cdOpen(day).length;
+  $("cd-sub").innerHTML = `<span class="nw">${past ? T("yesterday, ", "вчера, ") : ""}${wd(day)} ${dm(day)}</span> · <span class="nw">${
+    cd.shut ? T("closed", "затворен") : n ? T(cdLeft(n) + " left", "уште " + cdLeft(n)) : T("nothing left to answer", "сè е одговорено")}</span>`;
+  // only what changed is drawn again, so what is being typed stays under the fingers
+  const was = new Map([...el.children].map((x) => [x.dataset.k, x]));
+  let at = el.firstChild;
+  for (const [k, html] of list) {
+    let node = was.get(k);
+    if (node && node._html !== html) { const fresh = cdNode(k, html); if (at === node) at = fresh; node.replaceWith(fresh); node = fresh; }
+    else if (!node) node = cdNode(k, html);
+    was.delete(k);
+    if (at === node) at = at.nextSibling; else el.insertBefore(node, at);
+  }
+  for (const x of was.values()) x.remove();
+  cdMoreSync();
+}
+function cdNode(k, html) {
+  const d = document.createElement("div");
+  d.dataset.k = k; d.innerHTML = html; d._html = html;
+  for (const i of d.querySelectorAll("[data-v]")) i.value = cd.val[i.dataset.v] ?? i.dataset.was ?? "";
+  return d;
+}
+// what is typed is kept here, as its card can be drawn again at any moment
+function cdKeep(el) { cd.val[el.dataset.v] = el.value; cdTyped(); }
+// Enter does what the button beside the field does
+function cdEnter(e, f) { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); f(); } }
+const cdTyped = () => { sheetDirty = Object.keys(cd.val).some((k) => !k.startsWith("d:") && String(cd.val[k]).trim()); };
+
+// A day is called today or tomorrow only in the evening it is closed: after midnight the words would mislead.
+// A dot goes to the next line together with what it stands before, and a sum stays with its "ден."
+const cdDate = (d) => `${wd(d)}\u00a0${dm(d)}`, cdDen = (n) => fmt(n) + "\u00a0ден.", CD_DOT = "\u00a0· ";      // a line may end with the dot, not begin with it
+const cdWhole = (html) => html.replace(/\d\d-\d\d/g, '<span class="nw">$&</span>');      // nor break a date in two
+const cdOnDay = (d) => cd.day !== todayStr() || d > backDays(-1) ? cdDate(d) : d === todayStr() ? T("today", "денес") : T("tomorrow", "утре");
+const cdNext = () => cd.day === todayStr() ? T("Tomorrow", "Утре") : cdDate(dayPlus(cd.day, 1));
+const cdLate = (on) => T("late, from ", "доцни, од ") + cdDate(on), cdForDay = () => cd.day === todayStr() ? T("for today", "за денес") : T("for that day", "за тој ден");
+const cdB = (k, tap, label, cls = "ghost") => `<button class="btn sm ${cls}" ${cd.busy.has(k) ? "disabled" : ""} ${tap}>${label}</button>`;
+const cdClose = (k) => cdB(k, `onclick="cdStep('${k}','')" aria-label="${T("Back", "Назад")}"`, "‹");
+const cdQ = (led, title, sub, ask, acts) => `<div class="card cd-q"><div class="cd-t"><span class="led ${led}"></span><div><b>${esc(title)}</b>${sub ? `<div class="muted">${cdWhole(sub)}</div>` : ""}</div></div>
+  <div class="cd-acts">${ask ? `<b>${ask}</b>` : ""}${acts}</div></div>`;
+// an answered question: one line, with a way back
+const cdDone = (k, g) => `<div class="card cd-ok"><span class="clbox on" aria-hidden="true">✓</span><div style="flex:1;min-width:0"><b>${esc(g.name)}</b><span class="muted">${CD_DOT}${cdWhole(esc(g.text))}</span></div>${
+  g.fixed ? "" : `<button class="cd-back" ${cd.busy.has(k) ? "disabled" : ""} onclick="cdBack('${k}')" aria-label="${T("Undo", "Врати")}: ${esc(g.name)}">${T("Undo", "Врати")}</button>`}</div>`;
+const cdMoneyIn = (k, label, enter) => `<input class="mono" id="cd-a-${k}" data-v="a:${k}" type="text" inputmode="decimal" autocomplete="off" placeholder="ден." aria-label="${label}" oninput="cdKeep(this)"${
+  enter ? ` enterkeyhint="done" onkeydown="cdEnter(event,()=>${enter})"` : ""}>`;
+const cdPicked = (k) => { const d = dayPlus(cd.day, 2), w = dayPlus(cd.day, 7); return `<button class="btn sm ghost" onclick="cdTo('${k}','${d}')">${cdDate(d)}</button>
+  <button class="btn sm ghost" onclick="cdTo('${k}','${w}')">${T("In a week", "За недела")}</button>
+  <span class="cd-pick"><input type="date" data-v="d:${k}" data-was="${d}" data-nodirty id="cd-d-${k}" min="${todayStr()}" aria-label="${T("Date", "Датум")}" oninput="cdKeep(this)">
+  <button class="btn sm" onclick="cdTo('${k}',$('cd-d-${k}').value)">${T("Move", "Помести")}</button></span>${cdClose(k)}`; };
+// a question as it is asked now, or what is open in it
+function cdCard(a) {
+  const k = a.k, f = cd.form[k] || {}, yes = (tap) => cdB(k, tap, T("Yes", "Да"), "");
+  const later = cdB(k, `onclick="cdTo('${k}','${dayPlus(cd.day, 1)}')"`, cdNext()) + cdB(k, `onclick="cdStep('${k}','day')"`, T("Later", "Друг ден"));
+  const notYet = cdB(k, `onclick="cdSetNot(cd.day,'${k}',true);render()"`, T("Not yet", "Не уште"));
+  if (k.startsWith("j:")) {
+    const j = a.j, o = j.offer_id ? state.offers.find((x) => x.id === j.offer_id) : null;
+    const sub = [jobClient(j), jobSiteIfNew(j)].filter(Boolean).map(esc).concat(a.on < cd.day ? cdLate(a.on) : cdForDay()).join(CD_DOT);
+    if (f.step === "cable" && o) return `<div class="card cd-q"><div class="cd-t"><span class="led elaks"></span><div><b>${esc(j.title)}</b><div class="muted">${T("How many metres went in? 0 if none.", "Колку метри се потрошени? 0 ако ништо.")}</div></div></div>
+      ${(o.items || []).map((it, i) => it.unit !== "m" || metred(it) ? "" : `<div class="cd-acts"><span style="flex:1 1 140px;min-width:0">${esc(it.name)}${it.est ? ` <span class="muted nw">· ${T("planned", "план")} ${fmt(it.est)} m</span>` : ""}</span>
+        <input class="mono" id="cd-m-${j.id}-${i}" data-v="m:${j.id}:${i}" type="text" inputmode="decimal" autocomplete="off" placeholder="m" aria-label="${esc(it.name)}, m" oninput="cdKeep(this)"></div>`).join("")}
+      <div class="cd-acts">${cdB(k, `onclick="cdCable('${k}')"`, T("Save, it is finished", "Зачувај, готова е"), "")}${cdClose(k)}</div></div>`;
+    return cdQ("elaks", j.title, sub, f.step === "day" ? T("When?", "Кога?") : T("Finished?", "Готова?"), f.step === "day" ? cdPicked(k) : yes(`onclick="cdJob('${k}')"`) + later);
+  }
+  if (k.startsWith("t:")) {
+    const t = a.t, sub = [a.on < cd.day ? T("Task", "Задача") + CD_DOT + cdLate(a.on) : T("Task ", "Задача ") + cdForDay(), a.at].filter(Boolean).join(CD_DOT);
+    return cdQ(t.context, t.title, sub, f.step === "day" ? T("When?", "Кога?") : T("Done?", "Готово?"), f.step === "day" ? cdPicked(k)
+      : yes(`onclick="cdTick('${k}')"`) + (t.recurrence ? cdB(k, `onclick="cdLet('${k}')"`, T("Skip", "Прескокни")) : later));
+  }
+  if (k.startsWith("g:")) {
+    const s = a.s, apt = (s.apartments && s.apartments.name) || "";
+    return cdQ("apts", s.guest_name, [esc(apt), dOnly(s.check_in) === cd.day ? (cd.day === todayStr() ? T("arrives today", "пристига денес") : T("arrives that day", "пристига тој ден"))
+      : T("was to arrive ", "требаше да пристигне ") + cdDate(dOnly(s.check_in))].filter(Boolean).join(CD_DOT), T("Arrived?", "Пристигна?"), yes(`onclick="cdCame('${k}')"`) + notYet);
+  }
+  if (k.startsWith("p:") || k.startsWith("q:")) {
+    const m = cdSum(a), part = f.step === "part", over = m.left < 0;
+    const sub = [esc(m.about), over ? cdDen(-m.left) + T(" more than it came to", " повеќе од вкупното")
+      : m.paid > 0.005 ? T(`${fmt(m.left)} of ${cdDen(m.total)} left`, `уште ${fmt(m.left)} од ${cdDen(m.total)}`) : cdDen(m.left)].filter(Boolean).join(CD_DOT);
+    const how = k.startsWith("p:") ? cdB(k, `onclick="cdPay('${k}','cash')"`, T("Cash", "Кеш"), "") + cdB(k, `onclick="cdPay('${k}','bank')"`, T("Bank", "Банка"), "") : cdB(k, `onclick="cdPay('${k}')"`, T("Save", "Зачувај"), "");
+    return cdQ(k.startsWith("p:") ? "elaks" : "apts", m.name, sub, part ? T("How much?", "Колку?") : f.step === "how" ? T("How?", "Како?") : over ? T("Given back?", "Вратено?") : T("Paid?", "Платено?"),
+      part ? cdMoneyIn(k, T("Amount", "Износ"), k.startsWith("q:") ? `cdPay('${k}')` : "") + how + cdClose(k) : f.step === "how" ? how + cdClose(k)
+        : yes(k.startsWith("p:") ? `onclick="cdStep('${k}','how')"` : `onclick="cdPay('${k}')"`) + (over ? "" : cdB(k, `onclick="cdStep('${k}','part')"`, T("Part", "Дел"))) + notYet);
+  }
+  if (k === "money") return cdSpendCard(f);
+  if (k === "more") return `<div class="card cd-q"><b>${T("Anything else to write down?", "Уште нешто за запишување?")}</b>
+    <div class="qa-row" style="margin:9px 0 0"><input id="cd-more" data-v="more" autocomplete="off" enterkeyhint="done" placeholder="${SR ? T("Say it or type it…", "Кажи или напиши…") : T("Type it…", "Напиши…")}" style="margin:0"
+      aria-label="${T("Anything else to write down?", "Уште нешто за запишување?")}" oninput="cdKeep(this);cdMoreSync()" onkeydown="cdEnter(event,cdAdd)">
+      <button class="qa-add" id="cd-go" onclick="cdGo()"></button></div><div class="qa-hint" id="cd-hint" style="margin:8px 2px 0"></div></div>`;
+  if (k === "tall") return a.n < 2 ? `<div class="cd-all"><b>${T("Tasks", "Задачи")}</b><span class="muted">${a.n ? T("one left", "уште една") : T("all answered ✓", "сите се одговорени ✓")}</span></div>`
+    : `<div class="cd-all"><b>${T(`${a.n} tasks`, `${a.n} ${cdOne(a.n) ? "задача" : "задачи"}`)}</b><button class="chip sm" onclick="cdAll(true)">${T("All done", "Сите се готови")}</button>
+    <button class="chip sm" onclick="cdAll(false)">${T("All for ", "Сите за ")}${cdOnDay(dayPlus(cd.day, 1))}</button></div>`;
+  if (k === "off") return `<p class="muted" style="margin:2px 2px 12px">${T("No signal: what was paid, the guests and the spending are asked when it is back.", "Нема сигнал: за платеното, гостите и трошоците ќе прашам кога ќе се врати.")}</p>`;
+  const jobs = k === "jlate";
+  return `<button class="cd-all tapp" onclick="closeSheet();${jobs ? "state.elaksView='job';state.jobFilter='upcoming';tab('elaks')" : "tab('today')"}"><span class="muted">${
+    jobs ? T(`${a.n} more job${a.n === 1 ? " is" : "s are"} late`, `Уште ${a.n} ${cdOne(a.n) ? "работа доцни" : "работи доцнат"}`)
+      : T(`${a.n} more task${a.n === 1 ? " is" : "s are"} late`, `Уште ${a.n} ${cdOne(a.n) ? "задача доцни" : "задачи доцнат"}`)} ›</span></button>`;
+}
+// what was let be for tonight
+function cdNotYet(a) {
+  const back = () => cdSetNot(cd.day, a.k, false);
+  if (a.k === "money") return { name: T("Spent", "Потрошено"), text: T("nothing", "ништо"), back };
+  if (a.s && a.k.startsWith("g:")) return { name: a.s.guest_name, text: T("not here yet", "уште не е тука"), back };
+  const m = cdSum(a);
+  return { name: m.name, back, text: m.left < 0 ? T("not given back yet", "не е вратено уште") : m.paid > 0.005 ? T(`paid ${fmt(m.paid)} of ${cdDen(m.total)}`, `платено ${fmt(m.paid)} од ${cdDen(m.total)}`) : T("not paid yet", "не е платено уште") };
+}
+// an offer's money, or a guest's: whose it is, what for, and how it stands
+function cdSum(a) {
+  const r = (n) => Math.round((parseFloat(n) || 0) * 100) / 100;
+  if (a.s) return { name: a.s.guest_name, about: (a.s.apartments && a.s.apartments.name) || "", total: r(a.s.amount), paid: r(stayPaid(a.s)), left: r(stayBalance(a.s)) };
+  return { name: jobClient(a.j) || a.o.title || a.o.number, about: a.j.title || a.o.title || a.o.number, total: r(a.o.grand_total), paid: r(offerPaid(a.o)), left: r(offerBalance(a.o)) };
+}
+
+/* the answers */
+const cdFind = (k) => cdAsks(cd.day).find((a) => a.k === k) || (cd.form[k] && cd.form[k].a) || null;
+// c: the evening it was asked in. Saving can take a moment, and another one may be open by then
+const cdGot = (k, name, text, back, c = cd) => { if (c === cd) cdPlace(k); c.got.set(k, { name, text, back }); delete c.form[k]; };
+// One tap is one answer: also when the finger comes down twice, and when the signal is slow.
+async function cdOnce(k, f) {
+  const c = cd;
+  if (!c || c.busy.has(k)) return;
+  c.busy.add(k);
+  try { const p = f(c); cdDraw(); await p; } catch { /* what went wrong has been said */ }
+  c.busy.delete(k);
+  render();
+}
+function cdBack(k) {
+  const a = cd && cdFind(k), g = cd && (cd.got.get(k) || (a && cdNotYet(a)));
+  if (g) cdOnce(k, async (c) => { if ((await g.back()) !== false) c.got.delete(k); });
+}
+// something more is asked before the answer is whole: the day, how it was paid, how much
+async function cdStep(k, step) {
+  if (!cd || cd.busy.has(k)) return;
+  const f = cd.form[k];
+  if (!step && f && f.id) { let gone = true; await cdOnce(k, async () => { gone = false; await f.out(f.id); gone = true; }); if (!gone) return; }
+  if (step) cd.form[k] = { ...f, step }; else delete cd.form[k];
+  for (const v of Object.keys(cd.val)) if (v === "a:" + k || v === "d:" + k || (k.startsWith("j:") && v.startsWith("m:" + k.slice(2) + ":"))) delete cd.val[v];
+  cdTyped(); cdDraw();
+  const i = step && step !== "day" && document.querySelector(`#cd-body [data-k="${k}"] input`);
+  if (i) i.focus();
+}
+function cdJob(k) {
+  const a = cdFind(k), j = a && a.j, o = j && j.offer_id ? state.offers.find((x) => x.id === j.offer_id) : null;
+  if (!j) return cdDraw();
+  if (o && metersOpenOf(o.items).length) return cdStep(k, "cable");      // only known now, and the invoice needs it
+  cdOnce(k, () => {
+    const was = { status: j.status, done_at: j.done_at || null }, of = "job:" + j.id;
+    let out = null;
+    taskSave([{ t: "jobs", do: "update", id: j.id, set: { status: "done", done_at: cdAt(cd.day) }, of }], (id) => { out = stockGo(id); });
+    const billed = scHold.has(j.id);      // a visit of a contract: in a few seconds its invoice is made, and that one keeps its number
+    cdGot(k, j.title, T("finished", "завршена") + (out ? CD_DOT + outSaid(out.n).toLowerCase() : ""), () => {
+      if (billed && !scHold.delete(j.id)) { toast(T("The invoice has been made already", "Фактурата е веќе направена")); return false; }
+      if (out) out.back();
+      taskSave([{ t: "jobs", do: "update", id: j.id, set: was, of }]);
+    });
+  });
+}
+function cdCable(k) {
+  const a = cdFind(k), j = a && a.j, o = j && state.offers.find((x) => x.id === j.offer_id);
+  const metres = o && metresTyped(o, `cd-m-${j.id}-`);
+  if (metres) cdOnce(k, () => {
+    const c = cableIn(o, metres, j, cdAt(cd.day));
+    for (const v of Object.keys(cd.val)) if (v.startsWith("m:" + j.id + ":")) delete cd.val[v];
+    cdTyped();
+    const m = fmt(sumBy(Object.values(metres), (x) => x)) + "\u00a0m";
+    cdGot(k, j.title, T("finished", "завршена") + CD_DOT + T(m + " of cable", m + " кабел"), c.back);
+  });
+}
+// to another day: a job or a task
+function cdTo(k, day) {
+  const a = cdFind(k);
+  if (!a || !/^\d{4}-\d\d-\d\d$/.test(day || "")) return toast(T("Choose a date", "Избери датум"));
+  if (day <= cd.day) return toast(T("Choose a later day", "Избери подоцнежен ден"));
+  cdOnce(k, () => cdMove(a, day));
+}
+function cdMove(a, day) {
+  const x = a.j || a.t, was = a.j ? { scheduled_on: x.scheduled_on } : { due_date: x.due_date, reminded_on: x.reminded_on || null };
+  const put = (set) => taskSave([a.j ? { t: "jobs", do: "update", id: x.id, set, of: "job:" + x.id } : { t: "tasks", do: "update", id: x.id, set }]);
+  delete cd.val["d:" + a.k];
+  put(a.j ? { scheduled_on: day } : { due_date: day, reminded_on: null });
+  cdGot(a.k, x.title, T("for ", "за ") + cdOnDay(day), () => put(was));
+}
+function cdTick(k) { const a = cdFind(k); if (a) cdOnce(k, () => cdTicked(a)); else cdDraw(); }
+function cdTicked({ k, t }) {
+  const day = cd.day, was = { last_done: t.last_done || null, ...(t.recurrence ? {} : { done: false }) };
+  const last = t.recurrence && t.last_done > day ? t.last_done : day;      // yesterday's may be answered after today's
+  taskSave([{ t: "tasks", do: "update", id: t.id, set: t.recurrence ? { last_done: last } : { done: true, last_done: last } },
+    { t: "task_completions", do: "upsert", row: { task_id: t.id, done_on: day, done_by: state.uid, skipped: false } }]);
+  cdGot(k, t.title, T("done", "готово"), () => taskSave([{ t: "tasks", do: "update", id: t.id, set: was }, { t: "task_completions", do: "delete", row: { task_id: t.id, done_on: day } }]));
+}
+// a repeating one that did not happen
+function cdLet(k) {
+  const a = cdFind(k), day = cd.day;
+  if (!a) return cdDraw();
+  cdOnce(k, () => {
+    taskSave([{ t: "task_completions", do: "upsert", row: { task_id: a.t.id, done_on: day, done_by: state.uid, skipped: true } }]);
+    cdGot(k, a.t.title, T("skipped", "прескокната"), () => taskSave([{ t: "task_completions", do: "delete", row: { task_id: a.t.id, done_on: day } }]));
+  });
+}
+// every task at once; a repeating one is not moved, it comes round again by itself
+function cdAll(done) {
+  const list = cdAsks(cd.day).filter((a) => a.t && (done || !a.t.recurrence) && !cd.busy.has(a.k)), c = cd;
+  if (!list.length) return toast(T("These repeat by themselves", "Овие се повторуваат сами"));
+  for (const a of list) if (done) cdTicked(a); else cdMove(a, dayPlus(cd.day, 1));
+  render();
+  toastUndo(done ? T(`${list.length} done`, `Готови: ${list.length}`) : T(`${list.length} moved`, `Поместени: ${list.length}`), () => {
+    for (const a of list) { const g = c.got.get(a.k); if (g) { c.got.delete(a.k); g.back(); } }
+    render();
+  });
+}
+function cdCame(k) {
+  cdOnce(k, async (c) => {
+    await c.load;
+    const a = c === cd && cdFind(k);
+    if (!a) return;
+    const back = await arrived(a.s, cdAt(c.day));
+    cdGot(k, a.s.guest_name, T("arrived", "пристигна"), back, c);
+  });
+}
+/* Money goes with an id of its own. When it fails, the same tap sends the same one again, so it cannot count twice; with
+   another amount, or given up, what may have landed of the first one goes out before anything else. */
+async function cdMoney(c, a, what, put, out, list, row, keys) {
+  const f = c.form[a.k] = { ...c.form[a.k], a, out };
+  if (f.id && f.what !== what) { await out(f.id); f.id = ""; }
+  f.id = f.id || newId(); f.what = what;
+  await put(f.id);
+  const id = f.id;
+  delete c.form[a.k]; delete c.val["a:" + a.k];
+  if (c === cd) cdTyped();
+  // and the list knows of it also when it could not be read again: the same must not be asked twice
+  const read = async (there) => {
+    await refreshAll(keys);
+    if (state[list].some((x) => x.id === id) === there) return;
+    state[list] = there ? [{ id, ...row }, ...state[list]] : state[list].filter((x) => x.id !== id);
+    const o = a.o && state.offers.find((x) => x.id === a.o.id);
+    if (o) o.paid_amount = (parseFloat(o.paid_amount) || 0) + (there ? row.amount : -row.amount);
+  };
+  await read(true);
+  return { id, back: async () => { await out(id); await read(false); } };
+}
+function cdPay(k, method) {
+  const part = (cd.form[k] || {}).step === "part", typed = moneyNum(cd.val["a:" + k]);
+  if (part && !(typed > 0)) return toast(T("Enter the amount", "Внеси износ"));
+  cdOnce(k, async (c) => {
+    await c.load;
+    const day = c.day, a = c === cd && cdFind(k);
+    if (!a) return;
+    const m = cdSum(a), amount = part ? typed : m.left;
+    if (part && amount > m.left + 0.005) return toast(T(`More than what is left: ${cdDen(m.left)}`, `Повеќе од остатокот: ${cdDen(m.left)}`));
+    const acct = a.s ? accountFor(a.s) || null : null, how = method || methodForAccount(acct);
+    const row = a.s ? { stay_id: a.s.id, amount, method: how, account_id: acct, paid_on: day } : { offer_id: a.o.id, amount, method: how, paid_on: day };
+    const { back } = a.s ? await cdMoney(c, a, amount + how, (id) => dbq(db.from("stay_payments").insert({ id, ...row }), T("Not saved", "Не е зачувано"), true),
+      (id) => dbq(db.from("stay_payments").delete().eq("id", id), T("Not removed", "Не е отстрането")), "stayPays", row, ["stayPays", "aptCash"])
+      : await cdMoney(c, a, amount + how, (id) => payIn(a.o, { id, ...row }), (id) => payOut(a.o.id, id), "payments", row, PAID_IN);
+    const rest = part && m.left - amount > 0.005, where = a.s ? accountName(acct) : how === "cash" ? T("cash", "кеш") : T("bank", "банка");
+    if (rest) cdSetNot(day, k, true);      // the rest was not paid tonight: that has been said
+    cdGot(k, m.name, [m.left < 0 ? T("given back ", "вратено ") + cdDen(-amount) : T("paid ", "платено ") + (rest ? fmt(m.paid + amount) + T(" of ", " од ") + cdDen(m.total) : cdDen(amount)),
+      where].filter(Boolean).join(CD_DOT), async () => { await back(); cdSetNot(day, k, false); }, c);
+  });
+}
+
+/* what was spent: the person's own, in Money */
+// the four used most lately, or the usual ones to begin with; the rest wait behind More
+function cdCats() {
+  const cats = (state.moneyCats || []).filter((c) => c.kind === "expense" && c.active !== false), since = backDays(90);
+  const all = cats.length ? cats : MONEY_DEFAULTS.filter((c) => c[0] === "expense").map(([, icon, en, mk], i) => ({ id: "new" + i, icon, name: T(en, mk) }));
+  const used = (c) => (state.moneyEntries || []).filter((e) => e.category_id === c.id && e.on_date >= since).length, usual = ["⛽", "🛒", "☕", "📦"];
+  const rank = (c) => usual.includes(c.icon) ? usual.indexOf(c.icon) : 9;
+  return all.map((c, i) => ({ c, i, n: used(c) })).sort((a, b) => b.n - a.n || rank(a.c) - rank(b.c) || a.i - b.i).map((x) => x.c);
+}
+// "Гориво и превоз" is "Гориво" on a chip, unless two would read the same
+const cdCatShort = (c, all) => { const s = (x) => x.name.split(/ (?:и|&|and) /)[0]; return (c.icon ? c.icon + " " : "") + (all.filter((x) => s(x) === s(c)).length > 1 ? c.name : s(c)); };
+function cdSpendCard(f) {
+  const all = cdCats(), had = (state.moneyEntries || []).filter((e) => e.kind === "expense" && e.on_date === cd.day && !cd.got.has("m:" + e.id)), any = cdAsks(cd.day).some((a) => a.k === "money" && a.opt);
+  const shown = f.all ? all : all.slice(0, 4).concat(all.slice(4).filter((c) => c.id === f.cat)), cat = all.find((c) => c.id === f.cat);
+  const chip = (c) => `<button class="chip ${f.cat === c.id ? "on" : ""}" aria-pressed="${f.cat === c.id}" onclick="cdCat('${c.id}')">${esc(cdCatShort(c, all))}</button>`;
+  return `<div class="card cd-q"><b>${any ? T("Spent anything else?", "Потрошено уште нешто?") : cd.day === todayStr() ? T("Spent anything today?", "Потрошено нешто денес?") : T("Spent anything that day?", "Потрошено нешто тој ден?")}</b>
+    ${had.length ? `<div class="muted">${T("Written down:", "Запишано:")} ${had.slice(0, 6).map((e) => `<span class="nw">${esc(((moneyCat(e.category_id) || {}).icon || "") + " " + fmt(e.amount))}</span>`).join(" · ")}${had.length > 6 ? " …" : ""}</div>` : ""}
+    <div class="chips" style="margin-top:9px">${shown.map(chip).join("")}${!f.all && all.length > 4 ? `<button class="chip" onclick="cdCat('',true)">${T("More", "Уште")} ▾</button>` : ""}${
+      any || cat ? "" : `<button class="chip on" onclick="cdSetNot(cd.day,'money',true);render()">${T("Nothing", "Ништо")}</button>`}</div>
+    ${cat ? `<div class="cd-acts"><b>${T("How much?", "Колку?")}</b>${cdMoneyIn("money", T("Amount", "Износ"), "cdSpend()")}${
+      cdB("money", `onclick="cdSpend()"`, T("Save", "Зачувај"), "")}${cdClose("money")}</div>` : ""}</div>`;
+}
+async function cdCat(id, all) {
+  if (!cd || cd.busy.has("money")) return;
+  const f = cd.form.money || {};
+  cd.form.money = { ...f, cat: id || f.cat, all: all || f.all };
+  cdDraw();
+  const i = id && $("cd-a-money");
+  if (i) i.focus();
+}
+function cdSpend() {
+  const f = cd.form.money || {}, amount = moneyNum(cd.val["a:money"]), pick = cdCats().find((c) => c.id === f.cat);
+  if (!pick) return cdDraw();
+  if (!(amount > 0)) return toast(T("Enter the amount", "Внеси износ"));
+  cdOnce("money", async (c) => {
+    await c.load;
+    // the very first time there are no categories yet: they come now, in the person's language
+    if (!(state.moneyCats || []).length) await seedMoneyCats();
+    const cat = moneyCat(pick.id) || (state.moneyCats || []).find((c) => c.kind === "expense" && c.name === pick.name) || null;
+    const row = { kind: "expense", amount, category_id: cat ? cat.id : null, on_date: c.day, note: null };
+    const { id, back } = await cdMoney(c, { k: "money" }, amount + " " + pick.name, (x) => dbq(db.from("money_entries").insert({ id: x, ...row }), T("Not saved", "Не е зачувано"), true),
+      (x) => dbq(db.from("money_entries").delete().eq("id", x), T("Not removed", "Не е отстрането")), "moneyEntries", row, ["moneyEntries"]);
+    cdSetNot(c.day, "money", false);
+    cdGot("m:" + id, (pick.icon ? pick.icon + " " : "") + pick.name, cdDen(amount), back, c);
+  });
+}
+
+/* anything else: a task, typed or said */
+// with no day said it is for the next one; an hour that has passed already is meant for tomorrow
+function cdNew() {
+  const raw = ((cd && cd.val.more) || "").trim(), p = raw ? parseSpoken(raw, cd.heard) : null;
+  if (!p || !p.title) return null;
+  let day = p.due_date || dayPlus(cd.day, 1);
+  if (day === todayStr() && p.due_time && p.due_time <= nowHM()) day = backDays(-1);
+  return { ...p, due_date: day, context: p.context && myCtx().includes(p.context) ? p.context : defaultCtx() };
+}
+const cdListens = () => !!voiceInto && !voiceInto.over;
+function cdMoreSync() {
+  const i = $("cd-more"), b = $("cd-go");
+  if (!i || !b || !cd) return;
+  const on = cdListens(), add = !on && !!i.value.trim(), p = add ? cdNew() : null, mode = on ? "stop" : add || !SR ? "add" : "mic";
+  if (b.dataset.mode !== mode) { b.dataset.mode = mode; b.classList.toggle("rec", on); b.innerHTML = mode === "mic" ? ICON.mic : mode === "add" ? ICON.enter : ICON.stop;
+    b.setAttribute("aria-label", mode === "mic" ? T("Say it", "Кажи") : mode === "add" ? T("Add", "Додади") : T("Done speaking", "Готово")); }
+  $("cd-hint").innerHTML = on ? T("Listening… tap when you are done.", "Слушам… допри кога ќе завршиш.") : p ? addSaid(p) : "";
+}
+function cdGo() {
+  const mode = ($("cd-go") || { dataset: {} }).dataset.mode;
+  if (mode === "stop") return stopVoice();
+  if (mode === "add") return cdAdd();
+  const show = (text) => { const i = $("cd-more"); if (!i || !sheetOpen || !cd) return; i.value = text; cd.val.more = text; };
+  voiceInto = { show, end: (text, err) => {
+    if (!$("cd-more") || !sheetOpen || !cd) return;
+    if (text) show(text);
+    cd.heard = !!text; cdTyped(); cdMoreSync();
+    if (err || !text) toast(err || T("I didn't hear anything.", "Не слушнав ништо."));
+  } };
+  listen(); cdMoreSync();
+}
+function cdAdd() {
+  const p = cdNew(), i = $("cd-more");
+  if (!p) { if (i) i.focus(); return toast(T("Write it first", "Прво напиши го")); }
+  const row = addRow(p), day = cd.day;
+  taskSave([{ t: "tasks", do: "insert", row }]);
+  cd.val.more = ""; cd.heard = false; if (i) i.value = "";
+  cdTyped(); cdSetNot(day, "more", true);
+  cdGot("x:" + row.id, p.title, T("written down for ", "запишано за ") + cdOnDay(p.due_date) + (p.due_time ? " " + p.due_time : ""), () => { taskSave([{ t: "tasks", do: "delete", id: row.id }]); });
+  render();
+}
+
+/* the day is closed */
+function cdShut() {
+  const t = cdTask(), day = cd && cd.day;
+  if (!t || !cd) return;
+  if (cdListens()) stopVoice();
+  if (cdNew()) cdAdd();      // typed and not added yet: it is not lost
+  if (!isDoneOn(t, day)) taskSave([{ t: "tasks", do: "update", id: t.id, set: { last_done: t.last_done > day ? t.last_done : day } },
+    { t: "task_completions", do: "upsert", row: { task_id: t.id, done_on: day, done_by: state.uid, skipped: false } }]);
+  cdClear(); sheetDirty = false; cd.shut = true;
+  $("sheet").scrollTop = 0;
+  render();
+}
+function cdReopen(all) {
+  const t = cdTask(), day = cd.day;
+  if (all && t) taskSave([{ t: "tasks", do: "update", id: t.id, set: { last_done: t.last_done === day ? null : t.last_done || null } }, { t: "task_completions", do: "delete", row: { task_id: t.id, done_on: day } }]);
+  cd.shut = false; render();
+}
+// the last seven days: written down, let go, or not
+function cdWeek(day) {
+  const t = cdTask();
+  return `<div class="cd-week">${Array.from({ length: 7 }, (_, i) => {
+    const d = dayPlus(day, i - 6), is = isDoneOn(t, d) ? "done" : habitSkipped(t, d) ? "skip" : !occursOn(t, d) ? "" : d === day ? "now" : "due";
+    const said = { done: T("written down", "запишан"), skip: T("skipped", "прескокнат"), now: T("not closed yet", "уште не е затворен"), due: T("not written down", "не е запишан") }[is] || "";
+    return `<div><span class="muted">${wd(d)}</span><i class="${is}" role="img" aria-label="${dm(d)} ${said}">${{ done: "✓", now: "?", skip: "–" }[is] || ""}</i></div>`;
+  }).join("")}</div>`;
+}
+const cdFlame = () => `<span class="cd-fl" aria-hidden="true">${ICON.flame}</span>`;
+function cdShutCard() {
+  const run = habitStreak(cdTask(), cd.day), n = cdOpen(cd.day).filter((a) => a.k !== "more" && a.k !== "money").length;
+  return `<div class="card"><div class="row" style="gap:11px">${cdFlame()}<div style="flex:1;min-width:0"><b style="font-size:16px">${cdRow(run)}</b>
+      <div class="muted">${cd.day === todayStr() ? T("Today is written down", "Денешниот ден е запишан") : T("That day is written down", "Тој ден е запишан")}</div></div></div>${cdWeek(cd.day)}</div>
+    ${n ? `<p class="muted" style="margin:0 2px 4px">${T(`${cdLeft(n)} not answered: nothing is lost, it stays in its list.`, `Без одговор: ${cdLeft(n)}. Ништо не се губи, останува во својата листа.`)}</p>` : ""}
+    <button class="btn" onclick="closeSheet()">${T("Done", "Готово")}</button>
+    <button class="btn ghost" onclick="cdReopen()">${T("Write down something more", "Запиши уште нешто")}</button>
+    <button class="cd-back" style="display:block;margin:12px auto 0" onclick="cdReopen(true)">${T("Not closed after all", "Сепак не е затворен")}</button>`;
+}
+
+/* on Home, and its settings */
+function cdHome() {
+  if (!cdCan() || !(state.tasksLoaded || state.fromCopy)) return "";
+  const t = cdTask();
+  if (!cdOn()) {
+    let no = false;
+    try { no = localStorage.getItem("centrala_close_offer") === "no"; } catch { /* asked again next time */ }
+    return t || no ? "" : `<div class="hcard"><h3>${cdName()}</h3>
+      <p class="hsub" style="margin:0 0 11px">${T("Every evening a few questions, one tap each: what was finished, what was paid, what was spent. So nothing stays unwritten.",
+        "Секоја вечер неколку прашања, со по еден допир: што е завршено, што е платено, што е потрошено. За ништо да не остане незапишано.")}</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm amber" onclick="cdSwitch(true);openCloseSet()">${T(`Turn on, at ${CD_HOUR}`, `Вклучи, во ${CD_HOUR}`)}</button>
+        <button class="btn sm ghost" onclick="cdNoThanks()">${T("Not now", "Не сега")}</button></div></div>`;
+  }
+  const day = cdDay(), done = isDoneOn(t, day), run = habitStreak(t, day), y = backDays(1), h = new Date().getHours();
+  const due = !done && !habitSkipped(t, day) && (day !== todayStr() || nowHM() >= cdHour()), n = due ? cdOpen(day).length : 0;
+  return `<div class="hcard"><div class="tapp" role="button" tabindex="0" onclick="openClose()"><div class="row" style="gap:11px">${cdFlame()}<div style="flex:1;min-width:0"><b style="font-size:16px">${run ? cdRow(run) : cdName()}</b>
+      <div class="muted">${done ? T("The day is closed ✓", "Денот е затворен ✓") : run ? T("The day is written down every evening", "Денот е запишан секоја вечер") : T(`This evening at ${cdHour()}`, `Вечерва во ${cdHour()}`)}</div></div></div>
+    ${cdWeek(day)}</div>
+    ${due ? `<button class="btn amber" onclick="openClose('${day}')">${cdName()}${n ? ` · <span class="nw">${cdLeft(n)}</span>` : ""}</button>` : ""}
+    ${h >= 5 && h < 12 && occursOn(t, y) && !isSettledOn(t, y) ? `<button class="btn ghost" onclick="openClose('${y}')">${T("Close yesterday", "Затвори го вчерашниот ден")}</button>` : ""}</div>`;
+}
+function cdNoThanks() {
+  try { localStorage.setItem("centrala_close_offer", "no"); } catch { /* asked again next time */ }
+  renderHome();
+  toastUndo(T("It is in Settings when you want it", "Го има во Поставки, кога ќе сакаш"), () => { try { localStorage.removeItem("centrala_close_offer"); } catch { /* as it was */ } renderHome(); });
+}
+function cdSwitch(on) {
+  const t = cdTask(), today = todayStr(), passed = (h) => (h <= nowHM() ? today : null);      // today's hour has passed: it asks from tomorrow
+  if (on && !t) taskSave([{ t: "tasks", do: "insert", row: { id: cdId(state.uid), title: cdName(), context: "personal", owner_uid: state.uid, recurrence: "daily", recur_every: 1, recur_from: today, due_date: today,
+    due_time: CD_HOUR, remind: true, remind_before: 0, reminded_on: passed(CD_HOUR), ...(state.habitCol ? { habit: true } : {}) } }]);
+  // off for some days: they were not missed, so it starts anew
+  else if (on) taskSave([{ t: "tasks", do: "update", id: t.id, set: { recur_until: null, remind: true, reminded_on: passed(cdHour()), ...(t.recur_until && t.recur_until < backDays(1) ? { recur_from: today } : {}) } }]);
+  else if (t) taskSave([{ t: "tasks", do: "update", id: t.id, set: { recur_until: backDays(1) } }]);
+  render(); cdSetDraw();
+  if (on) toast(T(`On: every evening at ${cdHour()}`, `Вклучено: секоја вечер во ${cdHour()}`));
+  else toastUndo(T("Off. Nothing is asked any more", "Исклучено. Повеќе не прашува"), () => { taskSave([{ t: "tasks", do: "update", id: t.id, set: { recur_until: null } }]); render(); cdSetDraw(); });
+}
+let cdPhone = {}, cdHourT = null;      // what this phone does at that hour: gets the notification (told), rings (ring). Empty: not known
+async function openCloseSet() {
+  if (!cdCan()) return;
+  openSheet(`<h2>${cdName()}</h2><div id="cd-set"></div>`);
+  cdPhone = {}; cdSetDraw();
+  if (offlineNow()) return;
+  const me = wkMine(), ep = await myPushEndpoint(), is = (t, by, v) => (v ? db.from(t).select("prefs").eq(by, v).maybeSingle() : {});
+  const [w, p] = await Promise.all([is("widget_keys", "id", me && me.alarm && me.id), is("push_subscriptions", "endpoint", ep)]);
+  cdPhone = { ep, ...(w.data ? { ring: alarmOf(w.data).close !== false } : {}), ...(p.data ? { told: !((p.data.prefs || {}).off || []).includes("close") } : {}) };
+  cdPhoneDraw();
+}
+function cdSetDraw() {
+  const el = $("cd-set"), on = cdOn();
+  if (!el) return;
+  el.innerHTML = `<p class="muted" style="margin-bottom:12px">${T("Every evening a few questions, one tap each: what was finished, what was paid, who came, what was spent. What is written down already is not asked.",
+      "Секоја вечер неколку прашања, со по еден допир: што е завршено, што е платено, кој дојде, што е потрошено. Она што веќе е запишано не го прашува.")}</p>
+    <div class="card"><div class="row" style="justify-content:space-between;gap:12px"><div style="min-width:0"><b>${cdName()}</b><div class="muted">${on ? T("Asks every evening", "Прашува секоја вечер") : T("Off", "Исклучено")}</div></div>
+        <button class="sw ${on ? "on" : ""}" role="switch" aria-checked="${on}" aria-label="${cdName()}" onclick="cdSwitch(${!on})"></button></div>
+      ${on ? `<div class="al-row"><div><b>${T("At what hour", "Во колку часот")}</b><input type="time" id="cd-hour" min="05:00" max="23:59" value="${cdHour()}" data-nodirty style="width:auto" aria-label="${T("At what hour", "Во колку часот")}" onchange="cdSetHour(this.value)"></div></div>
+      <div id="cd-phone"></div>` : ""}</div>
+    ${on ? `<button class="btn ghost" onclick="openClose()">${T("Open it now", "Отвори го сега")}</button>` : ""}`;
+  cdPhoneDraw();
+}
+function cdPhoneDraw() {
+  const el = $("cd-phone"), me = wkMine(), { told, ring } = cdPhone;
+  if (!el) return;
+  const line = (what, on, title, sub) => `<div class="al-row"><button class="clbox ${on ? "on" : ""}" role="switch" aria-checked="${on}" aria-label="${title}" onclick="cdSetPhone('${what}')">${on ? "✓" : ""}</button>
+    <div><span onclick="cdSetPhone('${what}')"><b>${title}</b><span class="muted">${sub}</span></span></div></div>`;
+  const go = (title, sub, tap, label) => `<div class="al-row"><div><span><b>${title}</b><span class="muted">${sub}</span></span><button class="btn sm ghost" ${tap}>${label}</button></div></div>`;
+  const off = !("Notification" in window) || Notification.permission !== "granted" || state.pushSaved === false;
+  el.innerHTML = (off ? go(T("Notification", "Известување"), T("Off on this phone", "Исклучено на овој телефон"), `onclick="openSetSheet('push')"`, T("Turn on", "Вклучи"))
+      : told === undefined ? "" : line("told", told, T("Notification", "Известување"), T("Tap it, and answer", "Допри го, и одговори")))
+    + (!onAndroid() ? "" : !me || !me.alarm ? go(T("Ring like an alarm", "Да ѕвони како аларм"), T("On the whole screen, with the widget app", "На цел екран, со апликацијата за виџетот"), `onclick="openWidgetSheet()"`, T("Set it up", "Постави"))
+      : ring === undefined ? "" : line("ring", ring, T("Rings like an alarm", "Ѕвони како аларм"), T("On the whole screen of this phone", "На цел екран на овој телефон")));
+}
+function cdSetHour(v) {
+  const h = /^\d\d:\d\d/.test(v || "") ? v.slice(0, 5) : "", put = () => { const i = $("cd-hour"); if (i) i.value = cdHour(); };
+  clearTimeout(cdHourT);
+  if (!h || h === cdHour()) return;
+  // the keys of a computer give an hour for each figure typed
+  cdHourT = setTimeout(() => {
+    const t = cdTask();
+    if (h < "05:00") { toast(T("Choose an hour from 05:00 to 23:59", "Избери час од 05:00 до 23:59")); return put(); }
+    if (!t) return;
+    taskSave([{ t: "tasks", do: "update", id: t.id, set: { due_time: h, reminded_on: h <= nowHM() ? todayStr() : null } }]);
+    render(); toast(T(`Every evening at ${h}`, `Секоја вечер во ${h}`));
+  }, 700);
+}
+// told: the notification (the same as in Settings → Notifications); ring: the alarm (the same as in Settings → Widget and alarm)
+async function cdSetPhone(what) {
+  const on = !cdPhone[what], no = T("Not saved", "Не е зачувано"), [t, by, v] = what === "ring" ? ["widget_keys", "id", (wkMine() || {}).id] : ["push_subscriptions", "endpoint", cdPhone.ep];
+  cdPhone[what] = on; cdPhoneDraw();
+  try {
+    const was = ((await dbq(db.from(t).select("prefs").eq(by, v).maybeSingle(), no)) || {}).prefs || {};
+    const prefs = what === "ring" ? { ...was, alarm: { ...was.alarm, close: on } } : { ...was, off: (was.off || []).filter((k) => k !== "close").concat(on ? [] : ["close"]) };
+    await dbq(db.from(t).update({ prefs }).eq(by, v), no);
+  } catch { cdPhone[what] = !on; return cdPhoneDraw(); }
+  toast(what === "ring" ? T("Saved. The phone knows within half an hour.", "Зачувано. Телефонот ќе знае за најмногу половина час.") : T("Saved for this phone", "Зачувано за овој телефон"));
+}
+
 // Reminders reach a phone only when it allows notifications and the server
 // holds its sign-up. When either is missing, Home says so — a phone can turn
 // them off for an app it thinks unused, and nothing else would tell you.
@@ -15594,6 +16311,7 @@ function renderHome() {
         ${t.due_time ? t.due_time.slice(0, 5) : ""}</span></div>`).join("")}
     ${B.todays.length > 3 ? `<div class="hrow"><span class="muted">+ ${B.todays.length - 3} ${T("more", "уште")}</span><span class="muted">›</span></div>` : ""}
   </div>`;
+  html += cdHome();
   // Work given to other people, one line each: what they have open, what is
   // for today, what is late. Tap a line for their list.
   const team = (state.people || []).filter((p) => p.user_id && p.user_id !== state.uid)
@@ -18345,7 +19063,7 @@ function visitFinished(id, was) {
     scHold.delete(id);
     if (scInvoiceOf(j)) return toast(T("The invoice has been made already", "Фактурата е веќе направена"));
     taskSave([{ t: "jobs", do: "update", id, set: { status: was, done_at: null }, of: "job:" + id }]);
-    render(); if (sheetOpen && jobOpenId === id) openJobCard(id);
+    render(); if (sheetOpen && jobOpenId === id && $("jb-img")) openJobCard(id);
   }, 8), 320);
 }
 // by hand, from the visit's card: for one that was cancelled, or a contract the app does not bill

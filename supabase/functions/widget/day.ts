@@ -6,6 +6,7 @@
 // The rules are the app's own, so the widget and Home always say the same:
 // taskBuckets and dayExtras in index.html, and occurs.ts for repeating tasks.
 // For a phone with the whole-screen alarm on, it also says what rings and when.
+import { CLOSE, closeId, type Evening, eveningSaid, isClose } from "../push/close.ts";
 import { occursOn, type Repeating } from "../push/occurs.ts";
 import { quietNow } from "../push/quiet.ts";
 import { areasOf } from "./add.ts";
@@ -25,9 +26,10 @@ export type Rows = {
 };
 // Settings → Widget and alarm, for this phone: which things ring, how many minutes before a job
 // (0: not at all), and the quiet hours this phone has for its notifications
-export type Alarm = { on?: boolean; tasks?: boolean; jobs?: number; guests?: boolean; quiet?: { from: string; to: string } | null };
-// what only the alarm asks about a task or a job: is there a reminder, and whose is it
+export type Alarm = { on?: boolean; tasks?: boolean; jobs?: number; guests?: boolean; close?: boolean; quiet?: { from: string; to: string } | null };
+// what only the alarm asks about a task or a job: is there a reminder, and whose is it; and how many questions wait this evening
 export type Asked = {
+  close?: Evening | null;
   tasks: { id: string; remind: boolean | null; remind_before: number | null; assigned_to: string | null; owner_uid: string | null }[];
   jobs: { id: string; assigned_to: string | null }[];
 };
@@ -79,7 +81,8 @@ export function withoutNames(title: string, names: (string | null | undefined)[]
 
 // ---- the whole-screen alarm ----
 // Only what has an hour can ring: a task with a reminder at the minute the reminder asks for, a job some time
-// before it starts, a guest some time before they leave. What is given to somebody else rings on their phone.
+// before it starts, a guest some time before they leave, and in the evening "close the day" at the hour chosen for
+// it. What is given to somebody else rings on their phone.
 const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
 const clock = (n: number) => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
 // When it rings. Not in quiet hours: when they end in time it waits for that, otherwise it does not ring.
@@ -93,8 +96,11 @@ export function ringAt(t: string, before: number, quiet?: Alarm["quiet"]): strin
 export function askFor(d: Rows, day: string) {
   const a = d.prefs?.alarm, days = [day, addDays(day, 1)];
   return {
-    tasks: a?.on && a.tasks !== false ? d.tasks.filter((t) => t.due_time && days.some((ds) => occursOn(t, ds))).map((t) => t.id) : [],
+    tasks: a?.on && a.tasks !== false ? d.tasks.filter((t) => t.due_time && !isClose(t) && days.some((ds) => occursOn(t, ds))).map((t) => t.id) : [],
     jobs: a?.on && a.jobs !== 0 ? d.jobs.filter((j) => j.time && days.includes(j.on)).map((j) => j.id) : [],
+    // this evening's questions, if they are still to come
+    close: a?.on && a.close !== false ? d.tasks.find((t) => t.id === closeId(d.me?.user_id) && t.due_time && occursOn(t, day) && t.last_done !== day
+      && !d.ticks.some((x) => x.task === t.id && x.on === day)) ?? null : null,
   };
 }
 function ringer(d: Rows, asked: Asked) {
@@ -117,12 +123,16 @@ function ringer(d: Rows, asked: Asked) {
       if (a.jobs === 0 || !x || (x.assigned_to && x.assigned_to !== me)) return;
       add("job:" + j.id, day, at, Number(a.jobs) || 60, { a: line.a, s: [T("Job · Elaks", "Работа · Елакс"), where].filter(Boolean), ...open(line.go) });
     },
+    // the numbers are this evening's; what tomorrow's will be nobody knows yet
+    close(day: string, at: string, line: Line, first: boolean) {
+      if (a.close !== false) add("close", day, at, 0, { a: line.a, s: eveningSaid(first ? asked.close ?? null : null, d.prefs?.lang === "mk"), go: line.go, act: { b: T("Start", "Почни"), go: line.go } });
+    },
     guest(s: Stay, day: string, at: string, line: Line) { if (a.guests) add("stay:" + s.id, day, at, GUEST_BEFORE, { a: line.a, s: [line.s], ...open(line.go) }); },
   };
 }
 
 // the widget for one day; `now` ("HH:MM") is only asked whether a guest has left
-export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<typeof ringer>) {
+export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<typeof ringer>, first = true) {
   const mk = d.prefs?.lang === "mk", names = d.prefs?.names !== false;
   const T = (en: string, m: string) => (mk ? m : en);
   const me = d.me ?? {}, owner = me.role === "owner", tabs = me.hide_tabs ?? [], away = new Set(me.hide_apts ?? []);
@@ -138,9 +148,11 @@ export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<type
   let tasks = 0, tasksLate = 0;
   for (const t of d.tasks) {
     if ((t.apartment_id && away.has(t.apartment_id)) || (t.stay_apartment && away.has(t.stay_apartment))) continue;
+    const close = isClose(t);
+    if (close && t.id !== closeId(me.user_id)) continue;      // another person's evening, seen by who may see their tasks
     const isSettled = (ds: string) => t.recurrence ? settled.has(t.id + ":" + ds) || t.last_done === ds : !!t.done;
     const ctx = CTX[t.context] ?? CTX.work;
-    const line = {
+    const line = close ? { k: t.context, a: T(CLOSE[0], CLOSE[1]), go: "?go=close:" + day, star: false, s: T("A few questions", "Неколку прашања") } : {
       k: t.context, a: title(t.title, [t.client, t.guest], T("Task", "Задача")), go: "?task=" + t.id, star: !!t.priority,
       s: [T("Task", "Задача"), T(ctx[0], ctx[1]), t.who].filter(Boolean).join(" · "),
     };
@@ -154,7 +166,8 @@ export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<type
       tasks++;
       const at = hm(t.due_time), row = { ...line, t: at, late: false };
       (at ? timed : free).push(row);
-      if (at) alarm?.task(t, day, at, row, names && !flat(row.a).includes(flat(t.client)) ? t.client : null);
+      if (at && close) alarm?.close(day, at, row, first);
+      else if (at) alarm?.task(t, day, at, row, names && !flat(row.a).includes(flat(t.client)) ? t.client : null);
       if (missed) tasksLate++;                        // today's line says it; the missed day adds to the number
     } else if (missed) { tasksLate++; past.push({ ...line, t: dm(missed), on: missed, late: true }); }
   }
@@ -215,7 +228,7 @@ export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<type
 // the phone keeps the times and rings by itself (asked: null when it is off).
 export function widgetAnswer(d: Rows, day: string, now: string, asked: Asked | null = null) {
   const mk = d.prefs?.lang === "mk", next = addDays(day, 1), alarm = asked ? ringer(d, asked) : undefined;
-  const days = [dayOf(d, day, now, alarm), dayOf(d, next, "00:00", alarm)];
+  const days = [dayOf(d, day, now, alarm), dayOf(d, next, "00:00", alarm, false)];
   return {
     lang: mk ? "mk" : "en", app: d.app, who: d.me?.display_name ?? "",
     days: [{ ...days[0], tomorrow: Number(days[1].all.n) ? `${mk ? "Утре" : "Tomorrow"}: ${days[1].all.n}` : "" }, { ...days[1], tomorrow: "" }],
