@@ -17,7 +17,7 @@ type Stay = { id: string; apartment_id: string; flat: string | null; in: string;
 export type Rows = {
   prefs: { lang?: string; names?: boolean } | null;
   app: string | null;
-  me: { role?: string; see_elaks?: boolean; see_apts?: boolean; hide_tabs?: string[] | null; hide_apts?: string[] | null } | null;
+  me: { display_name?: string | null; role?: string; see_elaks?: boolean; see_apts?: boolean; hide_tabs?: string[] | null; hide_apts?: string[] | null } | null;
   tasks: Task[]; ticks: { task: string; on: string }[]; jobs: Job[]; stays: Stay[]; checkout: unknown;
 };
 // one line of the widget: its time (or the day it was for, when late), whose
@@ -151,7 +151,7 @@ export function widgetAnswer(d: Rows, day: string, now: string) {
   const mk = d.prefs?.lang === "mk", next = addDays(day, 1);
   const days = [dayOf(d, day, now), dayOf(d, next, "00:00")];
   return {
-    lang: mk ? "mk" : "en", app: d.app,
+    lang: mk ? "mk" : "en", app: d.app, who: d.me?.display_name ?? "",
     days: [{ ...days[0], tomorrow: Number(days[1].all.n) ? `${mk ? "Утре" : "Tomorrow"}: ${days[1].all.n}` : "" }, { ...days[1], tomorrow: "" }],
     more: mk ? "уште" : "more", empty: mk ? "Нема ништо повеќе за денес" : "Nothing left for today",
   };

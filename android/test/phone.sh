@@ -1,0 +1,37 @@
+#!/bin/bash
+# Tries the widget on an Android phone: makes a phone of the given Android version (an emulator), builds
+# the app with a server of its own, and runs phone.mjs on it. For GitHub's computers; see widget-app.yml.
+#   android/test/phone.sh 35 google_apis
+set -euo pipefail
+cd "$(dirname "$0")"
+API=$1 KIND=${2:-default} IMAGE="system-images;android-$1;${2:-default};x86_64"
+SDK=$ANDROID_HOME/cmdline-tools/latest/bin
+TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+JAR=$ANDROID_HOME/platforms/android-35/android.jar
+export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+
+echo "::group::The phone: Android API $API ($KIND)"
+yes 2>/dev/null | "$SDK/sdkmanager" --licenses >/dev/null || true
+"$SDK/sdkmanager" --install emulator platform-tools "platforms;android-35" "platforms;android-26" "$IMAGE" | grep -v '%' || true
+echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_4 --force
+emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 3072 > /tmp/emulator.log 2>&1 &
+echo "::endgroup::"
+
+echo "::group::The apps"
+# nothing newer than Android 8 may be used by mistake: it has to build against Android 8 as well
+JAR_26=$ANDROID_HOME/platforms/android-26/android.jar
+TEST=1 SERVER=http://10.0.2.2:8787/widget ../build.sh
+mkdir -p /tmp/t26 && javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR_26" -d /tmp/t26 $(find ../build/gen ../src -name '*.java')
+W=/tmp/webapk; rm -rf $W; mkdir -p $W/cls $W/dex
+"$TOOLS/aapt2" link -I "$JAR" --manifest centrala/AndroidManifest.xml --version-code 1 --version-name 1 -o $W/c.apk
+javac -nowarn --release 11 -classpath "$JAR" -d $W/cls centrala/Main.java
+"$TOOLS/d8" --release --min-api 26 --lib "$JAR" --output $W/dex $(find $W/cls -name '*.class')
+(cd $W/dex && zip -q ../c.apk classes.dex)
+"$TOOLS/zipalign" -f 4 $W/c.apk $W/centrala.apk
+# a key for this one test
+keytool -genkeypair -keystore /tmp/test.p12 -storetype PKCS12 -storepass testtest -alias t -keyalg EC -groupname secp256r1 -validity 30 -dname "CN=test" 2>/dev/null
+for a in ../build/centrala-widget.apk $W/centrala.apk; do "$TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:testtest "$a"; done
+echo "::endgroup::"
+
+timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+node phone.mjs "$API" ../build/centrala-widget.apk $W/centrala.apk

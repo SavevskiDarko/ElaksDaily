@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app">Centrala виџет</string>
+  <string name="widget">Centrala</string>
+  <string name="about">Денешните задачи, работи и гости</string>
+  <string name="p_day">Пон 4 јан</string>
+  <string name="p_today">денес</string>
+  <string name="p_late">1 доцни</string>
+  <string name="p_a1">Камери, куќа</string>
+  <string name="p_s1">Работа · Елакс</string>
+  <string name="p_a2">Замени батерија</string>
+  <string name="p_s2">Задача · Работа</string>
+  <string name="p_a3">Стан 1</string>
+  <string name="p_s3">Гостин заминува</string>
+  <string name="p_more">+ 2 уште</string>
+</resources>

@@ -18,7 +18,7 @@ const skopje = () => {
 };
 
 Deno.serve(async (req) => {
-  if (req.method !== "GET") return answer(405, { error: "GET only" });
+  if (req.method !== "GET" && req.method !== "DELETE") return answer(405, { error: "not that way" });
   const key = (req.headers.get("x-widget-key") || "").trim();
   // "off" and nothing else tells the phone that it was switched off
   if (!/^[A-Za-z0-9_-]{43}$/.test(key)) return answer(401, { off: true });
@@ -30,7 +30,13 @@ Deno.serve(async (req) => {
 
   try {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-    const { data, error } = await admin.rpc("widget_day", { p_hash: await fingerprint(key), p_day: day, p_version: /^\d{1,5}$/.test(v) ? Number(v) : null });
+    const hash = await fingerprint(key);
+    // "Disconnect" on the phone: the key is given up, and Centrala no longer lists that phone
+    if (req.method === "DELETE") {
+      const { error } = await admin.from("widget_keys").delete().eq("key_hash", hash);
+      return error ? answer(500, { error: "failed" }) : answer(200, { off: true });
+    }
+    const { data, error } = await admin.rpc("widget_day", { p_hash: hash, p_day: day, p_version: /^\d{1,5}$/.test(v) ? Number(v) : null });
     if (error) {
       console.error("widget_day", error.code, error.message);
       return answer(/PGRST202|42883/.test(error.code || "") ? 503 : 500, { error: "not ready" });

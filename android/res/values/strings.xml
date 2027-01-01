@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only what the phone itself shows: the names, and the sample in the list of widgets. What the
+     app and the widget say is in Say.java, in the language Centrala has on this phone. -->
+<resources>
+  <string name="app">Centrala widget</string>
+  <string name="widget">Centrala</string>
+  <string name="about">Today\'s tasks, jobs and guests</string>
+  <string name="p_day">Mon 4 Jan</string>
+  <string name="p_today">today</string>
+  <string name="p_late">1 late</string>
+  <string name="p_a1">Cameras, house</string>
+  <string name="p_s1">Job · Elaks</string>
+  <string name="p_a2">Replace alarm battery</string>
+  <string name="p_s2">Task · Work</string>
+  <string name="p_a3">Apartment 1</string>
+  <string name="p_s3">Guest leaves</string>
+  <string name="p_more">+ 2 more</string>
+</resources>
