@@ -2,7 +2,7 @@ name: Check
 
 on:
   push:
-    paths: ["index.html", "sw.js", "manifest.json", "scripts/**", "eslint.config.mjs", "package*.json"]
+    paths: ["index.html", "version.txt", "sw.js", "manifest.json", "scripts/**", "eslint.config.mjs", "package*.json"]
   pull_request:
   workflow_dispatch:
 

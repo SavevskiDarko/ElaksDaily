@@ -9,11 +9,14 @@
 //  2. Every $("...") names an id that exists somewhere — in the markup or in
 //     a sheet template. A typo here is a null and a dead button.
 //  3. Every onclick="fn(" names a function the script declares.
+//  4. version.txt says the same version as BUILD: it is what a phone reads to
+//     learn that there is a newer app (scripts/set-build.mjs writes both).
 //
 // Ids inside <script> are template markup for sheets. Only one sheet is open
 // at a time, so the same id in two different sheets is fine and is not
 // reported; the same id twice in the page itself never is.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { inlineHandlers, declaredNames } from "./inline-handlers.mjs";
 
 const FILE = process.argv[2] ?? "index.html";
@@ -78,6 +81,14 @@ for (const [fn, at] of inlineHandlers(src)) {
   problems.push(`${FILE}:${lineOf(at)}  on\u2026="${fn}(\u2026)" — no such function`);
 }
 const handlerCount = inlineHandlers(src).size;
+
+// ---- 4. the version a phone asks for is the version it would get ----
+const build = (script.match(/const BUILD = "([^"]+)";/) ?? [])[1];
+const versionFile = join(dirname(FILE), "version.txt");
+const version = existsSync(versionFile) ? readFileSync(versionFile, "utf8").trim() : null;
+if (!build || version !== build) {
+  problems.push(`${versionFile}  says ${version ?? "nothing (it is missing)"}, BUILD is ${build} — run node scripts/set-build.mjs`);
+}
 
 if (problems.length) {
   console.error(`\n${problems.length} problem(s) in ${FILE}:\n`);

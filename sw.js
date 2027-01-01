@@ -98,9 +98,10 @@ self.addEventListener("push", (e) => {
   // the day or Tomorrow in the evening, when an hour on is no use. Where three
   // fit, all three.
   if (data.taskId) {
-    const done = { action: "done", title: "\u2713 Done" };
-    const snooze = { action: "snooze", title: "Snooze 1h" };
-    const later = { action: "tomorrow", title: "Tomorrow" };
+    const mk = data.lang === "mk";            // the language the notification came in
+    const done = { action: "done", title: mk ? "\u2713 Готово" : "\u2713 Done" };
+    const snooze = { action: "snooze", title: mk ? "По 1 час" : "Snooze 1h" };
+    const later = { action: "tomorrow", title: mk ? "Утре" : "Tomorrow" };
     const max = (self.Notification && Notification.maxActions) || 2;
     opts.actions = max >= 3 ? [done, snooze, later] : [done, new Date().getHours() >= 20 ? later : snooze];
   }

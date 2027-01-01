@@ -8,50 +8,59 @@ types, defaults, constraints, indexes or row-level security, and a table
 read with `select("*")` shows no columns at all here. The real schema comes
 from `supabase db pull`; see `supabase/migrations/README.md`.
 
-## Tables and views — 40
+## Tables and views — 49
 
 | relation | kind | named by | columns named in code |
 | --- | --- | --- | --- |
 | `accounts` | table | `index.html` | `active` `id` `sort` |
-| `apartments` | table | `index.html`, `ical`, `push` | `active` `feed_token` `id` `name` `nightly_rate` |
+| `apartments` | table | `index.html`, `ical`, `push` | `active` `feed_token` `id` `managed_by` `name` `nightly_rate` |
 | `app_settings` | table | `index.html`, `push` | `key` `value` |
 | `apt_cash_total` | view | `index.html` | `balance` |
-| `apt_expenses` | table | `index.html` | `id` `spent_on` |
+| `apt_expenses` | table | `index.html` | `account_id` `amount` `apartment_id` `id` `spent_on` |
 | `article_images` | table | `index.html` | `article_id` `data` |
 | `article_prices` | table | `index.html` | `article_id` `bought_on` |
 | `article_stock` | view | `index.html`, `push` | `active` `name` |
-| `articles` | table | `index.html`, `push` | `id` |
-| `bills` | table | `index.html`, `push` | `month` `paid` |
+| `articles` | table | `index.html`, `push` | `active` `cam_type` `id` `mp` |
+| `bills` | table | `index.html`, `push` | `account_id` `amount` `apartment_id` `month` `paid` `type` |
 | `clients` | table | `index.html`, `push` | `id` `name` |
+| `coverage_plan_images` | table | `index.html` | `data` `plan_id` |
+| `coverage_plan_photos` | table | `index.html` | `cam_id` `data` `plan_id` |
+| `coverage_plans` | table | `index.html` | `cams` `client_id` `created_at` `id` `in_offer` `job_id` `offer_id` `title` `updated_at` |
 | `document_files` | table | `index.html` | `data` `document_id` |
-| `documents` | table | `index.html` | `doc_date` `id` |
+| `documents` | table | `index.html` | `client_id` `id` `kind` |
 | `elaks_cash` | table | `index.html` | `amount` `created_at` `id` `payment_id` `purchase_id` |
 | `elaks_cash_total` | view | `index.html` | `balance` |
 | `ical_feeds` | table | `index.html`, `push` | `active` `id` `source` |
 | `installations` | table | `index.html` | `id` `warranty_until` |
-| `invoices` | table | `index.html` | `id` `invoice_date` `number` |
+| `invoices` | table | `index.html`, `push` | `cancelled` `client_id` `contract_due` `contract_id` `due_date` `id` `invoice_date` `number` `offer_id` `paid_on` `total` |
+| `job_handovers` | table | `index.html` | `client_id` `id` `job_id` `signed_at` `signed_by` `title` |
 | `job_photos` | table | `index.html` | `data` `id` `job_id` `sort` `thumb` |
-| `jobs` | table | `index.html` | `id` `scheduled_on` |
-| `movements` | table | `index.html` | `article_id` `created_at` `qty` `type` |
+| `jobs` | table | `index.html`, `push` | `assigned_to` `client_id` `contract_due` `contract_id` `done_at` `id` `scheduled_on` `scheduled_time` `site_id` `status` `title` |
+| `leases` | table | `index.html`, `push` | `id` `start_date` |
+| `money_categories` | table | `index.html` | `id` `name` `sort` |
+| `money_entries` | table | `index.html` | `id` `on_date` |
+| `money_recurring` | table | `index.html` | `day` `id` |
+| `movements` | table | `index.html` | `article_id` `created_at` `qty` `ref` `type` |
 | `offer_payments` | table | `index.html` | `amount` `id` `method` `offer_id` `paid_on` |
-| `offers` | table | `index.html`, `push` | `created_at` `followup_sent` `id` `number` `offer_date` `status` |
+| `offers` | table | `index.html`, `push` | `client_id` `grand_total` `id` `number` `offer_date` `paid_amount` `paid_at` `status` `title` |
 | `policies` | table | `index.html`, `push` | `active` `amount` `end_date` `gc_reminded_days` `green_card_end` `green_card_no` `has_green_card` `holder_name` `id` `policy_no` `reminded_days` `start_date` |
 | `policy_payments` | table | `index.html` | `id` `paid_on` |
 | `policy_photos` | table | `index.html` | `data` `id` `policy_id` `sort` `thumb` |
-| `purchases` | table | `index.html` | `doc_date` `id` |
-| `push_subscriptions` | table | `index.html`, `push` | `endpoint` `id` |
+| `purchases` | table | `index.html`, `push` | `doc_date` `doc_no` `due_date` `id` `paid_amount` `supplier` `total` |
+| `push_subscriptions` | table | `index.html`, `push` | `endpoint` `id` `prefs` `user_id` |
+| `rent_payments` | table | `index.html`, `push` | `amount` `lease_id` `month` |
 | `secrets` | table | `read-doc` | `name` `value` |
+| `service_contracts` | table | `index.html` | `id` `next_on` |
 | `sites` | table | `index.html` | `active` `id` `name` |
 | `statements` | table | `index.html` | `id` `period` |
 | `stay_payments` | table | `index.html` | `id` `paid_on` |
-| `stays` | table | `index.html`, `ical`, `push` | `apartment_id` `check_in` `check_out` `external_uid` `feed_id` `guest_name` `id` `source` |
+| `stays` | table | `index.html`, `ical`, `push` | `account_id` `apartment_id` `check_in` `check_out` `external_uid` `feed_id` `guest_name` `id` `source` |
 | `suppliers` | table | `index.html` | `active` `id` `name` |
-| `task_completions` | table | `index.html` | `done_on` `skipped` `task_id` |
-| `task_photos` | table | `index.html` | `task_id` |
-| `task_templates` | table | `index.html` | `id` `name` |
+| `task_completions` | table | `index.html`, `push` | `created_at` `done_by` `done_on` `skipped` `task_id` |
+| `task_templates` | table | `index.html` | `name` |
 | `tasks` | table | `index.html`, `push` | `assigned_notified_to` `assigned_to` `context` `created_by` `done` `due_date` `due_time` `id` `owner_uid` `recurrence` `remind` `title` |
 | `team_members` | view | `index.html` | _only `*`_ |
-| `user_roles` | table | `index.html`, `push`, `read-doc` | `role` `see_elaks` `user_id` |
+| `user_roles` | table | `index.html`, `push`, `read-doc` | `display_name` `role` `see_elaks` `user_id` |
 
 ## Functions called with `rpc()` — 5
 
