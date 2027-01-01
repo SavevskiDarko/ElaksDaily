@@ -34,8 +34,9 @@ async function rings(at, what, secs = 30) {
   return s;
 }
 const silent = async (what, secs = 8) => ok(await until(() => !sounds(), secs), what);
-/** the phone as it lies on a table all night: Android lets nothing run but alarms */
-const deep = (on) => { for (const c of on ? ["dumpsys battery unplug", "dumpsys deviceidle enable", "dumpsys deviceidle force-idle"] : ["dumpsys deviceidle unforce", "dumpsys battery reset"]) soft("shell", c); const s = soft("shell", "dumpsys deviceidle get deep").trim(); return on ? ok(s === "IDLE", "(in deep sleep)", s) : s; };
+/** The phone as it lies on a table: after some minutes it dozes ("light"), and after an hour it sleeps ("deep", not with an alarm clock soon): no app may run or go online by itself */
+const sleeps = (how) => { for (const c of ["dumpsys battery unplug", "dumpsys deviceidle enable", `dumpsys deviceidle force-idle ${how}`]) soft("shell", c); const s = soft("shell", `dumpsys deviceidle get ${how}`).trim(); ok(s === "IDLE", how === "deep" ? "(in deep sleep)" : "(it dozes)", s); };
+const wakes = () => { soft("shell", "dumpsys deviceidle unforce"); soft("shell", "dumpsys battery reset"); };
 
 await start(8787, "mk");
 begin("settings put global auto_time 0", "settings put global auto_time_zone 0", "input keyevent KEYCODE_WAKEUP", "wm dismiss-keyguard");
@@ -87,17 +88,18 @@ if (part === "1") {
   state.alarm = { on: true }; open("alarm"); ok(await wait(LIVE) && find("Следно: денес во 23:30, Уште една.") && planned("RING"), "on again"); state.on = false; open("alarm"); ok(await wait("Исклучен од Централа"), "this phone taken away in Centrala"); ok(!planned("RING", true) && !planned("LOOK", true), "nothing is set there either");
 } else {
   if (api >= 33) soft("shell", "pm grant mk.centrala.widget android.permission.POST_NOTIFICATIONS");
-  soft("shell", `locksettings set-pin ${PIN}`); open("alarm"); ok(await wait(LIVE), "turned on in Centrala: it is on"); clock("11:30:00"); await sleep(3000);
+  soft("shell", `locksettings set-pin ${PIN}`); open("alarm"); ok(await wait(LIVE), "turned on in Centrala: it is on"); clock("08:30:00"); await sleep(3000);
 
   // no signal, deep sleep, and the app updated just before: the phone goes by the times it keeps. A volume key is enough for silence
-  state.signal = false; adb("install", "-r", app); await sleep(5000); await lock(); deep(true); await rings("12:00", "in deep sleep, with no signal, after an update: it rings"); deep(false); ok(awake() && await wait("Однеси клучеви", 10), "on the whole screen"); sh("input keyevent KEYCODE_VOLUME_DOWN"); await silent("a volume key: silent"); ok(find("Однеси клучеви"), "and still on the screen");
+  state.signal = false; adb("install", "-r", app); await sleep(5000); await lock(); sleeps("deep"); await rings("12:00", "in deep sleep, with no signal, after an update: it rings"); wakes(); ok(awake() && await wait("Однеси клучеви", 10), "on the whole screen"); sh("input keyevent KEYCODE_VOLUME_DOWN"); await silent("a volume key: silent"); ok(find("Однеси клучеви"), "and still on the screen");
   // nobody takes it: three times, and then it says that it was missed
   const mine = () => notes().filter((n) => n.startsWith("12:00 ")); ok(await until(() => /пак во 12:05/.test(mine().join()), 75), "after a minute it waits", mine());
   for (const t of ["12:05", "12:10"]) { await rings(t, "and again"); ok(await until(() => !sounds(), 75), "for a minute"); await sleep(1500); } ok(/^12:00 Однеси клучеви \/ Пропуштен аларм/.test(mine().join()), "after the third time: missed", notes()); picture("a11-missed");
 
-  // Called off on another phone: it asks two minutes before, also in deep sleep, and stays silent. Before Android 12 a sleeping
-  // phone lets an app ask only once in nine minutes, which are not over here: there it is awake for this
-  state.signal = true; state.rings = []; clock("13:57:20"); await sleep(3000); await lock(); if (api >= 31) deep(true); state.asked.length = 0; clock("13:57:55"); ok(await until(() => state.asked.some((a) => /time=13:5[89]/.test(a)), 60), "two minutes before one it asks the server" + (api >= 31 ? ", in deep sleep too" : ""), state.asked); await sleep(2000); clock("13:59:55"); ok(!(await until(sounds, 15)), "called off meanwhile: it does not ring"); deep(false); await unlock();
+  // Called off on another phone: it asks two minutes before, also while the phone dozes, and stays silent. The clock is set once
+  // for both: setting it is a reason to plan anew, and in the last seconds before it would ask, it takes that as done
+  state.signal = true; clock("13:57:05"); await sleep(6000); await lock(); sleeps("light"); state.rings = []; state.asked.length = 0;
+  ok(await until(() => state.asked.some((a) => /time=13:5[89]/.test(a)), 75), "two minutes before one it asks the server", state.asked); await sleep(2000); clock("13:59:50"); ok(!(await until(sounds, 20)), "called off meanwhile: it does not ring"); wakes(); await unlock();
 
   // The phone is switched off and on, and nobody has unlocked it yet. A restart sets the clock right again, so this one is by the
   // real time. Android 8 with a PIN asks for it before it starts at all, and nothing can ring there: it restarts without one
@@ -105,7 +107,7 @@ if (part === "1") {
   sh(`su 0 date @${Math.floor(Date.now() / 1000)}`); const due = sh(`date -d @${Math.ceil((Date.now() + 90000) / 60000) * 60} +%Y-%m-%dT%H:%M`).trim(); state.rings = [T(75, "По рестарт", due.slice(11), due.slice(0, 10))];
   open("alarm"); ok(await wait(new RegExp(`^Следно: .* во ${due.slice(11)}, По рестарт\\.$`)), "one more, in two minutes", due); state.asked.length = 0;
   adb("reboot"); await sleep(5000); execFileSync("timeout", ["300", "adb", "wait-for-device", "shell", 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done']);
-  const shut = /RUNNING_LOCKED/.test(sh("dumpsys user")); console.log(`- started at ${now()}, ${shut ? "not unlocked yet: nothing but the alarm can work" : "this phone has nothing to unlock at the start"}`);
+  const shut = /RUNNING_LOCKED/.test(sh("dumpsys user")); console.log(`- started at ${now()}, ${shut ? "not unlocked yet: nothing but the alarm can work" : "this phone has nothing to unlock at the start"}`); if (!shut) await lock();
   ok(await until(sounds, 200), "after a restart it rings"); await sleep(2500); ok(awake() && await wait("По рестарт", 20) && find(due.slice(11)), "on the whole screen" + (shut ? ", before the phone is unlocked" : "")); picture("a13-restart"); if (shut) ok(!state.asked.length, "by itself: it could not have asked anybody", state.asked);
   await press("Стоп"); await silent("Stop: silent"); if (shut) await unlock(); ok(await until(() => state.asked.length, 90), "then it asks the server again");
 }
