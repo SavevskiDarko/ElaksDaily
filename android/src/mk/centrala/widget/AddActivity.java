@@ -75,7 +75,7 @@ public class AddActivity extends Activity implements Ear.Told {
   private Words words;
   private String before = "", note = "", head = "";      // the text from before the microphone; what there is to say; and what stands above, when it is not “New task”
   private boolean heard, ready, quiet, keys;             // from the microphone; it listens now; the text is set from here; the keyboard is to come with the window
-  private boolean away, allowing;                        // the phone shows something else for this window; its question was asked for with “Allow the microphone”
+  private boolean away, allowing, deaf;                  // the phone shows something else for this window; its question was asked for with “Allow the microphone”; it has no window that listens
   private long asked, left, gone;                        // when it was asked; since when the window is not on the screen, and how long it was not
   private JSONObject task;                               // it is added: this one
   private boolean trying, stays;                         // it is being sent now; opened from the widget, so it does not go by itself
@@ -387,6 +387,7 @@ public class AddActivity extends Activity implements Ear.Told {
   }
   // none of the phone's services listens for this app: perhaps Google's own window for it does
   private boolean window() {
+    deaf = false;
     try {
       startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
           .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Store.ear(this)).putExtra(RecognizerIntent.EXTRA_PROMPT, mkEar() ? "Јави се на Марко утре во 10" : "Call Marko tomorrow at 10"), 2);
@@ -394,12 +395,14 @@ public class AddActivity extends Activity implements Ear.Told {
       show();
       return true;
     } catch (ActivityNotFoundException | SecurityException e) {
+      deaf = true;
       note = t("This phone cannot listen by itself. Use the microphone on the keyboard.", "Телефонов не може сам да слуша. Користи го микрофонот на тастатурата.");
       return false;
     }
   }
   @Override protected void onActivityResult(int code, int how, Intent i) {
     super.onActivityResult(code, how, i);
+    if (deaf) return;      // of a window that is not there Android still tells that nothing came of it
     away = false;
     ArrayList<String> l = i == null ? null : i.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
     if (l != null && !l.isEmpty() && !l.get(0).trim().isEmpty()) words(Words.once(l.get(0))); else { note = nothing(); show(); }

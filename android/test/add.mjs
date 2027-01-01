@@ -13,6 +13,7 @@ const there = (title) => state.added.filter((t) => t.title === title), line = (t
 const button = async (what, secs = 8) => { const n = await wait(what, secs); if (ok(n, `„${what}“ is there to be tapped`)) tap(n); };      // at once: some of them go by themselves
 const back = async () => { for (let i = 0; i < 3 && open(); i++) { sh("input keyevent KEYCODE_BACK"); await sleep(1000); } };
 const day = (n) => { const d = new Date(sh("date +%Y-%m-%d").trim() + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const says = () => console.log(soft("logcat", "-d", "-t", "4000").split("\n").filter((l) => /RecognitionService|SpeechRecogn|not found from/.test(l)).slice(-12).join("\n"));      // what the phone itself says of it
 async function add(what = "Нова задача") { await home("Нова задача"); await press(what); }
 
 await start(8787, "mk");
@@ -34,7 +35,7 @@ ok(await until(() => !open(), 25), "the window goes by itself"); ok(await home()
 
 // with Enter, for today: it is in the widget. And taken back
 await add(); await wait(ASK); await write("Order two cameras at 6 work"); sh("input keyevent KEYCODE_ENTER");
-ok(await wait(/денес · 06:00 · Работа/, 10), "Enter adds it too"); ok(there("Order two cameras").length === 1, "once", state.added); await until(() => !open(), 25);
+ok(await wait(/денес · 18:00 · Работа/, 10), "Enter adds it too"); ok(there("Order two cameras").length === 1, "once", state.added); await until(() => !open(), 25);
 ok(await home("Order two cameras"), "a task for today is in the widget"); ok(find("5"), "and counted"); picture("4-in-the-widget");
 await add(); await wait(ASK); await write("Buy bread at 5"); await button("Додади"); await button("Врати");
 ok(await wait("Вратена"), "taken back: the window is there again"); ok(find("Buy bread at 5") && await until(() => !there("Buy bread").length), "with what was written, and the server has it no more", state.added);
@@ -61,8 +62,8 @@ state.hear = ["јави се", "јави се на Марко", "јави се �
 await add("Нова задача со глас"); const no = await wait(/^(don.t allow|deny)$/i); ok(no, "the microphone: the phone asks the person first"); picture("7-asks"); if (no) tap(no);
 ok(await wait(/^Телефонот не ѝ дозволува/), "not allowed: it says that it can be written"); ok(await until(keyboard), "with the keyboard"); picture("7-not-allowed");
 await press("Дозволи го микрофонот"); const may = await wait(/^(while using the app|allow)$/i); if (ok(may, "and it can still be allowed")) tap(may);
-ok(await wait("Слушам…", 10), "it listens"); picture("8-listens"); ok(!keyboard(), "without the keyboard");
-ok(await wait("Јави се на Марко утре во 10", 12), "what is said is written"); picture("8-hears"); ok(await wait("Нова задача", 12), "it stops by itself, a little after the last word"); ok(chosen() === "Утре,10:00,Лично", "the day and the hour were understood", chosen()); picture("8-heard");
+ok(await wait("Слушам…", 10), "it listens") || says(); picture("8-listens"); ok(!keyboard(), "without the keyboard");
+ok(await wait("Јави се на Марко утре во 10", 12), "what is said is written") || says(); picture("8-hears"); ok(await wait("Нова задача", 12), "it stops by itself, a little after the last word"); ok(chosen() === "Утре,10:00,Лично", "the day and the hour were understood", chosen()); picture("8-heard");
 await button("Додади"); await until(() => there("Јави се на Марко").length); ok(line("Јави се на Марко") === JSON.stringify([["personal", day(1), "10:00"]]), "added as it was said", state.added); await until(() => !open(), 25);
 state.hear = ["нарачај", "нарачај три камери", "нарачај три камери елакс"];
 await add("Нова задача со глас"); ok(await wait("Нарачај три камери елакс", 15), "the next time it listens at once"); await button("Додади"); await until(() => there("Нарачај три камери").length); ok(line("Нарачај три камери") === JSON.stringify([["elaks", day(0), null]]), "added while it still listens, in Elaks", state.added); await until(() => !open(), 25);

@@ -6,6 +6,8 @@
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <!-- from Android 12 a speech service is only let to listen for an app that it can see -->
+  <queries><package android:name="mk.centrala.widget"/></queries>
   <application android:label="Centrala (test)" android:usesCleartextTraffic="true">
     <service android:name=".Hears" android:exported="true">
       <intent-filter>
