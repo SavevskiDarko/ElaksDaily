@@ -12,4 +12,5 @@ jobs:
       - env:
           AS_SECRET: ${{ secrets.WIDGET_KEY != '' }}
           AS_VARIABLE: ${{ vars.WIDGET_KEY != '' }}
-        run: echo "as a secret $AS_SECRET, as a variable $AS_VARIABLE"
+          KNOWN_ONE: ${{ secrets.SUPABASE_ACCESS_TOKEN != '' }}
+        run: echo "as a secret $AS_SECRET, as a variable $AS_VARIABLE, one that is surely there $KNOWN_ONE"
