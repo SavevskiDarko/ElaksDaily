@@ -8,7 +8,7 @@
     </LinearLayout>
     <FrameLayout android:id="@+id/ring_middle" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="6dp" android:layout_marginBottom="12dp">
       <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:orientation="vertical" android:gravity="center_horizontal" android:accessibilityLiveRegion="assertive">
-        <FrameLayout android:id="@+id/ring_bell" android:layout_width="150dp" android:layout_height="150dp" android:layout_marginBottom="18dp" android:clipChildren="false">
+        <FrameLayout android:id="@+id/ring_bell" android:layout_width="150dp" android:layout_height="150dp" android:layout_marginBottom="18dp">
           <View android:id="@+id/ring_far" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/ring_far"/>
           <View android:id="@+id/ring_near" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_margin="16dp" android:background="@drawable/ring_near"/>
           <ImageView android:id="@+id/ring_mark" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_margin="32dp" android:padding="20dp" android:background="@drawable/ring_mark" android:src="@drawable/ic_ring" android:importantForAccessibility="no"/>

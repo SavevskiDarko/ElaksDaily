@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 
-export const [api, app, centrala, old] = process.argv.slice(2);
+export const [api, app, centrala, old, part] = process.argv.slice(2);
 const PICS = new URL("../build/pictures/", import.meta.url).pathname;
 export const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 1e8 }), sh = (c) => adb("shell", c);
 // for what may fail without harm: a setting this Android does not know, a log that cannot be emptied
@@ -15,8 +15,8 @@ const unxml = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(n)).r
 export function screen() {
   for (let i = 0; i < 5; i++) {
     try {
-      sh("rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml >/dev/null 2>&1");
-      const xml = sh("cat /sdcard/w.xml");
+      sh("rm -f /data/local/tmp/w.xml; uiautomator dump /data/local/tmp/w.xml >/dev/null 2>&1");      // not /sdcard: before the first unlock there is none
+      const xml = sh("cat /data/local/tmp/w.xml");
       const all = [...xml.matchAll(/<node [^>]*>/g)].map(([n]) => {
         const at = (k) => unxml((new RegExp(` ${k}="([^"]*)"`).exec(n) || [])[1] || ""), b = at("bounds").match(/\d+/g).map(Number);
         return { text: at("text"), desc: at("content-desc"), id: at("resource-id"), pkg: at("package"), x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, box: b };

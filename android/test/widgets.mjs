@@ -5,15 +5,18 @@ import { adb, app, begin, centrala, connect, find, finish, has, ok, old, picture
 import { KEY, PAGE, start, state } from "./server.mjs";
 
 const turn = async (on) => { const [W, H] = size().map((n) => n / 100), x = on ? [85, 12] : [12, 85]; sh(`input swipe ${Math.round(W * x[0])} ${Math.round(H * 48)} ${Math.round(W * x[1])} ${Math.round(H * 48)} 250`); await sleep(1000); };
-// The widget can be on any page of the home screen, which opens on the page it was left on:
-// on to the last page, and then back to the first
+// The widget can be on any page of the home screen. One press of the home key opens it on the page it was left on,
+// the next one on its first page; from there on to the last. Not the other way: left of the first page is Google's own.
 async function home(want = "денес") {
-  sh("input keyevent KEYCODE_HOME"); await sleep(1200);
-  for (let i = 0, on = true, was = ""; i < 6; i++) {
-    const n = await wait(want, 3); if (n) return n;
-    const now = screen().map((n) => n.text + n.desc + n.box).join();
-    if (now === was) on = false;
-    was = now; await turn(on);
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 2; i++) { sh("input keyevent KEYCODE_HOME"); await sleep(1200); }
+    for (let i = 0, was = ""; i < 5; i++) {
+      const n = await wait(want, 3); if (n) return n;
+      const now = screen().map((n) => n.text + n.desc + n.box).join();
+      if (now === was) break;
+      was = now; await turn(true);
+    }
+    picture(`not-found-${round + 1}`);
   }
   return null;
 }

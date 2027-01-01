@@ -5,10 +5,10 @@ import { createServer } from "node:http";
 import { addDays, widgetAnswer } from "../../supabase/functions/widget/day.ts";
 
 export const KEY = "t".repeat(43);
-// alarm: Settings → Widget → Whole-screen alarm, as it is kept for this phone; rings: tasks with a reminder, { title, time, date }
+// alarm: Settings → Widget and alarm → Whole-screen alarm, as it is kept for this phone; rings: tasks with a reminder, { title, time, date }
 export const state = { on: true, signal: true, names: true, more: [], asked: [], alarm: null, rings: [] };
 
-// Settings → Widget, as Chrome has it on the phone: a button that hands the key over with the very link
+// Settings → Widget and alarm, as Chrome has it on the phone: a button that hands the key over with the very link
 // index.html makes, after as long a wait as saving the key can take; and the link itself, for a second try
 export const PAGE = "http://10.0.2.2:8787/centrala";
 const made = /const wkLink = \(what\) => `([^`]+)`/.exec(readFileSync(new URL("../../index.html", import.meta.url), "utf8"))[1];

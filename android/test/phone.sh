@@ -1,7 +1,8 @@
 #!/bin/bash
 # Tries the app on an Android phone: makes a phone of the given Android version (an emulator), builds the app
-# with a server of its own, and runs a test on it: widgets.mjs or alarm.mjs. For GitHub's computers; see widget-app.yml.
-#   android/test/phone.sh 35 google_apis alarm
+# with a server of its own, and runs a test on it: widgets.mjs, or a half of alarm.mjs. For GitHub's computers; see
+# widget-app.yml.
+#   android/test/phone.sh 35 google_apis widgets|alarm-1|alarm-2
 set -euo pipefail
 cd "$(dirname "$0")"
 API=$1 KIND=${2:-default} WHAT=${3:-widgets} IMAGE="system-images;android-$1;${2:-default};x86_64"
@@ -52,4 +53,4 @@ for i in $(seq 1 "${WAIT:-200}"); do
   if ! kill -0 $PHONE 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
   sleep 2
 done
-node "$WHAT.mjs" "$API" ../build/centrala-widget.apk $W/centrala.apk $OLD
+node "${WHAT%-*}.mjs" "$API" ../build/centrala-widget.apk $W/centrala.apk "$OLD" "${WHAT##*-}"

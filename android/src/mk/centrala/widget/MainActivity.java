@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
     waiting = k;
     connect();
   }
-  private String again() { return t("Tap Connect in Centrala again: Settings → Widget.", "Допри Поврзи во Централа пак: Поставки → Виџет."); }
+  private String again() { return t("Tap Connect in Centrala again: Settings → Widget and alarm.", "Допри Поврзи во Централа пак: Поставки → Виџет и аларм."); }
 
   private void connect() {
     if (busy) return;
@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
             + t("Refreshed ", "Освежен ") + (at.toLocalDate().equals(LocalDate.now()) ? t("today at ", "денес во ") : Render.day(this, at.toLocalDate()) + ", ") + Render.clock(at) + ".";
       } else {
         a = off ? t("Switched off in Centrala", "Исклучен од Централа") : t("Not connected yet", "Сè уште не е поврзан");
-        s = t("Open Centrala on this phone, then Settings → Widget → Connect.", "Отвори ја Централа на телефонов, па Поставки → Виџет → Поврзи.");
+        s = t("Open Centrala on this phone, then Settings → Widget and alarm → Connect.", "Отвори ја Централа на телефонов, па Поставки → Виџет и аларм → Поврзи.");
       }
     }
     boolean retry = !waiting.isEmpty() && !busy, calm = on && !busy && !retry, add = calm && !alarm && state == null, can = m.isRequestPinAppWidgetSupported();
@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
     boolean about = alarm && calm && state == null;
     if (about) {
       a = !rings ? t("It is off", "Исклучен е") : test ? t("It rings in 10 seconds", "Ќе заѕвони за 10 секунди") : no > 0 ? t("One more step", "Уште еден чекор") : t("It is on ✓", "Вклучен е ✓");
-      s = !rings ? t("You turn it on in Centrala: Settings → Widget.", "Се вклучува во Централа: Поставки → Виџет.")
+      s = !rings ? t("You turn it on in Centrala: Settings → Widget and alarm.", "Се вклучува во Централа: Поставки → Виџет и аларм.")
           : test ? t("Lock the phone now to see it on the whole screen. While the phone is in use it is a banner at the top.", "Заклучи го телефонот сега за да го видиш на цел екран. Додека се користи телефонот, тоа е лента најгоре.")
           : no > 0 ? step(no) : then;
       hint = !rings || test ? "" : maker();
@@ -221,7 +221,7 @@ public class MainActivity extends Activity {
       case 1: return t("Allow notifications, or there is nothing to see when it rings.", "Дозволи известувања, инаку нема да се гледа ништо кога ќе заѕвони.");
       case 2: return t("The phone keeps it small. In its settings let “Alarm” pop up on the screen.", "Телефонот го покажува мал. Во поставките дозволи „Аларм“ да се појави на екранот.");
       case 3: return t("Allow the whole screen, or a locked phone shows only a notification.", "Дозволи цел екран, инаку заклучен телефон покажува само известување.");
-      case 4: return t("Allow “Alarms & reminders”, or it can ring late.", "Дозволи „Аларми и потсетници“, инаку може да ѕвони подоцна.");
+      case 4: return t("Allow “Alarms & reminders”, or it comes late and without a sound.", "Дозволи „Аларми и потсетници“, инаку доаѓа подоцна и без звук.");
       default: return t("The alarm volume of this phone is at zero, so it only shakes. Turn it up.", "Јачината за аларми на телефонов е на нула, па само вибрира. Засили ја.");
     }
   }
@@ -299,7 +299,9 @@ public class MainActivity extends Activity {
     }).start();
   }
   private void leave() {
-    new AlertDialog.Builder(this).setMessage(t("Disconnect this phone? The widget will show nothing until you connect it again.", "Да се прекине врската? Виџетот нема да покажува ништо додека не го поврзеш пак."))
+    new AlertDialog.Builder(this).setMessage(Ring.on(this)
+            ? t("Disconnect this phone? The widget will show nothing, and the alarm will not ring, until you connect it again.", "Да се прекине врската? Виџетот нема да покажува ништо и алармот нема да ѕвони додека не го поврзеш пак.")
+            : t("Disconnect this phone? The widget will show nothing until you connect it again.", "Да се прекине врската? Виџетот нема да покажува ништо додека не го поврзеш пак."))
         .setPositiveButton(t("Disconnect", "Прекини врска"), (d, n) -> {
           String key = Store.key(this);
           Store.forget(this);

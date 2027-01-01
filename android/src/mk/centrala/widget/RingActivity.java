@@ -31,8 +31,8 @@ public class RingActivity extends Activity {
     setVolumeControlStream(AudioManager.STREAM_ALARM);
     setContentView(R.layout.ring);
     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
-    for (int id : new int[] { R.id.ring_far, R.id.ring_near }) {
-      ObjectAnimator a = ObjectAnimator.ofPropertyValuesHolder(findViewById(id), PropertyValuesHolder.ofFloat("scaleX", 1, 1.14f), PropertyValuesHolder.ofFloat("scaleY", 1, 1.14f));
+    for (int id : new int[] { R.id.ring_far, R.id.ring_near }) {      // smaller and back: bigger, they would be cut off at the edge
+      ObjectAnimator a = ObjectAnimator.ofPropertyValuesHolder(findViewById(id), PropertyValuesHolder.ofFloat("scaleX", 1, 0.86f), PropertyValuesHolder.ofFloat("scaleY", 1, 0.86f));
       a.setDuration(700).setRepeatCount(ValueAnimator.INFINITE);
       a.setRepeatMode(ValueAnimator.REVERSE);
       a.start();
