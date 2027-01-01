@@ -1878,7 +1878,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20261224-110000";
+const BUILD = "20270101-003230";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2037,7 +2037,14 @@ window.addEventListener("offline", () => { netStatus(); render(); });
 // a change still waiting is tried again now and then, and whenever the app comes back to the front
 setInterval(() => { if (waitingCount() && !offlineNow() && !document.hidden) sendOutbox(); }, 60000);
 function tab(name, fromBack) {
-  if (name !== "home" && !tabPushed) { tabPushed = true; history.pushState({ centrala: "tab" }, ""); }
+  if (name !== "home" && !tabPushed) {
+    tabPushed = true;
+    const push = () => history.pushState({ centrala: "tab" }, "");
+    // A page closed in the same step is still on its way out of the history.
+    // Wait for it: otherwise the step added here is the one it takes back, and
+    // Home, or the phone's back button, would then leave the app.
+    if (ignorePop) window.addEventListener("popstate", push, { once: true }); else push();
+  }
   else if (name === "home" && tabPushed && !fromBack) { tabPushed = false; goBackSilently(); }
   state.tab = name;
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("on"));
@@ -5689,7 +5696,9 @@ async function openOfferResults() {
   if (!$("or-body")) return;
   if (r.error) return void ($("or-body").innerHTML = `<div class="empty">${T("This needs a signal.", "За ова треба сигнал.")}</div>`);
   orRows = r.data;
-  offerResults("year");
+  // in January the new year has no answers yet: the last twelve months say more than an empty page
+  const jan1 = todayStr().slice(0, 4) + "-01-01";
+  offerResults(orRows.some((o) => (o.status === "accepted" || o.status === "rejected") && (o.offer_date || "") >= jan1) ? "year" : "12m");
 }
 function offerResults(per) {
   if (!$("or-body") || !orRows) return;
