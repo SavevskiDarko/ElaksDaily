@@ -29,3 +29,4 @@ jobs:
           supabase functions deploy push --project-ref inbxjztezjfrbnidzofy --no-verify-jwt --yes
           supabase functions deploy read-doc --project-ref inbxjztezjfrbnidzofy --no-verify-jwt --yes
           supabase functions deploy ical --project-ref inbxjztezjfrbnidzofy --no-verify-jwt --yes
+          supabase functions deploy widget --project-ref inbxjztezjfrbnidzofy --no-verify-jwt --yes

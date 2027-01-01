@@ -106,5 +106,9 @@ create policy "contracts by perm" on public.service_contracts
   as permissive for all to authenticated
   using (my_role() = 'owner' or can_elaks()) with check (my_role() = 'owner' or can_elaks());
 
+-- Since 30 October 2026 Supabase opens a new table to nobody by itself. This says who may
+-- reach these two at all; which rows each person gets is still up to the rules above.
+grant select, insert, update, delete on public.job_handovers, public.service_contracts to authenticated, service_role;
+
 -- The app and the reminders use this one already; a database set up from these files lacked it.
 alter table public.tasks add column if not exists remind_before integer not null default 0;

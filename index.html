@@ -1502,6 +1502,9 @@ async function logout(sure) {
   // signal; what is still waiting stays, and only you signing in again sends it
   for (const k of [KEPT, WHO]) try { localStorage.removeItem(k); } catch { /* nothing kept */ }
   await moreClear();
+  // the widget goes with the person: whoever has the phone next does not see this day either
+  const w = wkMine();
+  if (w) { const r = await within(5000, db.from("widget_keys").delete().eq("id", w.id), null); if (r && !r.error) wkSave(null); }
   await db.auth.signOut(); location.reload();
 }
 
@@ -1566,6 +1569,7 @@ async function startApp(signedIn) {
   if (state.perm.elaks) markOldInvoicesPaid();
   updatePushState();
   keepPushAlive();
+  keepWidgetLang();
   handleNotificationIntent();
   handleShortcut();
   updateBell();
@@ -1917,6 +1921,7 @@ document.addEventListener("visibilitychange", () => {
   if (state.uid && "Notification" in window && Notification.permission === "granted" && state.pushSaved !== true) keepPushAlive();
   if (waitingCount()) sendOutbox(true); // task changes made with no signal
   render();                       // check-out time may have passed while away
+  if (wk && $("wk")) loadWidget();   // back from the widget app: is it connected now
   // left open since yesterday: a contract may have something for today
   if (state.uid && scRanOn && scRanOn !== todayStr() && !offlineNow()) { scRanOn = todayStr(); refreshAll(["contracts", "jobs", "invoices"]).then(render); }
 });
@@ -1949,6 +1954,15 @@ async function runGo(go) {
     if (what === "purchase" && await ensureLoaded("purchases", id)) openPurchaseSheet(id);
     return;
   }
+  // the widget: the guests' list, one booking, and where it is connected
+  if (go === "apt" || go.startsWith("stay:")) {
+    if (!state.perm.apts) return tab("home");
+    state.aptView = "stays"; tab("apt");
+    const id = go.slice(5);
+    if (id && go !== "apt") { if (state.stays.some((s) => s.id === id)) openStaySheet(id); else toast(T("That booking is no longer there", "Таа резервација повеќе ја нема")); }
+    return;
+  }
+  if (/^widget\b/.test(go)) { tab("set"); return openWidgetSheet(go === "widget:none"); }
   if (go === "today") return tab("today");
   if (go === "task") { tab("today"); return openTaskSheet(); }
   if (go === "voice") { tab("today"); return lockThen(() => startVoice()); }
@@ -3039,7 +3053,7 @@ function taskBuckets(today, ctx) {
       if (m.length) missed.push({ t, dates: m });
     } else if (!t.done && t.due_date && t.due_date < today) overdue.push(t);
     else if (!t.done && !t.due_date) undated.push(t);
-    if (occursOn(t, today) && !isDoneOn(t, today)) todays.push(t);
+    if (occursOn(t, today) && !isSettledOn(t, today)) todays.push(t);
     // finished today: a recurring occurrence ticked for today, or a one-off
     // whose completion was recorded today (whatever day it was due)
     if (t.recurrence ? isDoneOn(t, today) : (t.done && t.last_done === today)) doneToday.push(t);
@@ -3056,8 +3070,7 @@ function missedDates(t, today, lookback = 30) {
   for (let i = 1; i <= lookback; i++) {
     d.setDate(d.getDate() - 1);
     const ds = d.toLocaleDateString("sv-SE");
-    // done or deliberately skipped — either way it is settled
-    if (occursOn(t, ds) && !isDoneOn(t, ds) && !state.skipSet.has(t.id + ":" + ds)) out.push(ds);
+    if (occursOn(t, ds) && !isSettledOn(t, ds)) out.push(ds);
     if (out.length >= 5) break;
   }
   return out;
@@ -3066,6 +3079,8 @@ function isDoneOn(t, dateStr) {
   if (!t.recurrence) return !!t.done;
   return state.doneSet.has(t.id + ":" + dateStr) || t.last_done === dateStr;
 }
+// done, or a day that was let go: either way nobody has to do it any more
+const isSettledOn = (t, ds) => isDoneOn(t, ds) || (!!t.recurrence && habitSkipped(t, ds));
 
 // Says what is actually filtering, and offers the way out.
 function emptyToday() {
@@ -3086,7 +3101,7 @@ function personWork(uid) {
   return {
     all: mine,
     overdue: mine.filter((x) => !x.recurrence && x.due_date && x.due_date < t),
-    today: mine.filter((x) => occursOn(x, t) && !isDoneOn(x, t)),
+    today: mine.filter((x) => occursOn(x, t) && !isSettledOn(x, t)),
   };
 }
 
@@ -3228,6 +3243,7 @@ function dayExtras(today) {
 
   if (state.perm.apts && ctxOk("apts")) {
     for (const s of state.stays) {
+      if (stayBlocked(s)) continue;      // nobody comes or goes with a blocked period
       const apt = (s.apartments && s.apartments.name) || "";
       if (dOnly(s.check_in) === today && !s.arrived_at) {
         rows.push({ ctx: "apts", ico: "arrive", time: "", tag: T("arriving", "пристига"),
@@ -3275,6 +3291,7 @@ function dayExtrasOn(ds) {
   }
   if (state.perm.apts && ctxOk("apts")) {
     for (const s of state.stays) {
+      if (stayBlocked(s)) continue;
       const apt = (s.apartments && s.apartments.name) || "";
       if (dOnly(s.check_in) === ds) rows.push({ ctx: "apts", ico: "arrive", time: "", tag: T("arriving", "пристига"),
         title: s.guest_name, sub: [apt, s.source].filter(Boolean).join(" · "), open: `openStaySheet('${s.id}')` });
@@ -3291,7 +3308,7 @@ function dayExtrasOn(ds) {
   return rows.sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
 }
 // the tasks on a day, still to do — a repeating one counted on each day it comes round
-const openOn = (ds) => state.tasks.filter((t) => taskInScope(t, state.ctxFilter) && occursOn(t, ds) && !isDoneOn(t, ds));
+const openOn = (ds) => state.tasks.filter((t) => taskInScope(t, state.ctxFilter) && occursOn(t, ds) && !isSettledOn(t, ds));
 // the day being looked at, if not today; a day that has since passed lets go
 const viewDay = () => (state.viewDay && state.viewDay > todayStr() ? state.viewDay : null);
 function setViewDay(ds) {
@@ -3326,7 +3343,7 @@ function renderTaskStrip() {
 // one day ahead, on its own: its tasks, what else is on, and a way to add to it
 function renderDayView(ds) {
   const today = todayStr();
-  const list = state.tasks.filter((t) => taskInScope(t, state.ctxFilter) && occursOn(t, ds))
+  const list = state.tasks.filter((t) => taskInScope(t, state.ctxFilter) && occursOn(t, ds) && !habitSkipped(t, ds))
     .sort((a, b) => (b.priority ? 1 : 0) - (a.priority ? 1 : 0) || (a.due_time || "99:99").localeCompare(b.due_time || "99:99"));
   const ex = dayExtrasOn(ds);
   $("today-list").innerHTML = `<div class="sec-row"><div class="sec">${wd(ds, "long")} · ${dm(ds)} · ${list.length}</div>
@@ -3466,7 +3483,7 @@ function renderToday() {
   }
   let any = daily.length > 0;
   days.forEach((ds, i) => {
-    const list = state.tasks.filter((t) => vis(t) && occursOn(t, ds) && !daily.includes(t));
+    const list = state.tasks.filter((t) => vis(t) && occursOn(t, ds) && !habitSkipped(t, ds) && !daily.includes(t));
     if (!list.length) return;
     any = true;
     week += `<div class="sec">${i === 0 ? `${T("Tomorrow", "Утре")} · ${wd(ds)} ${dm(ds)}` : `${wd(ds, "long")} · ${dm(ds)}`}</div>`
@@ -3648,7 +3665,10 @@ async function moveAllOverdue() {
 function skipOccurrence(id, day) {
   taskSave([{ t: "task_completions", do: "upsert", row: { task_id: id, done_on: day, done_by: state.uid, skipped: true } }]);
   render();
-  toast(T("Marked as missed", "Означено како пропуштено"));
+  toastUndo(T("Marked as missed", "Означено како пропуштено"), () => {
+    taskSave([{ t: "task_completions", do: "delete", row: { task_id: id, done_on: day } }]);
+    render();
+  }, 8);
 }
 
 // Which choice of the Repeat list a task is: weekdays, the last day and
@@ -12088,6 +12108,140 @@ async function keepPushLang(ep) {
   }
   try { localStorage.setItem("centrala_push_lang", mark); } catch { /* asked each time then */ }
 }
+/* ---------- the widget on the phone's home screen ----------
+   An Android app of its own (the android folder), because a web app cannot give a phone a widget. It shows
+   today's tasks, jobs and guests and opens them here. Each phone has a key: made here, handed over by a link,
+   with only its fingerprint kept (widget_keys, migration 0016). What a widget shows is decided by the
+   database, for the person the key belongs to. */
+const WK = "centrala_widget";                // this phone's key: which row it is, and the language it was told
+const wkMine = () => { try { const w = JSON.parse(localStorage.getItem(WK) || "null"); return w && w.uid === state.uid ? w : null; } catch { return null; } };
+const wkSave = (w) => { try { if (w) localStorage.setItem(WK, JSON.stringify(w)); else localStorage.removeItem(WK); } catch { /* then it is not marked as this phone */ } };
+const onAndroid = () => /Android/i.test(navigator.userAgent);
+let wk = null;                               // the page while it is open: { rows, app, missing, link, err }
+
+// missing: sent back from a tap on Connect, as the phone has no widget app yet
+async function openWidgetSheet(missing) {
+  wk = { rows: [], app: null, missing: !!missing, link: "", err: "" };
+  openSheet(`<h2>${T("Widget", "Виџет")}</h2><div id="wk">${SKEL(3)}</div>`);
+  await loadWidget();
+}
+async function loadWidget() {
+  const [r, app] = await Promise.all([
+    db.from("widget_keys").select("*").order("created_at"),
+    // which version of the widget app waits to be installed, if any
+    fetch("./centrala-widget.json", { cache: "no-store" }).then((x) => (x.ok ? x.json() : null)).catch(() => null),
+  ]);
+  if (!wk || !$("wk")) return;
+  wk.err = !r.error ? "" : missingTable(r.error) ? "table" : plainError(r.error);
+  wk.rows = r.data || []; wk.app = app && app.version ? app : null;
+  const me = wkMine();
+  const here = me && wk.rows.find((x) => x.id === me.id);
+  if (!r.error && me && !here) { wkSave(null); renderSettings(); }     // switched off from another phone
+  if (here && here.seen_at) wk.link = "";                              // it did open
+  drawWidget();
+}
+function drawWidget() {
+  const el = $("wk");
+  if (!el || !wk) return;
+  const me = wkMine(), { rows, app, err } = wk, old = (r) => app && r.version && r.version < app.version;
+  const get = (label, cls = "") => `<a class="btn sm ${cls}" href="./centrala-widget.apk" download="centrala-widget.apk">${label}</a>`;
+  const step = (n, title, sub, act = "") => `<div class="card row" style="justify-content:space-between;gap:12px"><div style="min-width:0"><b>${n}. ${title}</b>
+    <div class="muted" style="font-size:13px">${sub}</div></div>${act}</div>`;
+  let h = `<p>${T("Today's tasks, jobs and guests on your phone's home screen, and how much is late. Tap a line and it opens here.",
+    "Денешните задачи, работи и гости на почетниот екран на телефонот, и колку доцни. Допри ред и се отвора тука.")}</p>`;
+  if (err === "table") h += `<div class="card"><b>${T("The widget needs a database update first", "За виџетот прво е потребно ажурирање на базата")}</b>
+    <p class="muted" style="margin-top:4px;overflow-wrap:anywhere">${state.perm.owner
+      ? T("Run supabase/migrations/0016_widget.sql in Supabase → SQL Editor, then open this page again.", "Пушти го supabase/migrations/0016_widget.sql во Supabase → SQL Editor, па отвори ја страницава пак.")
+      : T("Ask the owner of Centrala to run it.", "Кажи му на сопственикот на Централа да го пушти.")}</p></div>`;
+  else if (err) h += `<div class="card"><b>${T("Could not load", "Не може да се вчита")}</b><p class="muted" style="margin-top:4px">${esc(err)}</p>
+    <button class="btn sm ghost" style="margin-top:10px" onclick="loadWidget()">${T("Try again", "Обиди се пак")}</button></div>`;
+  else {
+    if (rows.length) h += `<div class="sec">${T("Connected", "Поврзани")}</div>` + rows.map((r) => {
+      const names = (r.prefs || {}).names !== false, mine = me && me.id === r.id;
+      const seen = !r.seen_at ? T("waiting for the widget app", "ја чека апликацијата за виџетот")
+        : T("refreshed ", "освежен ") + (new Date(r.seen_at).toLocaleDateString("sv-SE") === todayStr() ? T("today at ", "денес во ") + dmyTime(r.seen_at).slice(-5) : dmyTime(r.seen_at));
+      return `<div class="card"><div class="row" style="justify-content:space-between;gap:12px">
+          <div style="min-width:0"><b>${esc(r.phone || "Android")}</b>${mine ? ` <span class="nw" style="color:var(--personal)">· ${T("this phone", "овој телефон")}</span>` : ""}
+            <div class="muted" style="font-size:13px">${seen}</div></div>
+          <button class="btn sm ghost" onclick="widgetOff('${r.id}')">${T("Switch off", "Исклучи")}</button></div>
+        <div class="row" style="gap:10px;margin-top:12px"><button class="clbox ${names ? "on" : ""}" role="switch" aria-checked="${names}" onclick="widgetNames('${r.id}')"
+            aria-label="${T("Show client names", "Покажувај имиња на клиенти")}">${names ? "✓" : ""}</button>
+          <span style="flex:1;min-width:0"><b>${T("Show client names", "Покажувај имиња на клиенти")}</b><span class="muted" style="display:block;font-size:12.5px">${
+            T("Off: no names and addresses of clients and guests. A name you typed into a title yourself can stay.", "Исклучено: без имиња и адреси на клиенти и гости. Име што сам си го напишал во наслов може да остане.")}</span></span></div>
+        ${old(r) ? `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0">${T("A newer widget app is ready.", "Има понова апликација за виџетот.")}</span>${mine ? get(T("Update", "Ажурирај")) : ""}</div>` : ""}</div>`;
+    }).join("");
+    if (!onAndroid()) h += `<div class="card">${T("The widget is for Android phones. Open Centrala on the phone, then Settings → Widget.", "Виџетот е за телефони со Android. Отвори ја Централа на телефонот, па Поставки → Виџет.")}</div>`;
+    else {
+      h += `<div class="sec">${me ? T("Set it up again", "Постави го пак") : T("On this phone", "На овој телефон")}</div>`
+        + (wk.missing ? `<div class="card" style="border-color:var(--amber)">${T("The widget app is not on this phone yet. Do step 1 first, then Connect.", "Апликацијата за виџетот сè уште ја нема на телефонов. Прво чекор 1, па Поврзи.")}</div>` : "")
+        + step(1, T("Install the widget app", "Инсталирај ја апликацијата"), app
+          ? T("The phone asks if it may install from here: allow it, then tap Install.", "Телефонот прашува дали смее да инсталира од тука: дозволи, па допри Инсталирај.")
+          : T("The install file is not here yet. Come back a little later.", "Датотеката сè уште не е тука. Врати се малку подоцна."), app ? get(T("Download", "Преземи"), me ? "ghost" : "") : "")
+        + step(2, T("Connect it", "Поврзи ја"), T("The widget app opens by itself, already connected to you.", "Апликацијата се отвора сама, веќе поврзана со тебе."),
+          `<button class="btn sm ${me ? "ghost" : "amber"}" onclick="widgetConnect()">${T("Connect", "Поврзи")}</button>`)
+        + (wk.link ? `<div class="card row" style="justify-content:space-between;gap:12px"><span style="min-width:0">${T("It did not open?", "Не се отвори?")}</span><a class="btn sm" href="${esc(wk.link)}">${T("Open it", "Отвори ја")}</a></div>` : "")
+        + step(3, T("Put it on the home screen", "Стави го на почетниот екран"), T("Tap “Add the widget” in the widget app. Or hold a finger on an empty spot of the home screen → Widgets → Centrala.",
+          "Допри „Додај го виџетот“ во апликацијата. Или држи прст на празно место на почетниот екран → Виџети → Centrala."));
+    }
+  }
+  el.innerHTML = h;
+}
+async function widgetConnect() {
+  if (!wk || wk.busy) return;
+  wk.busy = true;
+  try {
+    const bytes = (u8) => btoa(String.fromCharCode(...u8)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const key = bytes(random(32)), lang = langMk() ? "mk" : "en", me = wkMine(), was = me && wk.rows.find((r) => r.id === me.id);
+    const hash = new Uint8Array(await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(key)));
+    // newer browsers say which phone it is; the others only that it is an Android
+    let phone = "";
+    try { phone = (await within(800, navigator.userAgentData.getHighEntropyValues(["model"]), {})).model || ""; } catch { /* not told */ }
+    const row = { key_hash: [...hash].map((b) => b.toString(16).padStart(2, "0")).join(""), phone: phone.slice(0, 40) || "Android",
+      app_url: location.origin + location.pathname.replace(/index\.html$/, ""), prefs: { lang, names: !was || (was.prefs || {}).names !== false } };
+    let got;
+    try { got = await dbq(db.from("widget_keys").insert(row).select().single(), T("Not connected", "Не е поврзано")); } catch { return; }
+    if (was) await db.from("widget_keys").delete().eq("id", was.id);      // one key for one phone
+    wkSave({ id: got.id, uid: state.uid, lang });
+    if (!wk) return;
+    // opens the widget app and hands it the key; with no such app on the phone, comes back here and says so
+    wk.link = `intent://connect?k=${key}&l=${lang}#Intent;scheme=centrala-widget;package=mk.centrala.widget;S.browser_fallback_url=${encodeURIComponent(row.app_url + "?go=widget:none")};end`;
+    wk.rows = wk.rows.filter((r) => !was || r.id !== was.id).concat(got); wk.missing = false;
+    drawWidget(); renderSettings();
+    location.href = wk.link;
+  } finally { if (wk) wk.busy = false; }
+}
+async function widgetNames(id) {
+  const r = wk && wk.rows.find((x) => x.id === id);
+  if (!r) return;
+  const prefs = { ...(r.prefs || {}), names: (r.prefs || {}).names === false };
+  try { await dbq(db.from("widget_keys").update({ prefs }).eq("id", id), T("Not saved", "Не е зачувано")); } catch { return; }
+  r.prefs = prefs; drawWidget();
+  toast(T("The widget changes when it refreshes: tap ↻ on it", "Виџетот се менува кога ќе се освежи: допри ↻ на него"));
+}
+async function widgetOff(id) {
+  const r = wk && wk.rows.find((x) => x.id === id), me = wkMine();
+  if (!r) return;
+  try { await dbq(db.from("widget_keys").delete().eq("id", id), T("Not switched off", "Не е исклучено")); } catch { return; }
+  if (me && me.id === id) wkSave(null);
+  wk.rows = wk.rows.filter((x) => x.id !== id); wk.link = "";
+  drawWidget(); renderSettings();
+  toastUndo(T("Switched off. That widget shows nothing more.", "Исклучен. Тој виџет повеќе не покажува ништо."), async () => {
+    try { await dbq(db.from("widget_keys").insert(r), T("Not brought back", "Не е вратено")); } catch { return; }
+    if (me && me.id === id) wkSave(me);
+    if (wk && $("wk")) await loadWidget();
+    renderSettings();
+  });
+}
+// the widget speaks the language the app has on this phone
+async function keepWidgetLang() {
+  const me = wkMine(), lang = langMk() ? "mk" : "en";
+  if (!me || me.lang === lang || offlineNow()) return;
+  const r = await db.from("widget_keys").select("prefs").eq("id", me.id).maybeSingle();
+  if (r.error) return;                               // no signal: the next time
+  if (!r.data) return wkSave(null);                  // switched off from another phone
+  const w = await db.from("widget_keys").update({ prefs: { ...(r.data.prefs || {}), lang } }).eq("id", me.id);
+  if (!w.error) wkSave({ ...me, lang });
+}
 async function enablePush() {
   try {
     const perm = await Notification.requestPermission();
@@ -12139,6 +12293,7 @@ function renderSettings() {
     : state.pushOn === false ? T("Off — tap to turn on", "Исклучени — допри за да ги вклучиш") : T("Daily summary ", "Дневен преглед ") + setting("digest_hour", "07:30");
   let html = '<div class="setgrp" style="margin-top:2px">You</div>'
     + row("&#128276;", "Notifications", pushSub, "openSetSheet('push')")
+    + row("&#128241;", T("Widget", "Виџет"), wkMine() ? T("On this phone", "На овој телефон") : T("Today on your phone's home screen", "Денешниот ден на почетниот екран"), "openWidgetSheet()")
     + row("&#10003;", "Checklist templates",
         state.templates.length ? `${state.templates.length} ${T("saved", "зачувани")}` : T("None yet", "Сè уште нема"), "openSetSheet('templates')");
 
@@ -15372,8 +15527,8 @@ function renderHome() {
     const need = sumBy(state.apartments, (a) => billTypesFor(a).length);
     const unpaid = Math.max(0, need - paidN);
     const rentLateN = (state.leases || []).filter((l) => rentLate(l, curM)).length;
-    const out = state.stays.filter((s) => s.check_out === today).length;
-    const inn = state.stays.filter((s) => s.check_in === today && !s.arrived_at).length;
+    const out = state.stays.filter((s) => s.check_out === today && !stayBlocked(s)).length;
+    const inn = state.stays.filter((s) => s.check_in === today && !s.arrived_at && !stayBlocked(s)).length;
     html += `<div class="hcard" role="button" tabindex="0" onclick="state.aptView='stays';tab('apt')">
       <h3>Apartments</h3>
       <div class="hrow tapp hgo" role="button" tabindex="0" onclick="event.stopPropagation();state.aptView='stays';tab('apt')"><span>Occupied tonight</span><b>${occ}/${state.apartments.length}</b></div>
@@ -18919,7 +19074,7 @@ async function openLockSheet() {
       <button class="btn ghost" onclick="lockAsk('change')">${T("Change PIN", "Смени PIN")}</button><button class="btn ghost" onclick="lockAsk('off')">${T("Turn it off", "Исклучи го")}</button></div>
     <p class="muted" style="font-size:12.5px;margin:14px 0 8px">${T(`It also locks when it stays open and nobody touches it for ${Math.max(5, c.after)} minutes.`, `Се заклучува и кога стои отворена, а никој не ја допира ${Math.max(5, c.after)} минути.`)}</p>
     <p class="muted" style="font-size:12.5px;margin-bottom:8px">${T("Forgotten PIN: open it with your password. That needs a signal.", "Заборавен PIN: отвори со лозинката. За тоа треба сигнал.")}</p>
-    <p class="muted" style="font-size:12.5px">${T("Notifications still show on the phone's screen. The lock keeps other eyes out; it does not encrypt the phone, so keep the phone's own lock on too.", "Известувањата и понатаму се гледаат на екранот на телефонот. Ова чува од туѓи очи, но не го шифрира телефонот: нека има заклучување и самиот телефон.")}</p>`);
+    <p class="muted" style="font-size:12.5px">${T("Notifications and the widget still show on the phone's screen. The lock keeps other eyes out; it does not encrypt the phone, so keep the phone's own lock on too.", "Известувањата и виџетот и понатаму се гледаат на екранот на телефонот. Ова чува од туѓи очи, но не го шифрира телефонот: нека има заклучување и самиот телефон.")}</p>`);
 }
 function lockAfter(n) { const c = lockMine(); if (!c) return; c.after = n; lockSaved(c); }
 // the first four digits, then the same once more
