@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Placed four cells wide and two high; it can be stretched, or made two by two. The least height is what
-     two rows have when the phone is held sideways: home screens count with that one too.
+<!-- Placed as wide as the home screen and two rows high (on one of four columns the phone goes by minWidth,
+     which is all four); it can be stretched, or made two by two. The least height is what two rows have when
+     the phone is held sideways: home screens count with that one too.
      Every 30 minutes is the shortest Android allows. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="300dp" android:minHeight="110dp"
     android:minResizeWidth="120dp" android:minResizeHeight="110dp"
-    android:targetCellWidth="4" android:targetCellHeight="2"
+    android:targetCellWidth="5" android:targetCellHeight="2"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/w_medium"
