@@ -33,6 +33,14 @@ async function wait(want, secs = 25) {
   for (const end = Date.now() + secs * 1000 * SLOW; ; await sleep(700)) { const n = find(want); if (n || Date.now() > end) return n; }
 }
 const tap = (n) => sh(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`);
+// waits until it is there, and still is a moment later: a screen that has just changed can move once more
+async function press(want) {
+  for (let i = 0; i < 4; i++) {
+    const a = await wait(want), b = a && (await sleep(300), find(want));
+    if (b && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 4) return tap(b);
+  }
+  ok(false, `${want} can be tapped`);
+}
 function picture(name) { mkdirSync(PICS, { recursive: true }); writeFileSync(`${PICS}${api}-${name}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1e8 })); }
 
 let bad = 0;
@@ -89,9 +97,8 @@ const label = soft("shell", "dumpsys package mk.centrala.widget | grep -m1 versi
 ok(state.asked.some((x) => /^GET \/widget\?day=\d{4}-\d\d-\d\d&time=\d\d:\d\d&v=\d+$/.test(x)), `it told the server its day, time and version (${label})`, state.asked);
 
 async function opens(want, address) {
-  await home(); const n = find(want);
-  if (!ok(n, `${want} can be tapped`)) return;
-  tap(n); ok(await wait("opened https://app.example/" + address), `and opens ${address || "Centrala"} in the installed Centrala`);
+  await home(); await press(want);
+  ok(await wait("opened https://app.example/" + address), `and opens ${address || "Centrala"} in the installed Centrala`);
 }
 await opens("Видео надзор", "?job=00000000-0000-4000-8000-000000000011");
 picture("4-opened");
@@ -100,15 +107,15 @@ await opens("Нова задача", "?go=task");
 ok(/JOB #u0a\d+\/(11|14|25)\b[\s\S]*mk\.centrala\.widget/.test(sh("dumpsys jobscheduler mk.centrala.widget || true")), "and a refresh is planned for when the person is back");
 
 state.more.push("Нова од тестот");
-await home(); tap(find("Освежи"));
+await home(); await press("Освежи");
 ok(await wait("Нова од тестот"), "↻ brings a new task");
-state.signal = false; tap(find("Освежи"));
+state.signal = false; await press("Освежи");
 ok(await wait(/^нема сигнал( · \d\d:\d\d)?$/, 40), "with no signal it says so");
 ok(find(/^Освежен \d\d:\d\d, нема сигнал$/), "and from when the day on it is, also for people who do not see it");
 ok(find("Нова од тестот"), "the list is still there");
 picture("5-no-signal");
 state.signal = true;
-tap(find("Освежи"));
+await press("Освежи");
 ok(await wait(/^Освежен \d\d:\d\d$/, 30), "and it is right again when the signal is back");
 
 // made bigger with the finger: hold it, then pull its lower edge down
@@ -120,9 +127,9 @@ sh(`input swipe ${W / 2} ${low + Math.round(H * 0.009)} ${W / 2} ${low + Math.ro
 console.log(await wait("Задачи", 10) ? "✓ made bigger, it shows a number for tasks, jobs and guests" : "- this home screen did not let the test make it bigger");
 
 soft("shell", "cmd uimode night yes"); await sleep(2500); await home("Освежи"); picture("8-dark"); ok(find("Видео надзор"), "in the dark it is all there");
-soft("shell", "cmd uimode night no");
+soft("shell", "cmd uimode night no"); await sleep(2500);
 
-state.on = false; await home("Освежи"); tap(find("Освежи"));
+state.on = false; await home("Освежи"); await press("Освежи");
 ok(await wait("Исклучен од Централа"), "switched off in Centrala: the day is gone from the phone");
 picture("9-switched-off");
 state.on = true; connect(KEY, "mk"); ok(await wait("Поврзан ✓"), "connected again");
@@ -132,8 +139,8 @@ adb("install", "-r", app); ok(await home("Видео надзор"), "a newer ve
 adb("reboot"); await sleep(5000); execFileSync("timeout", ["300", "adb", "wait-for-device", "shell", 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done']); await sleep(15000); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82");
 ok(await home("Видео надзор"), "after a restart it is there again"); picture("10-after-restart");
 
-sh("am start -n mk.centrala.widget/.MainActivity"); tap(await wait("Прекини врска"));
-await sleep(1000); const sure = screen().filter((n) => /^прекини врска$/i.test(n.text)).pop(); tap(sure);
+sh("am start -n mk.centrala.widget/.MainActivity"); await press("Прекини врска");
+await sleep(1000); const leave = screen().filter((n) => /^прекини врска$/i.test(n.text)).pop(); if (ok(leave, "it asks before it disconnects")) tap(leave);
 ok(await wait("Сè уште не е поврзан"), "disconnected"); await sleep(1500); ok(state.asked.some((x) => x.startsWith("DELETE ")) && !state.on, "and the server is told"); ok(await home("Сè уште не е поврзан"), "the widget shows nothing more of the day");
 
 const crash = adb("logcat", "-d", "-b", "crash").split("\n").filter((l) => /mk\.centrala|AndroidRuntime/.test(l));
