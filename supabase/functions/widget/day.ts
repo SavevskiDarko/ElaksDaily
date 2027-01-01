@@ -22,7 +22,7 @@ export type Rows = {
   me: { user_id?: string; display_name?: string | null; role?: string; see_elaks?: boolean; see_apts?: boolean; hide_tabs?: string[] | null; hide_apts?: string[] | null } | null;
   tasks: Task[]; ticks: { task: string; on: string }[]; jobs: Job[]; stays: Stay[]; checkout: unknown;
 };
-// Settings → Widget → Whole-screen alarm, for this phone: which things ring, how many minutes before a job
+// Settings → Widget and alarm, for this phone: which things ring, how many minutes before a job
 // (0: not at all), and the quiet hours this phone has for its notifications
 export type Alarm = { on?: boolean; tasks?: boolean; jobs?: number; guests?: boolean; quiet?: { from: string; to: string } | null };
 // what only the alarm asks about a task or a job: is there a reminder, and whose is it

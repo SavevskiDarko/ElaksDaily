@@ -21,14 +21,15 @@ const skopje = () => {
 // Only about those this person's own day has already, so it says nothing they may not see.
 const RINGS_SINCE = 3;                     // the version of the app on the phone that can ring
 async function alarmAsks(admin: any, rows: Rows, day: string): Promise<Asked> {
-  const look = async (table: string, columns: string, ids: string[]) => {
-    if (!ids.length) return [];
-    const { data, error } = await admin.from(table).select(columns).in("id", ids);
-    if (error) throw new Error(`${table}: ${error.message}`);      // not "nothing rings": the phone keeps the times it has
+  const ids = askFor(rows, day), got = async (q: any) => {
+    const { data, error } = await q;
+    if (error) throw new Error(error.message);                     // not "nothing rings": the phone keeps the times it has
     return data;
   };
-  const ids = askFor(rows, day);
-  const [tasks, jobs] = await Promise.all([look("tasks", "id, remind, remind_before, assigned_to, owner_uid", ids.tasks), look("jobs", "id, assigned_to", ids.jobs)]);
+  const [tasks, jobs] = await Promise.all([
+    ids.tasks.length ? got(admin.from("tasks").select("id, remind, remind_before, assigned_to, owner_uid").in("id", ids.tasks)) : [],
+    ids.jobs.length ? got(admin.from("jobs").select("id, assigned_to").in("id", ids.jobs)) : [],
+  ]);
   return { tasks, jobs };
 }
 
