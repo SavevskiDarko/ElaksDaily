@@ -35,7 +35,13 @@ javac -nowarn --release 11 -classpath "$JAR" -d $W/cls centrala/Main.java
 "$TOOLS/zipalign" -f 4 $W/c.apk $W/centrala.apk
 # a key for this one test
 keytool -genkeypair -keystore /tmp/test.p12 -storetype PKCS12 -storepass testtest -alias t -keyalg EC -groupname secp256r1 -validity 30 -dname "CN=test" 2>/dev/null
-for a in ../build/centrala-widget.apk $W/centrala.apk; do "$TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:testtest "$a"; done
+# the version that is on people's phones now: as the last signed one was, built for this test
+OLD=; LAST=$(git log -1 --format=%H -- ../../centrala-widget.apk)
+if [ -n "$LAST" ]; then
+  rm -rf /tmp/old && git -C ../.. archive "$LAST" android index.html --prefix=old/ | tar -x -C /tmp
+  TEST=1 SERVER=http://10.0.2.2:8787/widget /tmp/old/android/build.sh && OLD=/tmp/old/android/build/centrala-widget.apk
+fi
+for a in ../build/centrala-widget.apk $W/centrala.apk $OLD; do "$TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:testtest "$a"; done
 echo "::endgroup::"
 
 echo "Waiting for the phone to start"
@@ -44,4 +50,4 @@ for i in $(seq 1 "${WAIT:-200}"); do
   if ! kill -0 $PHONE 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
   sleep 2
 done
-node phone.mjs "$API" ../build/centrala-widget.apk $W/centrala.apk
+node phone.mjs "$API" ../build/centrala-widget.apk $W/centrala.apk $OLD

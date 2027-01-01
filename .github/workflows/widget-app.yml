@@ -32,6 +32,8 @@ jobs:
           - { name: "15", api: 35, kind: google_apis }
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # the version that is on people's phones now is built too, to try the update
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

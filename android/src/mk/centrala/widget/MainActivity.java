@@ -6,10 +6,16 @@ import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,6 +29,7 @@ public class MainActivity extends Activity {
   private String waiting = "";                   // a key handed over that could not be tried yet
   private String state, sub;                     // what a step has just said; null: say how things are
   private boolean busy;
+  private int asked = -1;                        // how many widgets there were when the phone was asked to add one
 
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
@@ -44,10 +51,10 @@ public class MainActivity extends Activity {
 
   private String t(String en, String mk) { return Say.t(this, en, mk); }
 
-  // centrala-widget://connect?k=<key>&l=<language>
+  // centrala-widget://connect?k=<key>&l=<language>; centrala-widget://show only opens the page
   private void take(Intent i) {
     Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
-    if (u == null || !"centrala-widget".equals(u.getScheme()) || u.isOpaque()) return;
+    if (u == null || !"centrala-widget".equals(u.getScheme()) || !"connect".equals(u.getHost())) return;
     String k = u.getQueryParameter("k");
     Store.lang(this, u.getQueryParameter("l"));
     if (k == null || !k.matches("[A-Za-z0-9_-]{43}")) { say(t("This link is not complete", "Оваа врска не е целосна"), again()); return; }
@@ -106,13 +113,13 @@ public class MainActivity extends Activity {
   private void show() {
     boolean has = !Store.key(this).isEmpty(), off = Store.how(this) == Net.OFF, on = has && !off;
     AppWidgetManager m = getSystemService(AppWidgetManager.class);
-    boolean placed = CentralaWidget.ids(this).length > 0;
+    int placed = CentralaWidget.placed(this);
     String a = state, s = sub, hint = "";
     if (a == null) {
       if (on) {
         LocalDateTime at = LocalDateTime.ofInstant(Instant.ofEpochMilli(Store.at(this)), ZoneId.systemDefault());
         a = t("Connected ✓", "Поврзан ✓");
-        s = (placed ? t("The widget is on your home screen. ", "Виџетот е на почетниот екран. ") : "")
+        s = (placed > 0 ? t("The widget is on your home screen. ", "Виџетот е на почетниот екран. ") : "")
             + t("Refreshed ", "Освежен ") + (at.toLocalDate().equals(LocalDate.now()) ? t("today at ", "денес во ") : Render.day(this, at.toLocalDate()) + ", ") + Render.clock(at) + ".";
       } else {
         a = off ? t("Switched off in Centrala", "Исклучен од Централа") : t("Not connected yet", "Сè уште не е поврзан");
@@ -120,14 +127,21 @@ public class MainActivity extends Activity {
       }
     }
     boolean retry = !waiting.isEmpty() && !busy, calm = on && !busy && !retry, add = calm && state == null, can = m.isRequestPinAppWidgetSupported();
-    if (add) hint = (can ? t("Or hold a finger on an empty spot of the home screen → Widgets → Centrala.", "Или држи прст на празно место на почетниот екран → Виџети → Centrala.")
-        : t("Hold a finger on an empty spot of the home screen → Widgets → Centrala.", "Држи прст на празно место на почетниот екран → Виџети → Centrala."))
-        + " " + t("Hold the widget itself to make it smaller or bigger.", "Држи прст на самиот виџет за да го намалиш или зголемиш.");
+    // not every phone can be asked to add it, and some do not answer
+    if (add && !can) hint = t("Hold a finger on an empty spot of the home screen → Widgets → Centrala.", "Држи прст на празно место на почетниот екран → Виџети → Centrala.");
+    else if (add && asked == placed) hint = t("Or by hand: hold a finger on an empty spot of the home screen → Widgets → Centrala.", "Или рачно: држи прст на празно место на почетниот екран → Виџети → Centrala.");
     text(R.id.title, t("Centrala widget", "Виџет за Централа"));
     text(R.id.state, a);
     text(R.id.sub, s);
+    button(R.id.main, retry ? t("Try again", "Обиди се пак") : "", (v) -> connect());
+    text(R.id.pick, !add || !can ? "" : placed > 0 ? t("Add one more", "Додај уште еден") : t("Add the widget", "Додај го виџетот"));
+    findViewById(R.id.sizes).setVisibility(add && can ? View.VISIBLE : View.GONE);
+    if (add && can) {
+      size(R.id.small, Size.SMALL, t("Small", "Мал"), placed);
+      size(R.id.medium, Size.MEDIUM, t("Medium", "Среден"), placed);
+      size(R.id.big, Size.BIG, t("Big", "Голем"), placed);
+    }
     text(R.id.hint, hint);
-    button(R.id.main, retry ? t("Try again", "Обиди се пак") : add && can ? placed ? t("Add one more", "Додај уште еден") : t("Add the widget", "Додај го виџетот") : "", (v) -> { if (retry) connect(); else add(); });
     button(R.id.again, calm ? t("Refresh now", "Освежи сега") : "", (v) -> refresh());
     button(R.id.centrala, Store.app(this).isEmpty() || busy ? "" : t("Open Centrala", "Отвори ја Централа"), (v) -> OpenActivity.centrala(this, has && !off ? "" : "?go=widget"));
     button(R.id.leave, has && !busy && !retry ? t("Disconnect", "Прекини врска") : "", (v) -> leave());
@@ -135,11 +149,37 @@ public class MainActivity extends Activity {
   private void text(int id, String s) { TextView v = findViewById(id); v.setText(s); v.setVisibility(s == null || s.isEmpty() ? View.GONE : View.VISIBLE); }
   private void button(int id, String s, View.OnClickListener l) { Button b = findViewById(id); b.setText(s); b.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE); b.setOnClickListener(l); }
 
-  // the phone asks with its own window where the widget goes
-  private void add() {
-    Bundle x = new Bundle();
-    x.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, new Render(this, false).size(276, 190));
-    getSystemService(AppWidgetManager.class).requestPinAppWidget(new ComponentName(this, CentralaWidget.class), x, CentralaWidget.again(this));
+  // one of the three to choose from, and what happens when it is tapped: the phone asks with its own window
+  private void size(int id, Size s, String name, int placed) {
+    Button b = findViewById(id);
+    Configuration c = getResources().getConfiguration();
+    b.setText(name);
+    b.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15 * Math.max(1, Math.min(c.fontScale, 1.3f)));     // three beside each other: no room for more
+    float by = Math.max(0.1f, Math.min(0.25f, ((c.screenWidthDp - 48 - 16) / 3f - 12) / Size.BIG.w));       // as big as a tile has room for
+    b.setCompoundDrawablesWithIntrinsicBounds(null, new BitmapDrawable(getResources(), small(s, by)), null, null);
+    b.setOnClickListener((v) -> {
+      Bundle x = new Bundle();
+      x.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, new Render(this, false).size(Math.min(s.w, 276), s.h));
+      getSystemService(AppWidgetManager.class).requestPinAppWidget(new ComponentName(this, s.widget), x, CentralaWidget.again(this));
+      asked = placed;
+      v.postDelayed(this::show, 1500);
+    });
+  }
+  // the day as this size shows it, made small; all three on one scale, each in the middle of as much room as the big one needs
+  private Bitmap small(Size s, float by) {
+    float k = getResources().getDisplayMetrics().density;
+    int w = Math.round(s.w * k), h = Math.round(s.h * k);
+    FrameLayout in = new FrameLayout(this);
+    in.addView(new Render(this, false).size(s.w, s.h).apply(this, in), new FrameLayout.LayoutParams(-1, -1));
+    in.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+    in.layout(0, 0, w, h);
+    Bitmap b = Bitmap.createBitmap(Math.round(Size.BIG.w * k * by), Math.round(Size.BIG.h * k * by), Bitmap.Config.ARGB_8888);
+    b.setDensity(getResources().getDisplayMetrics().densityDpi);
+    Canvas on = new Canvas(b);
+    on.translate((b.getWidth() - w * by) / 2, (b.getHeight() - h * by) / 2);
+    on.scale(by, by);
+    in.draw(on);
+    return b;
   }
   private void refresh() {
     busy = true;

@@ -1882,7 +1882,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270101-015617";
+const BUILD = "20270101-102521";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2771,6 +2771,11 @@ async function noteGo(at) {
 
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
+  { build: "20270101-102521", en: [
+    "The Android widget comes in three sizes: small, medium and big. Settings → Widget → Update, open it after installing, and tap the size you want. A widget you already have stays where it is.",
+  ], mk: [
+    "Виџетот за Android има три големини: мал, среден и голем. Поставки → Виџет → Ажурирај, отвори го по инсталирањето и допри ја големината што ја сакаш. Виџетот што веќе го имаш останува на своето место.",
+  ] },
   { build: "20270101-012712", en: [
     "A widget for the home screen of an Android phone: today's tasks, jobs and guests, and how many are late. Tap a line and it opens here; tap the microphone and say a new task. Settings → Widget.",
     "Skip this day takes a repeating task off today's list at once, and you can undo it.",
@@ -12126,6 +12131,9 @@ const WK = "centrala_widget";                // this phone's key: which row it i
 const wkMine = () => { try { const w = JSON.parse(localStorage.getItem(WK) || "null"); return w && w.uid === state.uid ? w : null; } catch { return null; } };
 const wkSave = (w) => { try { if (w) localStorage.setItem(WK, JSON.stringify(w)); else localStorage.removeItem(WK); } catch { /* then it is not marked as this phone */ } };
 const onAndroid = () => /Android/i.test(navigator.userAgent);
+const wkHome = () => location.origin + location.pathname.replace(/index\.html$/, "");
+// opens the widget app; with no such app on the phone, comes back here and says so
+const wkLink = (what) => `intent://${what}#Intent;scheme=centrala-widget;package=mk.centrala.widget;S.browser_fallback_url=${encodeURIComponent(wkHome() + "?go=widget:none")};end`;
 let wk = null;                               // the page while it is open: { rows, app, missing, link, err }
 
 // missing: sent back from a tap on Connect, as the phone has no widget app yet
@@ -12152,7 +12160,7 @@ async function loadWidget() {
 function drawWidget() {
   const el = $("wk");
   if (!el || !wk) return;
-  const me = wkMine(), { rows, app, err } = wk, old = (r) => app && r.version && r.version < app.version;
+  const me = wkMine(), { rows, app, err } = wk, here = me && rows.find((r) => r.id === me.id), old = (r) => app && r.version && r.version < app.version;
   const get = (label, cls = "") => `<a class="btn sm ${cls}" href="./centrala-widget.apk" download="centrala-widget.apk">${label}</a>`;
   const step = (n, title, sub, act = "") => `<div class="card row" style="justify-content:space-between;gap:12px"><div style="min-width:0"><b>${n}. ${title}</b>
     <div class="muted" style="font-size:13px">${sub}</div></div>${act}</div>`;
@@ -12190,8 +12198,9 @@ function drawWidget() {
         + step(2, T("Connect it", "Поврзи ја"), T("The widget app opens by itself, already connected to you.", "Апликацијата се отвора сама, веќе поврзана со тебе."),
           `<button class="btn sm ${me ? "ghost" : "amber"}" onclick="widgetConnect()">${T("Connect", "Поврзи")}</button>`)
         + (wk.link ? `<div class="card row" style="justify-content:space-between;gap:12px"><span style="min-width:0">${T("It did not open?", "Не се отвори?")}</span><a class="btn sm" href="${esc(wk.link)}">${T("Open it", "Отвори ја")}</a></div>` : "")
-        + step(3, T("Put it on the home screen", "Стави го на почетниот екран"), T("Tap “Add the widget” in the widget app. Or hold a finger on an empty spot of the home screen → Widgets → Centrala.",
-          "Допри „Додај го виџетот“ во апликацијата. Или држи прст на празно место на почетниот екран → Виџети → Centrala."));
+        + step(3, T("Put it on the home screen", "Стави го на почетниот екран"), T("Choose small, medium or big in the widget app. Or hold a finger on an empty spot of the home screen → Widgets → Centrala.",
+          "Избери мал, среден или голем во апликацијата. Или држи прст на празно место на почетниот екран → Виџети → Centrala."),
+          here && here.version >= 2 ? `<a class="btn sm ghost" href="${esc(wkLink("show"))}">${T("Choose", "Избери")}</a>` : "");
     }
   }
   el.innerHTML = h;
@@ -12207,14 +12216,13 @@ async function widgetConnect() {
     let phone = "";
     try { phone = (await within(800, navigator.userAgentData.getHighEntropyValues(["model"]), {})).model || ""; } catch { /* not told */ }
     const row = { key_hash: [...hash].map((b) => b.toString(16).padStart(2, "0")).join(""), phone: phone.slice(0, 40) || "Android",
-      app_url: location.origin + location.pathname.replace(/index\.html$/, ""), prefs: { lang, names: !was || (was.prefs || {}).names !== false } };
+      app_url: wkHome(), prefs: { lang, names: !was || (was.prefs || {}).names !== false } };
     let got;
     try { got = await dbq(db.from("widget_keys").insert(row).select().single(), T("Not connected", "Не е поврзано")); } catch { return; }
     if (was) await db.from("widget_keys").delete().eq("id", was.id);      // one key for one phone
     wkSave({ id: got.id, uid: state.uid, lang });
     if (!wk) return;
-    // opens the widget app and hands it the key; with no such app on the phone, comes back here and says so
-    wk.link = `intent://connect?k=${key}&l=${lang}#Intent;scheme=centrala-widget;package=mk.centrala.widget;S.browser_fallback_url=${encodeURIComponent(row.app_url + "?go=widget:none")};end`;
+    wk.link = wkLink(`connect?k=${key}&l=${lang}`);
     wk.rows = wk.rows.filter((r) => !was || r.id !== was.id).concat(got); wk.missing = false;
     drawWidget(); renderSettings();
     location.href = wk.link;

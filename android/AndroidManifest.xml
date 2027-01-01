@@ -32,16 +32,32 @@
         <category android:name="android.intent.category.DEFAULT"/>
         <category android:name="android.intent.category.BROWSABLE"/>
         <data android:scheme="centrala-widget" android:host="connect"/>
+        <!-- and its step 3 opens the three sizes -->
+        <data android:scheme="centrala-widget" android:host="show"/>
       </intent-filter>
     </activity>
     <!-- every tap on the widget goes through here: opens Centrala, and plans the next refreshes -->
     <activity android:name=".OpenActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
         android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"/>
-    <receiver android:name=".CentralaWidget" android:exported="false" android:label="@string/widget">
+    <!-- the same widget in three sizes, each of them in the phone's list. CentralaWidget was the only one
+         once: it keeps its name, or it would go from the home screens it is on -->
+    <receiver android:name=".SmallWidget" android:exported="false" android:label="@string/small">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_small"/>
+    </receiver>
+    <receiver android:name=".CentralaWidget" android:exported="false" android:label="@string/medium">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
+    </receiver>
+    <receiver android:name=".BigWidget" android:exported="false" android:label="@string/big">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_big"/>
     </receiver>
     <service android:name=".RefreshJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
   </application>

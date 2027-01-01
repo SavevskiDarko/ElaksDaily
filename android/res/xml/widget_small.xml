@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The small one: two by two. For the rest see widget.xml. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="120dp" android:minHeight="110dp"
+    android:minResizeWidth="120dp" android:minResizeHeight="110dp"
+    android:targetCellWidth="2" android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/w_small"
+    android:previewLayout="@layout/preview_small"
+    android:previewImage="@drawable/preview_small_image"
+    android:description="@string/about_small"
+    android:widgetCategory="home_screen"/>

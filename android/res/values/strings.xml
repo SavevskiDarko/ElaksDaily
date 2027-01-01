@@ -3,16 +3,29 @@
      app and the widget say is in Say.java, in the language Centrala has on this phone. -->
 <resources>
   <string name="app">Centrala widget</string>
-  <string name="widget">Centrala</string>
-  <string name="about">Today\'s tasks, jobs and guests</string>
+  <string name="small">Small</string>
+  <string name="medium">Medium</string>
+  <string name="big">Big</string>
+  <string name="about_small">How much there is today</string>
+  <string name="about_medium">What is next today: tasks, jobs and guests</string>
+  <string name="about_big">The whole day: tasks, jobs and guests</string>
   <string name="p_day">Mon 4 Jan</string>
+  <string name="p_day_long">Monday 4 Jan</string>
   <string name="p_today">today</string>
   <string name="p_late">1 late</string>
+  <string name="p_tasks">Tasks</string>
+  <string name="p_jobs">Jobs</string>
+  <string name="p_guests">Guests</string>
   <string name="p_a1">Cameras, house</string>
   <string name="p_s1">Job · Elaks</string>
   <string name="p_a2">Replace alarm battery</string>
   <string name="p_s2">Task · Work</string>
   <string name="p_a3">Apartment 1</string>
   <string name="p_s3">Guest leaves</string>
-  <string name="p_more">+ 2 more</string>
+  <string name="p_a4">Alarm, shop</string>
+  <string name="p_s4">Job · Elaks</string>
+  <string name="p_a5">Call the supplier</string>
+  <string name="p_s5">Task · Work</string>
+  <string name="p_more">+ 3 more</string>
+  <string name="p_more_big">+ 1 more</string>
 </resources>

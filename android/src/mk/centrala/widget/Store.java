@@ -15,6 +15,8 @@ final class Store {
   static long at(Context c) { return all(c).getLong("at", 0); }
   /** how the last try went, as Net says it */
   static int how(Context c) { return all(c).getInt("how", Net.OK); }
+  /** answered less than a minute ago, and all was well */
+  static boolean fresh(Context c) { return how(c) == Net.OK && Math.abs(System.currentTimeMillis() - at(c)) < 60_000; }
   static JSONObject answer(Context c) {
     try { return new JSONObject(all(c).getString("answer", "")); } catch (JSONException e) { return null; }
   }

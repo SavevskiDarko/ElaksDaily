@@ -87,7 +87,7 @@ final class Render {
     v.setOnClickPendingIntent(R.id.add, open("?go=task"));
     v.setContentDescription(R.id.mic, t("New task by voice", "Нова задача со глас"));
     v.setContentDescription(R.id.add, t("New task", "Нова задача"));
-    v.setViewVisibility(R.id.mic, on() ? View.VISIBLE : View.GONE);
+    v.setViewVisibility(R.id.mic, on() && !(small && w < 122) ? View.VISIBLE : View.GONE);      // very narrow: room for one button
     v.setViewVisibility(R.id.add, on() ? View.VISIBLE : View.GONE);
     if (large) head(v, w); else numbers(v, w, h, small, strip);
     if (!strip && !small) rows(v, w - 28 - (large ? 0 : 94 + 12), h - 14 - 4 - 34 - (large ? 42 + 10 + 6 + (day == null ? 0 : 58) : 0));
@@ -123,11 +123,12 @@ final class Render {
   private void numbers(RemoteViews v, int w, int h, boolean small, boolean strip) {
     JSONObject all = day == null ? null : day.optJSONObject("all");
     String n = all == null ? "–" : all.optString("n"), label = all == null ? "" : all.optString("label");
-    String late = all != null ? all.optString("late") : !small && !strip ? "" : !connected ? t("Tap to connect", "Допри за поврзување") : how == Net.OFF ? t("Switched off", "Исклучен") : t("Not refreshed", "Не е освежен");
+    String late = all != null ? all.optString("late") : !small && !strip ? "" : !connected ? (w < 120 ? t("Connect", "Поврзи") : t("Tap to connect", "Допри за поврзување")) : how == Net.OFF ? t("Switched off", "Исклучен") : t("Not refreshed", "Не е освежен");
     float ds = strip ? 12 : 13 * bit, ls = strip ? 13 : 14 * bit, ns = strip ? 24 : 38, room = small ? w - 28 : 94, beside = 0;
     if (strip) {
-      // the late ones stand beside the number here; a narrow one has room for one button
-      boolean narrow = w < 236, add = on() && (!narrow || all != null);
+      // the late ones stand beside the number here; a narrow one has room for one button, or for none
+      float least = wide(n, ns, true) + (late.isEmpty() ? 0 : 8 + wide(late.split(" ")[0], ls, true));
+      boolean narrow = w < 236, add = on() && (!narrow || all != null && least <= w - 28 - 42 - 10);
       if (narrow) v.setViewVisibility(R.id.mic, View.GONE);
       if (!add) v.setViewVisibility(R.id.add, View.GONE);
       if (all == null) n = "";
@@ -138,10 +139,13 @@ final class Render {
     if (strip && all != null && wide(n, ns, true) + beside > room) { late = late.split(" ")[0]; beside = 8 + wide(late, ls, true); }     // "12 late" becomes a red 12
     if (!strip) ns = Math.min(ns, (h - 28 - 42 - 1 - tall(ds, true) - tall(ls, true) * (late.isEmpty() ? 0 : wide(late, ls, true) > room ? 2 : 1)) / 1.2f);
     while (ns > 14 && wide(n, ns, true) + beside > room) ns--;
-    put(v, R.id.day, day == null ? day(c, now.toLocalDate()) : day.optString("dayShort"), ds);
+    String date = day == null ? day(c, now.toLocalDate()) : day.optString("dayShort");
+    put(v, R.id.day, date, ds);
+    v.setViewVisibility(R.id.day, strip && wide(date, ds, true) > room ? View.GONE : View.VISIBLE);      // the numbers matter more
     put(v, R.id.all_n, n, ns);
     put(v, R.id.all_l, label, ls);
     put(v, R.id.all_s, late, ls);
+    if (strip) v.setViewPadding(R.id.all_s, n.isEmpty() ? 0 : Math.round(8 * c.getResources().getDisplayMetrics().density), 0, 0, 0);
     v.setViewVisibility(R.id.all_n, n.isEmpty() ? View.GONE : View.VISIBLE);
     v.setViewVisibility(R.id.all_l, label.isEmpty() ? View.GONE : View.VISIBLE);
     v.setViewVisibility(R.id.all_s, late.isEmpty() ? View.GONE : View.VISIBLE);
