@@ -70,14 +70,17 @@ picture("1-connected");
 const add = find("Додај го виџетот");
 if (ok(add, "it offers to add the widget")) {
   tap(add);
-  const yes = await wait(/^add (automatically|to home screen)$/i);
+  const sure = /^add (automatically|to home screen)$/i;
+  await wait(sure); await sleep(500);
+  // the window can have the same words as its title: the button is the last one
+  const yes = screen().filter((n) => has(n.text, sure)).pop();
   picture("2-adding");
   if (ok(yes, "the phone asks where it goes")) tap(yes);
 }
 await sleep(2500);
 let w = await home();
-ok(w, "the widget is on the home screen");
 picture("3-home");
+if (!ok(w, "the widget is on the home screen")) process.exit(1);
 let s = screen();
 // on a narrow one the time stands before the second line: „09:00 · Маркет Сонце, Центар“
 for (const t of ["4", "1 доцни", "09:00", "Видео надзор", "Маркет Сонце, Центар", "10:00", "Замени батерија"]) ok(find(new RegExp(`(^| · )${t}($| · )`), s), `it shows „${t}“`);
@@ -113,9 +116,8 @@ w = await home("Освежи"); s = screen();
 const low = Math.max(...s.filter((n) => has(n.desc, "Освежи")).map((n) => n.box[3]));
 const [W, H] = size(), hold = Math.round(w.x - W * 0.28);
 sh(`input swipe ${hold} ${Math.round(w.y)} ${hold} ${Math.round(w.y)} 1400`); await sleep(1200); picture("6-held");
-sh(`input swipe ${W / 2} ${low + Math.round(H * 0.009)} ${W / 2} ${low + Math.round(H * 0.28)} 900`); await sleep(1500); sh(`input tap ${Math.round(W * 0.02)} ${Math.round(H * 0.09)}`); await sleep(1500);
+sh(`input swipe ${W / 2} ${low + Math.round(H * 0.009)} ${W / 2} ${low + Math.round(H * 0.28)} 900`); await sleep(1500); picture("7-bigger"); sh("input keyevent KEYCODE_BACK"); await sleep(1500);
 console.log(await wait("Задачи", 10) ? "✓ made bigger, it shows a number for tasks, jobs and guests" : "- this home screen did not let the test make it bigger");
-picture("7-bigger");
 
 soft("shell", "cmd uimode night yes"); await sleep(2500); await home("Освежи"); picture("8-dark"); ok(find("Видео надзор"), "in the dark it is all there");
 soft("shell", "cmd uimode night no");
