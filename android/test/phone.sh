@@ -9,12 +9,17 @@ SDK=$ANDROID_HOME/cmdline-tools/latest/bin
 TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 JAR=$ANDROID_HOME/platforms/android-35/android.jar
 export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
+# one tool makes the phone and another starts it: both have to look in the same place
+export ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd
+mkdir -p "$ANDROID_AVD_HOME"
 
 echo "::group::The phone: Android API $API ($KIND)"
 yes 2>/dev/null | "$SDK/sdkmanager" --licenses >/dev/null || true
 "$SDK/sdkmanager" --install emulator platform-tools "platforms;android-35" "platforms;android-26" "$IMAGE" | grep -v '%' || true
 echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_4 --force
-emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 3072 > /tmp/emulator.log 2>&1 &
+emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 3072 ${ACCEL:-} > /tmp/emulator.log 2>&1 &
+PHONE=$!
+trap 'kill $PHONE 2>/dev/null || true' EXIT
 echo "::endgroup::"
 
 echo "::group::The apps"
@@ -33,5 +38,10 @@ keytool -genkeypair -keystore /tmp/test.p12 -storetype PKCS12 -storepass testtes
 for a in ../build/centrala-widget.apk $W/centrala.apk; do "$TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:testtest "$a"; done
 echo "::endgroup::"
 
-timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+echo "Waiting for the phone to start"
+for i in $(seq 1 "${WAIT:-200}"); do
+  [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+  if ! kill -0 $PHONE 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
+  sleep 2
+done
 node phone.mjs "$API" ../build/centrala-widget.apk $W/centrala.apk

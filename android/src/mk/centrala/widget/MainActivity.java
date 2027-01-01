@@ -59,7 +59,11 @@ public class MainActivity extends Activity {
       // A link can come from anywhere. Before this phone shows another person's day, it asks - unless the old key is at an end.
       Net was = r.how != Net.OK || old.isEmpty() || old.equals(key) ? null : Net.ask(old);
       boolean other = was != null && was.how == Net.OK && !who(parse(was.body)).equals(who(parse(r.body)));
-      runOnUiThread(() -> { busy = false; if (!isDestroyed()) answered(key, r, other); });
+      runOnUiThread(() -> {
+        busy = false;
+        if (isDestroyed()) return;
+        if (key.equals(waiting)) answered(key, r, other); else connect();      // Connect was tapped again meanwhile: that key counts
+      });
     }).start();
   }
   private void answered(String key, Net r, boolean other) {
@@ -108,7 +112,7 @@ public class MainActivity extends Activity {
         s = t("Open Centrala on this phone, then Settings → Widget → Connect.", "Отвори ја Централа на телефонов, па Поставки → Виџет → Поврзи.");
       }
     }
-    boolean retry = !waiting.isEmpty() && !busy, add = on && state == null, can = m.isRequestPinAppWidgetSupported();
+    boolean retry = !waiting.isEmpty() && !busy, calm = on && !busy && !retry, add = calm && state == null, can = m.isRequestPinAppWidgetSupported();
     if (add) hint = (can ? t("Or hold a finger on an empty spot of the home screen → Widgets → Centrala.", "Или држи прст на празно место на почетниот екран → Виџети → Centrala.")
         : t("Hold a finger on an empty spot of the home screen → Widgets → Centrala.", "Држи прст на празно место на почетниот екран → Виџети → Centrala."))
         + " " + t("Hold the widget itself to make it smaller or bigger.", "Држи прст на самиот виџет за да го намалиш или зголемиш.");
@@ -117,7 +121,7 @@ public class MainActivity extends Activity {
     text(R.id.sub, s);
     text(R.id.hint, hint);
     button(R.id.main, retry ? t("Try again", "Обиди се пак") : add && can ? placed ? t("Add one more", "Додај уште еден") : t("Add the widget", "Додај го виџетот") : "", (v) -> { if (retry) connect(); else add(); });
-    button(R.id.again, add ? t("Refresh now", "Освежи сега") : "", (v) -> refresh());
+    button(R.id.again, calm ? t("Refresh now", "Освежи сега") : "", (v) -> refresh());
     button(R.id.centrala, Store.app(this).isEmpty() || busy ? "" : t("Open Centrala", "Отвори ја Централа"), (v) -> OpenActivity.centrala(this, has && !off ? "" : "?go=widget"));
     button(R.id.leave, has && !busy && !retry ? t("Disconnect", "Прекини врска") : "", (v) -> leave());
   }
