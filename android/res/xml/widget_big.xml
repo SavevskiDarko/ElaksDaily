@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The big one: as wide as the home screen and four rows high. Its least height is what four rows have when
+     the phone is held sideways. For the rest see widget.xml. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="300dp" android:minHeight="230dp"
+    android:minResizeWidth="120dp" android:minResizeHeight="110dp"
+    android:targetCellWidth="5" android:targetCellHeight="4"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/w_large"
+    android:previewLayout="@layout/preview_big"
+    android:previewImage="@drawable/preview_big_image"
+    android:description="@string/about_big"
+    android:widgetCategory="home_screen"/>

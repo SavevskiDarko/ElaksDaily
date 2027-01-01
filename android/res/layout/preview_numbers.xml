@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- part of the samples: the day, how much is on, how much is late, and the two buttons -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:text="@string/p_day" android:textSize="13sp" android:textStyle="bold" android:textColor="@color/muted"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:baselineAligned="true">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:text="5" android:textSize="38sp" android:textStyle="bold" android:textColor="@color/ink"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp" android:text="@string/p_today" android:textSize="14sp" android:textColor="@color/muted"/>
+  </LinearLayout>
+  <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:text="@string/p_late" android:textSize="14sp" android:textStyle="bold" android:textColor="@color/danger"/>
+  <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+    <ImageView android:layout_width="42dp" android:layout_height="42dp" android:background="@drawable/round" android:padding="10dp" android:src="@drawable/ic_mic"/>
+    <ImageView android:layout_width="42dp" android:layout_height="42dp" android:layout_marginStart="10dp" android:background="@drawable/round_amber" android:padding="10dp" android:src="@drawable/ic_add"/>
+  </LinearLayout>
+</LinearLayout>

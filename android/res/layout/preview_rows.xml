@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- part of the samples: the first three lines of the day -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:layout_width="39dp" android:layout_height="wrap_content" android:maxLines="1" android:text="09:00" android:textSize="13sp" android:textColor="@color/muted"/>
+    <ImageView android:layout_width="4dp" android:layout_height="28dp" android:src="@drawable/bar_elaks" android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="9dp" android:orientation="vertical">
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_a1" android:textSize="14sp" android:textColor="@color/ink"/>
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_s1" android:textSize="12sp" android:textColor="@color/muted"/>
+    </LinearLayout>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:layout_width="39dp" android:layout_height="wrap_content" android:maxLines="1" android:text="10:00" android:textSize="13sp" android:textColor="@color/muted"/>
+    <ImageView android:layout_width="4dp" android:layout_height="28dp" android:src="@drawable/bar_work" android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="9dp" android:orientation="vertical">
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_a2" android:textSize="14sp" android:textColor="@color/ink"/>
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_s2" android:textSize="12sp" android:textColor="@color/muted"/>
+    </LinearLayout>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+    <TextView android:layout_width="39dp" android:layout_height="wrap_content" android:maxLines="1" android:text="11:00" android:textSize="13sp" android:textColor="@color/muted"/>
+    <ImageView android:layout_width="4dp" android:layout_height="28dp" android:src="@drawable/bar_apts" android:importantForAccessibility="no"/>
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="9dp" android:orientation="vertical">
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_a3" android:textSize="14sp" android:textColor="@color/ink"/>
+      <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_s3" android:textSize="12sp" android:textColor="@color/muted"/>
+    </LinearLayout>
+  </LinearLayout>
+</LinearLayout>

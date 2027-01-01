@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { KEY, PAGE, start, state } from "./server.mjs";
 
-const [api, app, centrala] = process.argv.slice(2), PICS = new URL("../build/pictures/", import.meta.url).pathname;
+const [api, app, centrala, old] = process.argv.slice(2), PICS = new URL("../build/pictures/", import.meta.url).pathname;
 const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 1e8 }), sh = (c) => adb("shell", c);
 // for what may fail without harm: a setting this Android does not know, a log that cannot be emptied
 const soft = (...a) => { try { return adb(...a); } catch { return ""; } };
@@ -58,6 +58,24 @@ async function home(want = "денес") {
   for (let i = 0; i < 3; i++) { const n = await wait(want, 4); if (n) return n; sh(`input swipe ${Math.round(W * 85)} ${Math.round(H * 48)} ${Math.round(W * 12)} ${Math.round(H * 48)} 250`); await sleep(1000); }
   return null;
 }
+// everything inside one of the widgets, wherever on the home screen it is. Its name is what the phone calls it
+async function widget(name) {
+  const n = await home(name), s = n ? screen() : [], box = n && (find(name, s) || n).box;
+  return n && { box, in: s.filter((x) => x.x > box[0] && x.x < box[2] && x.y > box[1] && x.y < box[3]) };
+}
+// adds one from the app's page, and says yes where the phone asks
+async function put(tile, name, pic) {
+  sh("am start -n mk.centrala.widget/.MainActivity");
+  const n = await wait(tile), sure = /^add (automatically|to home screen)$/i;
+  if (!ok(n, `„${tile}“ can be chosen`)) return null;
+  tap(n); await wait(sure); await sleep(700);
+  // the window can have the same words as its title: the button is the last one
+  const s = screen(), yes = s.filter((n) => has(n.text, sure)).pop(), big = (s.find((n) => /^\d\s*×\s*\d$/.test(n.text)) || {}).text;
+  if (pic) picture(pic);
+  if (!ok(yes, `the phone asks where „${name}“ goes` + (big ? `, and calls it ${big}` : ""))) return null;
+  tap(yes); await sleep(2500);
+  return big || "";
+}
 const connect = (k, l) => sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'centrala-widget://connect?k=${k}&l=${l}'`);
 
 await start(8787, "mk");
@@ -86,6 +104,20 @@ if (soft("shell", "pm path " + CHROME).includes("package:")) {
   sh("pm clear mk.centrala.widget"); await open(); await press("Отвори ја"); await say(await wait("Поврзан ✓", 40), "Chrome: so does the link for a second try");
   sh("pm clear mk.centrala.widget");
 }
+// The version people have on their phones now: its widget has to live through the update
+if (old) {
+  soft("uninstall", "mk.centrala.widget"); adb("install", old);
+  for (let i = 0; i < 12; i++) { connect(KEY, "mk"); if ((await wait(/^(Поврзан ✓|Нема сигнал)$/))?.text === "Поврзан ✓") break; await sleep(3000); }      // perhaps no network yet
+  const now = () => sh("dumpsys package mk.centrala.widget").match(/versionCode=(\d+)/)?.[1], was = now();
+  await put(find("Среден") ? "Среден" : "Додај го виџетот", "the widget of version " + was);
+  if (ok(await home("Видео надзор"), `version ${was}: the widget is on the home screen`)) {
+    adb("install", "-r", app); await sleep(3000); state.asked.length = 0;
+    ok(await home("Видео надзор"), `updated to version ${now()}: the widget is still where it was`);
+    await press("Освежи"); await sleep(3000);
+    ok(state.asked.some((x) => x.endsWith("&v=" + now())), "and it is the new version that refreshes it", state.asked); picture("0-updated");
+  }
+  adb("uninstall", "mk.centrala.widget"); await sleep(1500);
+}
 adb("install", "-r", app); adb("install", "-r", centrala); soft("logcat", "-c"); soft("logcat", "-b", "crash", "-c");
 
 sh("am start -n mk.centrala.widget/.MainActivity");
@@ -97,18 +129,9 @@ ok(await wait("Оваа врска повеќе не важи"), "a link that no
 connect(KEY, "mk"); soft("shell", "settings put system accelerometer_rotation 0; settings put system user_rotation 1");
 ok(await wait("Поврзан ✓"), "the link from Centrala connects it, in the language of Centrala, also when the phone is turned meanwhile");
 soft("shell", "settings put system user_rotation 0"); await sleep(1500);
-const add = await wait("Додај го виџетот");
+ok(await wait("Додај го виџетот") && find("Мал") && find("Среден") && find("Голем"), "it offers the widget in three sizes");
 picture("1-connected");
-if (ok(add, "it offers to add the widget")) {
-  tap(add);
-  const sure = /^add (automatically|to home screen)$/i;
-  await wait(sure); await sleep(500);
-  // the window can have the same words as its title: the button is the last one
-  const yes = screen().filter((n) => has(n.text, sure)).pop();
-  picture("2-adding");
-  if (ok(yes, "the phone asks where it goes")) tap(yes);
-}
-await sleep(2500);
+const medium = await put("Среден", "Medium", "2-adding");
 let w = await home();
 picture("3-home");
 if (!ok(w, "the widget is on the home screen")) process.exit(1);
@@ -148,6 +171,34 @@ const [W, H] = size(), hold = Math.round(w.x - W * 0.28);
 sh(`input swipe ${hold} ${Math.round(w.y)} ${hold} ${Math.round(w.y)} 1400`); await sleep(1200); picture("6-held");
 sh(`input swipe ${W / 2} ${low + Math.round(H * 0.009)} ${W / 2} ${low + Math.round(H * 0.28)} 900`); await sleep(1500); picture("7-bigger"); sh("input keyevent KEYCODE_BACK"); await sleep(1500);
 console.log(await wait("Задачи", 10) ? "✓ made bigger, it shows a number for tasks, jobs and guests" : "- this home screen did not let the test make it bigger");
+
+// the small and the big one beside it
+const wide = (x) => (x.box[2] - x.box[0]) / W, high = (x) => (x.box[3] - x.box[1]) / H, see = (x, t) => find(new RegExp(`(^| · )${t}($| · )`), x.in), about = (x) => `${Math.round(wide(x) * 100)} % wide, ${Math.round(high(x) * 100)} % high`;
+const small = await put("Мал", "Small", "7-adding-small"), a = await widget("Small"); picture("7-small");
+if (ok(a, "the small one is there")) { ok(see(a, "5") && see(a, "1 доцни") && find("Нова задача", a.in), "with how much there is today"); ok(!see(a, "09:00") && wide(a) < 0.62, "and no list: it is small (" + about(a) + ")"); }
+const large = await put("Голем", "Big", "7-adding-big"), b = await widget("Big"); picture("7-big");
+if (ok(b, "the big one is there")) { ok(see(b, "Задачи") && see(b, "Работи") && see(b, "Гости"), "with a number for tasks, jobs and guests"); ok(see(b, "Видео надзор") && see(b, "Замени батерија") && see(b, "Нова од тестот"), "and the day"); ok(wide(b) > 0.8 && high(b) > 0.33, "it is big (" + about(b) + ")"); }
+if (!medium || !small || !large) console.log("- this phone did not say how many squares each has"); else ok(/^2.*2$/.test(small) && /^[45].*2$/.test(medium) && /^[45].*4$/.test(large), `the phone calls them ${small}, ${medium} and ${large}`);
+// one tap on ↻ is for all of them
+state.more.push("Уште една"); await home("Освежи"); await press("Освежи"); await sleep(3000); ok((await widget("Big"))?.in.some((n) => n.text === "Уште една") && (await widget("Small"))?.in.some((n) => n.text === "6"), "↻ on one refreshes them all");
+state.more.pop(); await home("Освежи"); await press("Освежи"); await sleep(3000);
+
+// the phone's own list of widgets has the three. It opens where a finger is held on an empty spot
+sh("input keyevent KEYCODE_HOME"); await sleep(1200);
+for (let page = 0, l = null; page < 3 && !l; page++) {
+  const on = screen(), free = (y) => !on.some((n) => (n.text || n.desc) && n.box[1] < y && n.box[3] > y && n.box[3] - n.box[1] < H * 0.7);
+  for (const y of [0.7, 0.62, 0.54, 0.45, 0.3].map((f) => Math.round(f * H)).filter(free)) {
+    sh(`input swipe ${W / 2} ${y} ${W / 2} ${y} 1200`); l = await wait(/^widgets$/i, 3);
+    if (l) { tap(l); await sleep(2000); break; }
+    sh("input keyevent KEYCODE_BACK"); await sleep(800);
+  }
+  if (!l) { sh(`input swipe ${Math.round(W * 0.85)} ${Math.round(H * 0.48)} ${Math.round(W * 0.12)} ${Math.round(H * 0.48)} 250`); await sleep(1000); }
+}
+for (let i = 0; i < 6 && !find("Centrala widget"); i++) { sh(`input swipe ${W / 2} ${Math.round(H * 0.8)} ${W / 2} ${Math.round(H * 0.45)} 400`); await sleep(1200); }
+const own = find("Centrala widget"); if (own) { if (!find("Small")) tap(own); await sleep(3000); }
+picture("7-list");
+console.log(own && find("Small") ? "✓ the phone's list has them: " + screen().filter((n) => /^(Small|Medium|Big|\d\s*×\s*\d)$/.test(n.text)).map((n) => n.text).join(", ") : "- this phone's list could not be opened by the test");
+for (let i = 0; i < 3; i++) { sh("input keyevent KEYCODE_BACK"); await sleep(500); }
 
 soft("shell", "cmd uimode night yes"); await sleep(2500); await home("Освежи"); picture("8-dark"); ok(find("Видео надзор"), "in the dark it is all there");
 soft("shell", "cmd uimode night no"); await sleep(2500);

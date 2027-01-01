@@ -16,4 +16,6 @@
   <color name="apts">#7E5BC0</color>
   <color name="page">#F7F8FA</color>
   <color name="navy">#1E3A5F</color>
+  <!-- behind the phone's own buttons. Android 8.0 knows only white ones -->
+  <color name="bar">#1E3A5F</color>
 </resources>

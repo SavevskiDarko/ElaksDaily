@@ -10,8 +10,8 @@ export const state = { on: true, signal: true, names: true, more: [], asked: [] 
 // Settings → Widget, as Chrome has it on the phone: a button that hands the key over with the very link
 // index.html makes, after as long a wait as saving the key can take; and the link itself, for a second try
 export const PAGE = "http://10.0.2.2:8787/centrala";
-const made = /wk\.link = `([^`]+)`/.exec(readFileSync(new URL("../../index.html", import.meta.url), "utf8"))[1];
-const link = new Function("key", "lang", "row", "return `" + made + "`")(KEY, "mk", { app_url: PAGE });
+const made = /const wkLink = \(what\) => `([^`]+)`/.exec(readFileSync(new URL("../../index.html", import.meta.url), "utf8"))[1];
+const link = new Function("what", "wkHome", "return `" + made + "`")(`connect?k=${KEY}&l=mk`, () => PAGE);
 const page = (none) => `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Centrala</title>
 <body style="font:20px sans-serif;padding:24px"><p>${none ? "Ја нема апликацијата" : "Централа"}</p><p><button style="font-size:24px;padding:18px">Поврзи</button></p>
 <p><a style="font-size:24px" href="${link.replace(/&/g, "&amp;")}">Отвори ја</a></p>

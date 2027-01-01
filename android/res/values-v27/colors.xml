@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- from Android 8.1 the phone's own buttons can be dark, and the bar behind them like the page -->
+<resources><color name="bar">#F7F8FA</color></resources>
