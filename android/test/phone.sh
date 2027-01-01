@@ -1,10 +1,10 @@
 #!/bin/bash
-# Tries the widget on an Android phone: makes a phone of the given Android version (an emulator), builds
-# the app with a server of its own, and runs phone.mjs on it. For GitHub's computers; see widget-app.yml.
-#   android/test/phone.sh 35 google_apis
+# Tries the app on an Android phone: makes a phone of the given Android version (an emulator), builds the app
+# with a server of its own, and runs a test on it: widgets.mjs or alarm.mjs. For GitHub's computers; see widget-app.yml.
+#   android/test/phone.sh 35 google_apis alarm
 set -euo pipefail
 cd "$(dirname "$0")"
-API=$1 KIND=${2:-default} IMAGE="system-images;android-$1;${2:-default};x86_64"
+API=$1 KIND=${2:-default} WHAT=${3:-widgets} IMAGE="system-images;android-$1;${2:-default};x86_64"
 SDK=$ANDROID_HOME/cmdline-tools/latest/bin
 TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 JAR=$ANDROID_HOME/platforms/android-35/android.jar
@@ -23,10 +23,12 @@ trap 'kill $PHONE 2>/dev/null || true' EXIT
 echo "::endgroup::"
 
 echo "::group::The apps"
-# nothing newer than Android 8 may be used by mistake: it has to build against Android 8 as well
+# nothing newer than Android 8 may be used by mistake: it has to build against Android 8 as well. What only newer
+# phones have is in Newer.java, and nowhere else
 JAR_26=$ANDROID_HOME/platforms/android-26/android.jar
 TEST=1 SERVER=http://10.0.2.2:8787/widget ../build.sh
-mkdir -p /tmp/t26 && javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR_26" -d /tmp/t26 $(find ../build/gen ../src -name '*.java')
+mkdir -p /tmp/t26 /tmp/newer && javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR" -d /tmp/newer $(find ../src -name Newer.java)
+javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR_26:/tmp/newer" -d /tmp/t26 $(find ../build/gen ../src -name '*.java' ! -name Newer.java)
 W=/tmp/webapk; rm -rf $W; mkdir -p $W/cls $W/dex
 "$TOOLS/aapt2" link -I "$JAR" --manifest centrala/AndroidManifest.xml --version-code 1 --version-name 1 -o $W/c.apk
 javac -nowarn --release 11 -classpath "$JAR" -d $W/cls centrala/Main.java
@@ -50,4 +52,4 @@ for i in $(seq 1 "${WAIT:-200}"); do
   if ! kill -0 $PHONE 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
   sleep 2
 done
-node phone.mjs "$API" ../build/centrala-widget.apk $W/centrala.apk $OLD
+node "$WHAT.mjs" "$API" ../build/centrala-widget.apk $W/centrala.apk $OLD

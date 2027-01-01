@@ -9,7 +9,9 @@ VERSION=$(cat version)
 FROM=$( (git ls-tree -r HEAD . | grep -v -e cert.pem -e README.md -e $'\ttest/'; sed -n 's/^ *SUPABASE_URL: *"\([^"]*\)".*/\1/p' ../index.html | head -1) | sha256sum | cut -c1-16)
 HAVE=$(node -p 'try { const a = require("../centrala-widget.json"); a.from + " " + a.version } catch { " 0" }')
 [ "${HAVE% *}" = "$FROM" ] && { echo "Version $VERSION is there already."; exit 0; }
-[ "$VERSION" -gt "${HAVE#* }" ] || { echo "The app has changed: raise the number in android/version, or phones will not take it."; exit 1; }
+# what people's phones have comes from main: on a branch the same number can be signed again until it is merged
+LIVE=$(git fetch -q --depth 1 origin main 2>/dev/null && git show FETCH_HEAD:centrala-widget.json 2>/dev/null | sed -n 's/.*"version": *\([0-9]*\).*/\1/p')
+[ "$VERSION" -gt "${LIVE:-${HAVE#* }}" ] || { echo "The app has changed: raise the number in android/version, or phones will not take it."; exit 1; }
 
 K=$(mktemp -d); trap 'rm -rf "$K"' EXIT
 OUT=.. CERT=cert.pem

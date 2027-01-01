@@ -11,13 +11,18 @@ import android.os.Bundle;
 import java.util.HashSet;
 import java.util.Set;
 
-/** A tap on the widget: opens that place in Centrala, and plans a refresh for when the person is back. */
+/** A tap on the widget, or on the alarm's banner: opens that place in Centrala, and plans a refresh for when the person is back. */
 public class OpenActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
-    if (centrala(this, getIntent().getStringExtra("go"))) RefreshJob.afterOpening(this);
-    else startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    Intent i = getIntent();
+    if (RingReceiver.STOP.equals(i.getAction())) Ring.stop(this, i.getStringExtra("key"));      // that was the answer to the alarm
+    to(this, i.getStringExtra("go"));
     finish();
+  }
+  static void to(Context c, String go) {
+    if (centrala(c, go)) RefreshJob.afterOpening(c);
+    else c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
   }
 
   private static Intent view(Uri u) { return new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE); }

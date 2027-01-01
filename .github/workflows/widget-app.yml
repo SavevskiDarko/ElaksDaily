@@ -1,7 +1,7 @@
 name: Widget app
 
-# The Android widget (android/): tried on phones of three Android versions, and when it works on all of
-# them, signed and put next to index.html, where Settings → Widget downloads it from.
+# The Android app (android/): its widgets and its alarm are tried on phones of three Android versions, and when
+# all works on all of them, it is signed and put next to index.html, where Settings → Widget downloads it from.
 on:
   push:
     paths:
@@ -20,13 +20,14 @@ concurrency:
 
 jobs:
   phone:
-    name: Android ${{ matrix.name }}
+    name: Android ${{ matrix.phone.name }}, ${{ matrix.what }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:
+        what: [widgets, alarm]
+        phone:
           - { name: "8", api: 26, kind: default }
           - { name: "12", api: 31, kind: default }
           - { name: "15", api: 35, kind: google_apis }
@@ -41,13 +42,13 @@ jobs:
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-      - name: Connect it, add it, tap it
-        run: android/test/phone.sh ${{ matrix.api }} ${{ matrix.kind }}
+      - name: Try it
+        run: android/test/phone.sh ${{ matrix.phone.api }} ${{ matrix.phone.kind }} ${{ matrix.what }}
       - name: The pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pictures-${{ matrix.api }}
+          name: pictures-${{ matrix.phone.api }}-${{ matrix.what }}
           path: android/build/pictures
           retention-days: 14
 
