@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Centrala's own colours, by day -->
+<resources>
+  <color name="card">#FFFFFF</color>
+  <color name="tile">#F1F3F6</color>
+  <color name="ink">#23272E</color>
+  <color name="muted">#5F6875</color>
+  <color name="danger">#C73A52</color>
+  <color name="amber">#F5B301</color>
+  <color name="onamber">#23272E</color>
+  <color name="round">#E9EDF3</color>
+  <color name="onround">#1E3A5F</color>
+  <color name="work">#4C6EF5</color>
+  <color name="elaks">#E0782A</color>
+  <color name="personal">#2F9E68</color>
+  <color name="apts">#7E5BC0</color>
+  <color name="page">#F7F8FA</color>
+  <color name="navy">#1E3A5F</color>
+</resources>

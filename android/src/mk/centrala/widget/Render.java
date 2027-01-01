@@ -1,0 +1,220 @@
+package mk.centrala.widget;
+
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.text.SpannableString;
+import android.text.style.ForegroundColorSpan;
+import android.util.TypedValue;
+import android.view.View;
+import android.widget.RemoteViews;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** The day, drawn in the size the person gave the widget. Nothing in it has to be scrolled: what does not fit is counted. */
+final class Render {
+  private static final String[] WD_EN = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }, WD_MK = { "Пон", "Вто", "Сре", "Чет", "Пет", "Саб", "Нед" };
+  private static final String[] MO_EN = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
+      MO_MK = { "јан", "фев", "мар", "апр", "мај", "јун", "јул", "авг", "сеп", "окт", "ное", "дек" };
+
+  private final Context c;
+  private final JSONObject answer;
+  private JSONObject day;                        // today, as the server told it; null when there is nothing to show
+  private final boolean busy, connected;
+  private final int how;
+  private final LocalDateTime now = LocalDateTime.now(), at;
+  private final float big, bit;                  // the phone's larger text, as far as the lines have room for it
+
+  Render(Context c, boolean busy) {
+    this.c = c;
+    this.busy = busy;
+    connected = !Store.key(c).isEmpty();
+    how = Store.how(c);
+    answer = on() ? Store.answer(c) : null;
+    at = LocalDateTime.ofInstant(Instant.ofEpochMilli(Store.at(c)), ZoneId.systemDefault());
+    JSONArray days = answer == null ? null : answer.optJSONArray("days");
+    for (int i = 0; days != null && i < days.length(); i++) {
+      JSONObject d = days.optJSONObject(i);
+      // tomorrow is in the answer too: after midnight the page turns by itself
+      if (d != null && now.toLocalDate().toString().equals(d.optString("date"))) day = d;
+    }
+    float f = Math.max(1f, c.getResources().getConfiguration().fontScale);
+    big = Math.min(f, 1.3f);
+    bit = Math.min(f, 1.12f);
+  }
+
+  private String t(String en, String mk) { return Say.t(c, en, mk); }
+  static String day(Context c, LocalDate d) {
+    boolean mk = Say.mk(c);
+    return (mk ? WD_MK : WD_EN)[d.getDayOfWeek().getValue() - 1] + " " + d.getDayOfMonth() + " " + (mk ? MO_MK : MO_EN)[d.getMonthValue() - 1];
+  }
+  static String clock(LocalDateTime t) { return String.format(Locale.US, "%tR", t); }
+
+  // ---- what a tap does
+  private PendingIntent screen(Intent i) { return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); }
+  private PendingIntent open(String go) { return screen(new Intent(c, OpenActivity.class).setData(Uri.parse("go:" + Uri.encode(go))).putExtra("go", go)); }
+  private boolean on() { return connected && how != Net.OFF; }
+  private PendingIntent settings() { return screen(new Intent(c, MainActivity.class)); }
+  private PendingIntent background() { return !on() ? settings() : day == null ? CentralaWidget.again(c) : open("?go=today"); }
+
+  private static void put(RemoteViews v, int id, CharSequence s, float dp) {
+    v.setTextViewText(id, s);
+    v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp);
+  }
+  // how wide and how high a text will be, in this phone's own letters
+  private static Paint letters(float dp, boolean bold) {
+    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+    p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+    p.setTextSize(dp * 8);
+    return p;
+  }
+  private static float wide(String s, float dp, boolean bold) { return letters(dp, bold).measureText(s) / 8 * 1.03f; }
+  private static float tall(float dp, boolean bold) { Paint.FontMetrics m = letters(dp, bold).getFontMetrics(); return (m.bottom - m.top) / 8 + 0.5f; }
+
+  RemoteViews size(int w, int h) {
+    boolean strip = h < 140, small = !strip && w < 270, large = !strip && !small && h >= 260;
+    RemoteViews v = new RemoteViews(c.getPackageName(), strip ? R.layout.w_strip : small ? R.layout.w_small : large ? R.layout.w_large : R.layout.w_medium);
+    v.setOnClickPendingIntent(android.R.id.background, background());
+    v.setOnClickPendingIntent(R.id.mic, open("?go=voice"));
+    v.setOnClickPendingIntent(R.id.add, open("?go=task"));
+    v.setContentDescription(R.id.mic, t("New task by voice", "Нова задача со глас"));
+    v.setContentDescription(R.id.add, t("New task", "Нова задача"));
+    v.setViewVisibility(R.id.mic, on() ? View.VISIBLE : View.GONE);
+    v.setViewVisibility(R.id.add, on() ? View.VISIBLE : View.GONE);
+    if (large) head(v, w); else numbers(v, w, h, small, strip);
+    if (!strip && !small) rows(v, w - 28 - (large ? 0 : 94 + 12), h - 14 - 4 - 34 - (large ? 42 + 10 + 6 + (day == null ? 0 : 58) : 0));
+    return v;
+  }
+
+  // ---- the large one: the day's name, and a number for each part of Centrala
+  private void head(RemoteViews v, int w) {
+    String full = day == null ? day(c, now.toLocalDate()) : day.optString("day");
+    put(v, R.id.day, day == null || wide(full, 17 * bit, true) <= w - 28 - 36 - 94 - 8 ? full : day.optString("dayShort"), 17 * bit);
+    v.setOnClickPendingIntent(R.id.home, on() ? open("") : settings());
+    JSONArray tiles = day == null ? null : day.optJSONArray("tiles");
+    int n = tiles == null ? 0 : Math.min(3, tiles.length());
+    v.setViewVisibility(R.id.tiles, n == 0 ? View.GONE : View.VISIBLE);
+    int[][] ids = { { R.id.t1, R.id.t1_l, R.id.t1_n, R.id.t1_s }, { R.id.t2, R.id.t2_l, R.id.t2_n, R.id.t2_s }, { R.id.t3, R.id.t3_l, R.id.t3_n, R.id.t3_s } };
+    float room = (w - 28 - 8f * (n - 1)) / Math.max(1, n) - 17;
+    for (int i = 0; i < 3; i++) {
+      v.setViewVisibility(ids[i][0], i < n ? View.VISIBLE : View.GONE);
+      if (i >= n) continue;
+      JSONObject x = tiles.optJSONObject(i);
+      String num = x.optString("n"), late = x.optString("late");
+      put(v, ids[i][1], x.optString("label"), 12 * big);
+      put(v, ids[i][2], num, 20 * bit);
+      float left = room - wide(num, 20 * bit, true) - 6, size = 12.5f * bit;
+      if (wide(late, size, false) > left) size = 11;
+      if (wide(late, size, false) > left) late = late.split(" ")[0];      // "12 late" becomes a red 12
+      put(v, ids[i][3], late, size);
+      v.setOnClickPendingIntent(ids[i][0], open(x.optString("go")));
+    }
+  }
+
+  // ---- the small one, the left side of the medium one, and the low one: everything in one number
+  private void numbers(RemoteViews v, int w, int h, boolean small, boolean strip) {
+    JSONObject all = day == null ? null : day.optJSONObject("all");
+    String n = all == null ? "–" : all.optString("n"), label = all == null ? "" : all.optString("label");
+    String late = all != null ? all.optString("late") : !small && !strip ? "" : !connected ? t("Tap to connect", "Допри за поврзување") : how == Net.OFF ? t("Switched off", "Исклучен") : t("Not refreshed", "Не е освежен");
+    float ds = strip ? 12 : 13 * bit, ls = strip ? 13 : 14 * bit, ns = strip ? 24 : 38, room = small ? w - 28 : 94, beside = 0;
+    if (strip) {
+      // the late ones stand beside the number here; a narrow one has room for one button
+      boolean narrow = w < 236, add = on() && (!narrow || all != null);
+      if (narrow) v.setViewVisibility(R.id.mic, View.GONE);
+      if (!add) v.setViewVisibility(R.id.add, View.GONE);
+      if (all == null) n = "";
+      room = w - 28 - (!add ? 0 : narrow ? 42 + 10 : 94 + 8);
+      beside = late.isEmpty() ? 0 : 8 + wide(late, ls, true);
+    }
+    if (wide(n, ns, true) + 6 + wide(label, ls, false) + beside > room) label = "";
+    if (strip && all != null && wide(n, ns, true) + beside > room) { late = late.split(" ")[0]; beside = 8 + wide(late, ls, true); }     // "12 late" becomes a red 12
+    if (!strip) ns = Math.min(ns, (h - 28 - 42 - 1 - tall(ds, true) - tall(ls, true) * (late.isEmpty() ? 0 : wide(late, ls, true) > room ? 2 : 1)) / 1.2f);
+    while (ns > 14 && wide(n, ns, true) + beside > room) ns--;
+    put(v, R.id.day, day == null ? day(c, now.toLocalDate()) : day.optString("dayShort"), ds);
+    put(v, R.id.all_n, n, ns);
+    put(v, R.id.all_l, label, ls);
+    put(v, R.id.all_s, late, ls);
+    v.setViewVisibility(R.id.all_n, n.isEmpty() ? View.GONE : View.VISIBLE);
+    v.setViewVisibility(R.id.all_l, label.isEmpty() ? View.GONE : View.VISIBLE);
+    v.setViewVisibility(R.id.all_s, late.isEmpty() ? View.GONE : View.VISIBLE);
+    v.setOnClickPendingIntent(R.id.numbers, background());
+  }
+
+  // ---- as many lines as there is room for, and how many more there are
+  private void rows(RemoteViews v, int w, int room) {
+    v.removeAllViews(R.id.rows);
+    JSONArray list = day == null ? null : day.optJSONArray("list");
+    int have = list == null ? 0 : list.length();
+    int fit = Math.max(1, (int) (room / Math.max(44, tall(14 * big, false) + tall(12 * big, false)))), n = Math.min(fit, have);
+    for (int i = 0; i < n; i++) v.addView(R.id.rows, row(list.optJSONObject(i), have >= fit, w < 175));
+    if (n == 0) v.addView(R.id.rows, note(room < 110));
+    // under them: how many more, and when this was so - in red when it is old, or when the last try failed
+    int more = day == null ? 0 : day.optInt("total", have) - n;
+    String m = more > 0 ? "+ " + more + " " + answer.optString("more") : "", brief = more > 0 ? "+ " + more : "";
+    boolean known = answer != null, bad = known && !busy && how != Net.OK, old = bad || known && !busy && at.isBefore(now.minusHours(2));
+    String time = !known ? "" : busy ? "…" : at.toLocalDate().equals(now.toLocalDate()) ? clock(at) : day(c, at.toLocalDate()).split(" ")[0] + " " + clock(at);
+    String word = !bad ? time : how == Net.NO_SIGNAL ? t("no signal", "нема сигнал") : t("not refreshed", "не е освежен"), why = bad ? word + " · " + time : time;
+    String said = time.isEmpty() || busy ? "" : t("Refreshed ", "Освежен ") + time + (bad ? ", " + word : "");
+    for (String[] x : new String[][] { { m, why }, { brief, why }, { m, word }, { brief, word }, { m, time }, { brief, time } }) {
+      m = x[0]; time = x[1];
+      if (wide(m, 13 * bit, false) + 12 + wide(time, 12 * bit, false) + 28 <= w) break;
+    }
+    put(v, R.id.more, m, 13 * bit);
+    if (more > 0) v.setOnClickPendingIntent(R.id.more, open("?go=today"));
+    put(v, R.id.at, time, 12 * bit);
+    put(v, R.id.at_old, time, 12 * bit);
+    v.setContentDescription(R.id.at, said);
+    v.setContentDescription(R.id.at_old, said);
+    v.setViewVisibility(R.id.at, old ? View.GONE : View.VISIBLE);
+    v.setViewVisibility(R.id.at_old, old ? View.VISIBLE : View.GONE);
+    v.setViewVisibility(R.id.again, on() ? View.VISIBLE : View.GONE);
+    v.setOnClickPendingIntent(R.id.again, CentralaWidget.again(c));
+    v.setContentDescription(R.id.again_i, t("Refresh", "Освежи"));
+  }
+  // tight: no column for the time, it stands before the second line, so the title has the whole width
+  private RemoteViews row(JSONObject r, boolean fill, boolean tight) {
+    RemoteViews x = new RemoteViews(c.getPackageName(), fill ? R.layout.row_fill : R.layout.row);
+    boolean late = r.optBoolean("late");
+    String time = r.optString("t"), s = r.optString("s");
+    CharSequence sub = s;
+    if (tight && !time.isEmpty()) {
+      SpannableString b = new SpannableString(s.isEmpty() ? time : time + " · " + s);
+      if (late) b.setSpan(new ForegroundColorSpan(c.getColor(R.color.danger)), 0, time.length(), 0);
+      sub = b;
+    }
+    if (tight || late) x.setViewVisibility(R.id.r_t, View.GONE);
+    if (!tight && late) x.setViewVisibility(R.id.r_late, View.VISIBLE);
+    put(x, late ? R.id.r_late : R.id.r_t, time, 13 * Math.min(bit, 1.08f));
+    put(x, R.id.r_a, r.optString("a"), 14 * big);
+    put(x, R.id.r_s, sub, 12 * big);
+    if (sub.length() == 0) x.setViewVisibility(R.id.r_s, View.GONE);
+    String k = r.optString("k");
+    x.setImageViewResource(R.id.r_b, k.equals("elaks") ? R.drawable.bar_elaks : k.equals("apts") ? R.drawable.bar_apts : k.equals("personal") ? R.drawable.bar_personal : R.drawable.bar_work);
+    x.setOnClickPendingIntent(R.id.row, open(r.optString("go")));
+    return x;
+  }
+  private RemoteViews note(boolean low) {
+    String a, s;
+    if (!connected) { a = t("Not connected yet", "Сè уште не е поврзан"); s = t("Tap here to connect it to Centrala.", "Допри тука за да го поврзеш со Централа."); }
+    else if (how == Net.OFF) { a = t("Switched off in Centrala", "Исклучен од Централа"); s = t("Tap here to connect it again.", "Допри тука за да го поврзеш пак."); }
+    else if (day != null) { a = answer.optString("empty"); s = day.optString("tomorrow"); }
+    else {
+      a = answer == null ? t("Nothing from Centrala yet", "Сè уште ништо од Централа") : t("Last refreshed ", "Последно освежен ") + day(c, at.toLocalDate()) + ", " + clock(at);
+      s = busy ? "…" : how == Net.NOT_READY ? t("Centrala needs its database update (0016) first.", "На Централа прво ѝ треба ажурирање на базата (0016).") : how == Net.NO_SIGNAL ? t("No signal. Tap ↻ to try again.", "Нема сигнал. Допри ↻ за пак.") : t("Tap ↻ to refresh.", "Допри ↻ за освежување.");
+    }
+    RemoteViews x = new RemoteViews(c.getPackageName(), R.layout.note);
+    put(x, R.id.note_a, a, low ? 14 : 15 * bit);
+    put(x, R.id.note_s, s, low ? 12.5f : 13 * bit);
+    if (s.isEmpty()) x.setViewVisibility(R.id.note_s, View.GONE);
+    x.setOnClickPendingIntent(R.id.note, background());
+    return x;
+  }
+}

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stands in for Centrala installed on the phone's home screen: an app that opens its address and
+     says which one it was given. Only for the test phone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.chromium.webapk.centrala_test">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <application android:label="Centrala (test)">
+    <activity android:name=".Main" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="https" android:host="app.example"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

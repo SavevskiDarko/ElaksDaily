@@ -51,7 +51,7 @@ function netOrKept(req, cacheName, fallback) {
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET") return;
+  if (e.request.method !== "GET" || url.pathname.endsWith(".apk")) return;      // the widget app is a download, not a page to keep
   if (url.origin === location.origin) return e.respondWith(netOrKept(e.request, CACHE, "./index.html"));
   if (CDN_HOSTS.includes(url.hostname)) e.respondWith(netOrKept(e.request, CDN));
 });

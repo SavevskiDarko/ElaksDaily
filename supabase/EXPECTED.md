@@ -8,7 +8,7 @@ types, defaults, constraints, indexes or row-level security, and a table
 read with `select("*")` shows no columns at all here. The real schema comes
 from `supabase db pull`; see `supabase/migrations/README.md`.
 
-## Tables and views — 49
+## Tables and views — 50
 
 | relation | kind | named by | columns named in code |
 | --- | --- | --- | --- |
@@ -61,14 +61,16 @@ from `supabase db pull`; see `supabase/migrations/README.md`.
 | `tasks` | table | `index.html`, `push` | `assigned_notified_to` `assigned_to` `context` `created_by` `done` `due_date` `due_time` `id` `owner_uid` `recurrence` `remind` `title` |
 | `team_members` | view | `index.html` | _only `*`_ |
 | `user_roles` | table | `index.html`, `push`, `read-doc` | `display_name` `role` `see_elaks` `user_id` |
+| `widget_keys` | table | `index.html`, `widget` | `created_at` `id` `key_hash` `prefs` |
 
-## Functions called with `rpc()` — 5
+## Functions called with `rpc()` — 6
 
 - `clear_secret()` — called from `index.html`
 - `merge_articles()` — called from `index.html`
 - `merge_suppliers()` — called from `index.html`
 - `rename_supplier()` — called from `index.html`
 - `set_secret()` — called from `index.html`
+- `widget_day()` — called from `widget`
 
 ## Also required, and invisible to this script
 

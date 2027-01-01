@@ -1,0 +1,77 @@
+name: Widget app
+
+# The Android widget (android/): tried on phones of three Android versions, and when it works on all of
+# them, signed and put next to index.html, where Settings → Widget downloads it from.
+on:
+  push:
+    paths:
+      - "android/**"
+      - "supabase/functions/widget/**"
+      - ".github/workflows/widget-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push takes the place of one still being tried, so two versions are never signed side by side
+concurrency:
+  group: widget-app-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phone:
+    name: Android ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "8", api: 26, kind: default }
+          - { name: "12", api: 31, kind: default }
+          - { name: "15", api: 35, kind: google_apis }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Let the emulator use the processor itself
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Connect it, add it, tap it
+        run: android/test/phone.sh ${{ matrix.api }} ${{ matrix.kind }}
+      - name: The pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ matrix.api }}
+          path: android/build/pictures
+          retention-days: 14
+
+  # Only what was pushed to this repository itself gets here with the key; a pull request from
+  # somebody else's copy does not.
+  sign:
+    name: Sign
+    needs: phone
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Sign it
+        env:
+          WIDGET_KEY: ${{ secrets.WIDGET_KEY }}
+        run: android/sign.sh
+      - name: Put it where the phone downloads it
+        run: |
+          git add centrala-widget.apk centrala-widget.json android/cert.pem 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "The widget app, version $(cat android/version), signed"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"

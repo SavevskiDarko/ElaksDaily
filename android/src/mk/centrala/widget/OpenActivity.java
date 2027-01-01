@@ -1,0 +1,47 @@
+package mk.centrala.widget;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.net.Uri;
+import android.os.Bundle;
+import java.util.HashSet;
+import java.util.Set;
+
+/** A tap on the widget: opens that place in Centrala, and plans a refresh for when the person is back. */
+public class OpenActivity extends Activity {
+  @Override protected void onCreate(Bundle b) {
+    super.onCreate(b);
+    if (centrala(this, getIntent().getStringExtra("go"))) RefreshJob.afterOpening(this);
+    else startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    finish();
+  }
+
+  private static Intent view(Uri u) { return new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE); }
+
+  /** go is what comes after Centrala's address: "?task=…", "?go=voice" */
+  static boolean centrala(Context c, String go) {
+    String app = Store.app(c);
+    if (app.isEmpty()) return false;
+    Uri u = Uri.parse(app + (go == null ? "" : go));
+    Intent i = view(u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    for (String p : new String[] { installed(c, u), null })
+      try { c.startActivity(i.setPackage(p)); return true; } catch (ActivityNotFoundException | SecurityException e) { /* then whatever opens web addresses */ }
+    return false;
+  }
+  /** Centrala added to the home screen is an app of its own: one that opens this address but is no browser. */
+  static String installed(Context c, Uri u) {
+    PackageManager m = c.getPackageManager();
+    Set<String> browsers = new HashSet<>();
+    for (ResolveInfo r : m.queryIntentActivities(view(Uri.parse("https://www.example.com/")), PackageManager.MATCH_ALL)) browsers.add(r.activityInfo.packageName);
+    String found = null;
+    for (ResolveInfo r : m.queryIntentActivities(view(u), PackageManager.MATCH_ALL)) {
+      String p = r.activityInfo.packageName;
+      if (!browsers.contains(p) && (found == null || p.contains(".webapk."))) found = p;
+    }
+    return found;
+  }
+}

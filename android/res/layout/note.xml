@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- in place of the list: nothing left for today, not connected, not refreshed since yesterday -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/note"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+  <TextView android:id="@+id/note_a" android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="3" android:textSize="15sp" android:textColor="@color/ink"/>
+  <TextView android:id="@+id/note_s" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:maxLines="3" android:textSize="13sp" android:textColor="@color/muted"/>
+</LinearLayout>

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget for the phone's home screen. Centrala itself stays the web app; this small app only
+     shows today and opens the web app where it is tapped. build.sh gives it its version number. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="mk.centrala.widget">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+  <!-- to find the installed Centrala among the apps that open web addresses -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.VIEW"/>
+      <category android:name="android.intent.category.BROWSABLE"/>
+      <data android:scheme="https" android:host="*"/>
+    </intent>
+  </queries>
+  <application
+      android:label="@string/app"
+      android:icon="@mipmap/icon"
+      android:theme="@style/App"
+      android:allowBackup="false"
+      android:dataExtractionRules="@xml/no_backup"
+      android:usesCleartextTraffic="false"
+      android:supportsRtl="false">
+    <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN"/>
+        <category android:name="android.intent.category.LAUNCHER"/>
+      </intent-filter>
+      <!-- Centrala → Settings → Widget → Connect hands the key over here -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <category android:name="android.intent.category.BROWSABLE"/>
+        <data android:scheme="centrala-widget" android:host="connect"/>
+      </intent-filter>
+    </activity>
+    <!-- every tap on the widget goes through here: opens Centrala, and plans the next refreshes -->
+    <activity android:name=".OpenActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
+        android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"/>
+    <receiver android:name=".CentralaWidget" android:exported="false" android:label="@string/widget">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
+    </receiver>
+    <service android:name=".RefreshJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
+  </application>
+</manifest>

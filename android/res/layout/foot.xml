@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- under the rows: how many more there are, from when this is, and the refresh -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal" android:gravity="center_vertical">
+  <TextView android:id="@+id/more" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:maxLines="1" android:textSize="13sp" android:textColor="@color/muted"/>
+  <LinearLayout android:id="@+id/again" android:layout_width="wrap_content" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="12dp" android:paddingEnd="0dp">
+    <TextView android:id="@+id/at" android:layout_width="wrap_content" android:layout_height="wrap_content" android:maxLines="1" android:textSize="12sp" android:textColor="@color/muted"/>
+    <TextView android:id="@+id/at_old" android:layout_width="wrap_content" android:layout_height="wrap_content" android:visibility="gone" android:maxLines="1" android:textSize="12sp" android:textColor="@color/danger"/>
+    <ImageView android:id="@+id/again_i" android:layout_width="24dp" android:layout_height="24dp" android:layout_marginStart="4dp" android:padding="4dp" android:src="@drawable/ic_again"/>
+  </LinearLayout>
+</LinearLayout>
