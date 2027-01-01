@@ -89,14 +89,14 @@ Any static hosting works — the same server as the Elaks website, Netlify, Clou
 4. Open the installed app → Опции → **Вклучи** push notifications.
 5. Repeat on your laptop browser — every device gets its own subscription.
 
-## 7. The widget for Android phones (optional)
+## 7. The widget and the alarm for Android phones (optional)
 
-Today's tasks, jobs and guests on the home screen. It is a small app beside Centrala, in `android/` (see its README).
+Today's tasks, jobs and guests on the home screen, and an alarm on the whole screen for what has a time. It is a small app beside Centrala, in `android/` (see its README).
 
 1. SQL Editor → run `supabase/migrations/0016_widget.sql`.
 2. GitHub → this repository → Settings → Secrets and variables → Actions → New repository secret: name `WIDGET_KEY`, value 30 or more random letters and numbers. The widget app is signed with it, so **never change it**: phones would refuse every later version. Keep a copy in your password manager.
 3. GitHub → Actions → Widget app → Run workflow. It tries the app on three Android versions, signs it, and adds `centrala-widget.apk` to the repository.
-4. On each phone: Centrala → Settings → Widget, and its three steps.
+4. On each phone: Centrala → Settings → Widget and alarm, and its steps.
 
 ## Daily use in one paragraph
 
@@ -118,4 +118,5 @@ a button wired to a function that no longer exists.
 - **Login fails** → check CONFIG values and that the user exists in Authentication.
 - **No push on iPhone** → the app must be installed to the home screen first, iOS 16.4+.
 - **Offer generation error** → Ponuda_TEMPLATE.docx must sit next to index.html on the server.
+- **The alarm does not ring** → on the phone open the app Centrala widget → Whole-screen alarm: it says what the phone does not allow yet. Samsung, Xiaomi and Huawei phones also put apps to sleep; the same page says which setting stops that.
 - **No digest** → check the Edge Function schedule is active and secrets are set (`supabase secrets list`). Then check the function's logs: `503 not configured` means `PUSH_SECRET` is missing, `403 forbidden` means the schedule is not sending the `x-push-key` header.

@@ -3,6 +3,7 @@
      app and the widget say is in Say.java, in the language Centrala has on this phone. -->
 <resources>
   <string name="app">Centrala widget</string>
+  <string name="centrala" translatable="false">Centrala</string>
   <string name="small">Small</string>
   <string name="medium">Medium</string>
   <string name="big">Big</string>

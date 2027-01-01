@@ -38,11 +38,11 @@ public class CentralaWidget extends AppWidgetProvider {
   }
   @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { draw(c, m, Size.of(getClass()), id, false); }
   // the last one of this size was taken away; there may be others
-  @Override public void onDisabled(Context c) { if (placed(c) == 0) RefreshJob.none(c); }
+  @Override public void onDisabled(Context c) { if (placed(c) == 0 && !Ring.on(c)) RefreshJob.none(c); }
 
   // Android gives a broadcast about ten seconds. A slow signal may need longer: then the answer
   // is drawn when it comes, or the next time there is a signal.
-  private static void refreshNow(Context c, PendingResult done, boolean due) {
+  static void refreshNow(Context c, PendingResult done, boolean due) {
     Context app = c.getApplicationContext();
     AtomicBoolean over = new AtomicBoolean();
     Runnable end = () -> { if (done != null && over.compareAndSet(false, true)) done.finish(); };
@@ -67,6 +67,7 @@ public class CentralaWidget extends AppWidgetProvider {
       if (!key.equals(Store.key(c))) return r.how;       // connected anew in the meantime: that answer counts
       how = r.how;
       if (how == Net.OK) Store.got(c, r.body); else if (how == Net.OFF) Store.off(c); else Store.trouble(c, how);
+      if (how == Net.OK || how == Net.OFF) Ring.take(c, Store.answer(c));      // with no signal the alarm goes by the times it has
     }
     draw(c, false);
     return how;

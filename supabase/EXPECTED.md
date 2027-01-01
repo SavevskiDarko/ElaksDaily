@@ -35,7 +35,7 @@ from `supabase db pull`; see `supabase/migrations/README.md`.
 | `invoices` | table | `index.html`, `push` | `cancelled` `client_id` `contract_due` `contract_id` `due_date` `id` `invoice_date` `number` `offer_id` `paid_on` `total` |
 | `job_handovers` | table | `index.html` | `client_id` `id` `job_id` `signed_at` `signed_by` `title` |
 | `job_photos` | table | `index.html` | `data` `id` `job_id` `sort` `thumb` |
-| `jobs` | table | `index.html`, `push` | `assigned_to` `client_id` `contract_due` `contract_id` `done_at` `id` `scheduled_on` `scheduled_time` `site_id` `status` `title` |
+| `jobs` | table | `index.html`, `push`, `widget` | `assigned_to` `client_id` `contract_due` `contract_id` `done_at` `id` `scheduled_on` `scheduled_time` `site_id` `status` `title` |
 | `leases` | table | `index.html`, `push` | `id` `start_date` |
 | `money_categories` | table | `index.html` | `id` `name` `sort` |
 | `money_entries` | table | `index.html` | `id` `on_date` |
@@ -58,7 +58,7 @@ from `supabase db pull`; see `supabase/migrations/README.md`.
 | `suppliers` | table | `index.html` | `active` `id` `name` |
 | `task_completions` | table | `index.html`, `push` | `created_at` `done_by` `done_on` `skipped` `task_id` |
 | `task_templates` | table | `index.html` | `name` |
-| `tasks` | table | `index.html`, `push` | `assigned_notified_to` `assigned_to` `context` `created_by` `done` `due_date` `due_time` `id` `owner_uid` `recurrence` `remind` `title` |
+| `tasks` | table | `index.html`, `push`, `widget` | `assigned_notified_to` `assigned_to` `context` `created_by` `done` `due_date` `due_time` `id` `owner_uid` `recurrence` `remind` `remind_before` `title` |
 | `team_members` | view | `index.html` | _only `*`_ |
 | `user_roles` | table | `index.html`, `push`, `read-doc` | `display_name` `role` `see_elaks` `user_id` |
 | `widget_keys` | table | `index.html`, `widget` | `created_at` `id` `key_hash` `prefs` |

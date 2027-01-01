@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the alarm in the phone's top line: the phone colours it itself -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path android:fillColor="#FFFFFF" android:pathData="M12,2.5A6.5,6.5 0 0 0 5.5,9C5.5,14.6 3.3,16.2 3.3,16.2A1,1 0 0 0 3.9,18H20.1A1,1 0 0 0 20.7,16.2S18.5,14.6 18.5,9A6.5,6.5 0 0 0 12,2.5Z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M9.6,19.6H14.4A2.5,2.5 0 0 1 9.6,19.6Z"/>
+</vector>

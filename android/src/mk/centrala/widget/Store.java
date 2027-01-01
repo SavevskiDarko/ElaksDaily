@@ -10,7 +10,7 @@ final class Store {
   private static SharedPreferences all(Context c) { return c.getApplicationContext().getSharedPreferences("widget", Context.MODE_PRIVATE); }
 
   static String key(Context c) { return all(c).getString("key", ""); }
-  static String lang(Context c) { return all(c).getString("lang", ""); }
+  static String lang(Context c) { return Ring.unlocked(c) ? all(c).getString("lang", "") : Ring.lang(c); }      // the alarm can ring on a phone not unlocked yet
   static void lang(Context c, String l) { if ("mk".equals(l) || "en".equals(l)) all(c).edit().putString("lang", l).apply(); }
   static long at(Context c) { return all(c).getLong("at", 0); }
   /** how the last try went, as Net says it */

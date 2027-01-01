@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the alarm on the whole screen. Everything is on it at once: RingActivity makes it smaller where there is less room -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/ring_bg" android:fitsSystemWindows="true">
+  <LinearLayout android:id="@+id/ring_all" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_gravity="center_horizontal" android:orientation="vertical" android:gravity="center_horizontal" android:paddingStart="24dp" android:paddingTop="18dp" android:paddingEnd="24dp" android:paddingBottom="24dp">
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+      <ImageView android:layout_width="26dp" android:layout_height="26dp" android:src="@drawable/logo" android:importantForAccessibility="no"/>
+      <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="9dp" android:text="@string/centrala" android:textSize="16dp" android:textColor="@color/ring_soft"/>
+    </LinearLayout>
+    <FrameLayout android:id="@+id/ring_middle" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="6dp" android:layout_marginBottom="12dp">
+      <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center" android:orientation="vertical" android:gravity="center_horizontal" android:accessibilityLiveRegion="assertive">
+        <FrameLayout android:id="@+id/ring_bell" android:layout_width="150dp" android:layout_height="150dp" android:layout_marginBottom="18dp">
+          <View android:id="@+id/ring_far" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/ring_far"/>
+          <View android:id="@+id/ring_near" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_margin="16dp" android:background="@drawable/ring_near"/>
+          <ImageView android:id="@+id/ring_mark" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_margin="32dp" android:padding="20dp" android:background="@drawable/ring_mark" android:src="@drawable/ic_ring" android:importantForAccessibility="no"/>
+        </FrameLayout>
+        <TextView android:id="@+id/ring_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:textSize="72dp" android:textStyle="bold" android:textColor="@color/ring_ink"/>
+        <TextView android:id="@+id/ring_left" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="17dp" android:textStyle="bold" android:textColor="@color/amber"/>
+        <TextView android:id="@+id/ring_what" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_horizontal" android:ellipsize="end" android:maxLines="6" android:textSize="25dp" android:textStyle="bold" android:textColor="@color/ring_ink"/>
+        <TextView android:id="@+id/ring_under" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center_horizontal" android:ellipsize="end" android:maxLines="6" android:lineSpacingExtra="2dp" android:textSize="17dp" android:textColor="@color/ring_soft"/>
+      </LinearLayout>
+    </FrameLayout>
+    <Button android:id="@+id/ring_act" android:layout_width="match_parent" android:background="@drawable/ring_button_amber" android:textColor="@color/onamber" style="@android:style/Widget.Material.Button.Borderless" android:layout_height="60dp" android:textAllCaps="false" android:maxLines="1" android:ellipsize="end" android:textSize="18sp" android:textStyle="bold"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal" android:baselineAligned="false">
+      <Button android:id="@+id/ring_later" android:layout_width="0dp" android:layout_weight="1" android:background="@drawable/ring_button" android:textColor="@color/ring_ink" style="@android:style/Widget.Material.Button.Borderless" android:layout_height="60dp" android:textAllCaps="false" android:maxLines="1" android:ellipsize="end" android:textSize="18sp" android:textStyle="bold"/>
+      <Button android:id="@+id/ring_stop" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="12dp" android:background="@drawable/ring_button" android:textColor="@color/ring_ink" style="@android:style/Widget.Material.Button.Borderless" android:layout_height="60dp" android:textAllCaps="false" android:maxLines="1" android:ellipsize="end" android:textSize="18sp" android:textStyle="bold"/>
+    </LinearLayout>
+  </LinearLayout>
+</FrameLayout>
