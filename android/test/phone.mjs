@@ -2,7 +2,7 @@
 // the screen is kept after the important ones (android/build/pictures).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { KEY, start, state } from "./server.mjs";
+import { KEY, PAGE, start, state } from "./server.mjs";
 
 const [api, app, centrala] = process.argv.slice(2), PICS = new URL("../build/pictures/", import.meta.url).pathname;
 const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 1e8 }), sh = (c) => adb("shell", c);
@@ -63,8 +63,30 @@ const connect = (k, l) => sh(`am start -a android.intent.action.VIEW -c android.
 await start(8787, "mk");
 for (const c of ["svc power stayon true", "input keyevent KEYCODE_WAKEUP", "wm dismiss-keyguard", "locksettings set-disabled true",
   ...["window_animation", "transition_animation", "animator_duration"].map((a) => `settings put global ${a}_scale 0`)]) soft("shell", c);
-adb("install", "-r", app); adb("install", "-r", centrala); soft("logcat", "-c"); soft("logcat", "-b", "crash", "-c");
 console.log(`Android ${sh("getprop ro.build.version.release").trim()}, ${sh("wm size").trim()}, ${sh("wm density").trim()}`);
+
+// Connect, as it is tapped in Centrala. Only where the phone has Chrome: the plain Androids have no browser
+const CHROME = "com.android.chrome";
+if (soft("shell", "pm path " + CHROME).includes("package:")) {
+  soft("shell", 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line');
+  soft("shell", "am set-debug-app --persistent " + CHROME); soft("shell", `pm grant ${CHROME} android.permission.POST_NOTIFICATIONS`);
+  const open = async () => {
+    for (let i = 0; i < 8; i++) {
+      sh(`am start -a android.intent.action.VIEW -d '${PAGE}' ${CHROME}`);
+      const n = await wait(/^(Поврзи|No thanks|Got it|Use without an account|Accept & continue|Wait)$/, 15);
+      if (n && n.text === "Поврзи") return n; if (n) { tap(n); await sleep(2000); }
+    }
+    return null;
+  };
+  const say = async (good, what) => { ok(good, what); if (good) return; picture("chrome"); };
+  await say(await open(), "Chrome: Centrala is open");
+  await press("Поврзи"); await say(await wait("Ја нема апликацијата", 40), "Chrome: Connect with no widget app on the phone comes back and says so");
+  adb("install", "-r", app);
+  await open(); await press("Поврзи"); await say(await wait("Поврзан ✓", 40), "Chrome: Connect opens the widget app, and it is connected"); picture("0-from-chrome");
+  sh("pm clear mk.centrala.widget"); await open(); await press("Отвори ја"); await say(await wait("Поврзан ✓", 40), "Chrome: so does the link for a second try");
+  sh("pm clear mk.centrala.widget");
+}
+adb("install", "-r", app); adb("install", "-r", centrala); soft("logcat", "-c"); soft("logcat", "-b", "crash", "-c");
 
 sh("am start -n mk.centrala.widget/.MainActivity");
 ok(await wait(/Not connected yet|Сè уште не е поврзан/), "opened by itself it says it is not connected");
