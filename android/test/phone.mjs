@@ -34,9 +34,10 @@ async function wait(want, secs = 25) {
 }
 const tap = (n) => sh(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`);
 // waits until it is there, and still is a moment later: a screen that has just changed can move once more
-async function press(want) {
+async function press(want, done) {
   for (let i = 0; i < 4; i++) {
-    const a = await wait(want), b = a && (await sleep(300), find(want));
+    if (done && find(done)) return;      // the widget was faster: it had refreshed by itself
+    const a = await wait(want, done ? 6 : 25), b = a && (await sleep(300), find(want));
     if (b && Math.abs(a.x - b.x) + Math.abs(a.y - b.y) < 4) return tap(b);
   }
   ok(false, `${want} can be tapped`);
@@ -129,7 +130,7 @@ console.log(await wait("Задачи", 10) ? "✓ made bigger, it shows a number
 soft("shell", "cmd uimode night yes"); await sleep(2500); await home("Освежи"); picture("8-dark"); ok(find("Видео надзор"), "in the dark it is all there");
 soft("shell", "cmd uimode night no"); await sleep(2500);
 
-state.on = false; await home("Освежи"); await press("Освежи");
+state.on = false; await home(/^(Освежи|Исклучен од Централа)$/); await press("Освежи", "Исклучен од Централа");
 ok(await wait("Исклучен од Централа"), "switched off in Centrala: the day is gone from the phone");
 picture("9-switched-off");
 state.on = true; connect(KEY, "mk"); ok(await wait("Поврзан ✓"), "connected again");

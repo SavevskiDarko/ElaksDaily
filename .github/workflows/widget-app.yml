@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# a newer push takes the place of one still being tried, so two versions are never signed side by side
+concurrency:
+  group: widget-app-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   phone:
     name: Android ${{ matrix.name }}
