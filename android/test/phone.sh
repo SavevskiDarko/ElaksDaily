@@ -18,8 +18,8 @@ echo "::group::The phone: Android API $API ($KIND)"
 yes 2>/dev/null | "$SDK/sdkmanager" --licenses >/dev/null || true
 "$SDK/sdkmanager" --install emulator platform-tools "platforms;android-35" "platforms;android-26" "$IMAGE" | grep -v '%' || true
 echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_4 --force
-emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 3072 ${ACCEL:-} > /tmp/emulator.log 2>&1 &
-PHONE=$!
+start() { emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 3072 ${ACCEL:-} > /tmp/emulator.log 2>&1 & PHONE=$!; }
+start
 trap 'kill $PHONE 2>/dev/null || true' EXIT
 echo "::endgroup::"
 
@@ -47,10 +47,30 @@ fi
 for a in ../build/centrala-widget.apk $W/centrala.apk $OLD; do "$TOOLS/apksigner" sign --ks /tmp/test.p12 --ks-pass pass:testtest "$a"; done
 echo "::endgroup::"
 
-echo "Waiting for the phone to start"
-for i in $(seq 1 "${WAIT:-200}"); do
-  [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
-  if ! kill -0 $PHONE 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
-  sleep 2
-done
+up() {
+  echo "Waiting for the phone to start"
+  for i in $(seq 1 "${WAIT:-200}"); do
+    [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return
+    if ! kill -0 $PHONE 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
+    sleep 2
+  done
+}
+# this computer answers it, or Android itself has found the internet
+online() {
+  local i s
+  for i in $(seq 1 "${NET:-30}"); do
+    s=$(timeout 20 adb shell 'ping -c 1 -W 2 10.0.2.2 >/dev/null 2>&1 && echo online; dumpsys connectivity | grep NetworkAgentInfo' 2>/dev/null || true)
+    if [[ $s == *online* || $s == *VALIDATED* ]]; then echo "The phone is online"; return; fi
+    sleep 2
+  done
+  echo "The phone has no network"; return 1
+}
+up
+# now and then one starts with its network dead. Nothing can be tried on that; started once more, it works
+if ! online; then
+  kill $PHONE || true
+  for i in $(seq 1 20); do kill -0 $PHONE 2>/dev/null || break; sleep 1; done
+  kill -9 $PHONE 2>/dev/null || true
+  start; up; online || true
+fi
 node "${WHAT%-*}.mjs" "$API" ../build/centrala-widget.apk $W/centrala.apk "$OLD" "${WHAT##*-}"

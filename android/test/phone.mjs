@@ -44,9 +44,11 @@ export async function press(want, done) {
 export function picture(name) { mkdirSync(PICS, { recursive: true }); writeFileSync(`${PICS}${api}-${name}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1e8 })); }
 
 let bad = 0;
+const MANY = 15;                                 // so much at once has one reason, and every wrong step is a long wait
 export const ok = (good, what, more) => {
   if (!good) { bad++; picture("wrong-" + bad); console.log("   on the screen:", screen().filter((n) => n.text || n.desc).map((n) => n.text || `[${n.desc}]`).join(" | ")); }
   console.log(`${good ? "✓" : "✗ WRONG:"} ${what}${good || more === undefined ? "" : " — " + JSON.stringify(more)}`);
+  if (bad >= MANY) { console.log("Too much is wrong: the rest is not tried"); process.exit(1); }
   return good;
 };
 export const size = () => sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
