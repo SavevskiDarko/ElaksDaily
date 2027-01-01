@@ -72,11 +72,11 @@ connect("x".repeat(43), "mk");
 // a phone that has just started may have no network yet: then it says that, and can be asked again
 for (let i = 0; i < 20 && (await wait(/^(Оваа врска повеќе не важи|Нема сигнал)$/))?.text === "Нема сигнал"; i++) { await sleep(3000); const again = find("Обиди се пак"); if (again) tap(again); await sleep(1500); }
 ok(await wait("Оваа врска повеќе не важи"), "a link that no longer works says so");
-connect(KEY, "mk");
-ok(await wait("Поврзан ✓"), "the link from Centrala connects it, in the language of Centrala");
+connect(KEY, "mk"); soft("shell", "settings put system accelerometer_rotation 0; settings put system user_rotation 1");
+ok(await wait("Поврзан ✓"), "the link from Centrala connects it, in the language of Centrala, also when the phone is turned meanwhile");
+soft("shell", "settings put system user_rotation 0"); await sleep(1500);
+const add = await wait("Додај го виџетот");
 picture("1-connected");
-
-const add = find("Додај го виџетот");
 if (ok(add, "it offers to add the widget")) {
   tap(add);
   const sure = /^add (automatically|to home screen)$/i;

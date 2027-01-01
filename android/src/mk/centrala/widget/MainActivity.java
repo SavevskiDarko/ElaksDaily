@@ -27,10 +27,17 @@ public class MainActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     setContentView(R.layout.main);
-    if (b != null) waiting = b.getString("waiting", "");
-    else take(getIntent());
+    String[] said = (String[]) getLastNonConfigurationInstance();
+    if (said != null) { state = said[0]; sub = said[1]; }
+    waiting = b == null ? "" : b.getString("waiting", "");
+    if (b == null) take(getIntent());
+    else if (!waiting.isEmpty()) connect();      // turned sideways in the middle of it: it carries on
     show();
   }
+  // the phone was turned, or went dark: the page is made anew, and goes on saying what it said
+  @Override public Object onRetainNonConfigurationInstance() { return busy ? null : new String[] { state, sub }; }
+  // come back to later: how things are now, not what was said then
+  @Override protected void onRestart() { super.onRestart(); if (!busy && waiting.isEmpty()) state = null; }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); take(i); }
   @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("waiting", waiting); }
   @Override protected void onResume() { super.onResume(); show(); }      // perhaps back from adding the widget
