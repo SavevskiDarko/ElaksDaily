@@ -52,11 +52,14 @@ public class CentralaWidget extends AppWidgetProvider {
     }).start();
   }
 
-  // small, medium and big on one home screen are due together: one answer is enough for them all
-  private static synchronized int refreshDue(Context c) { return Store.fresh(c) ? Net.OK : refresh(c); }
+  // Small, medium and big on one home screen are due together: one answer is enough for them all. Not one from
+  // before this app was started, though: after an update Centrala has to hear which version it is now.
+  private static boolean asked;
+  private static synchronized int refreshDue(Context c) { return asked && Store.fresh(c) ? Net.OK : refresh(c); }
 
   /** asks, keeps the answer and draws it; says how it went */
   static synchronized int refresh(Context c) {
+    asked = true;
     String key = Store.key(c);
     int how = Net.OK;
     if (!key.isEmpty()) {

@@ -117,10 +117,11 @@ if (old) {
   const now = () => sh("dumpsys package mk.centrala.widget").match(/versionCode=(\d+)/)?.[1], was = now();
   await put(find("Среден") ? "Среден" : "Додај го виџетот", "the widget of version " + was);
   if (ok(await home("Видео надзор"), `version ${was}: the widget is on the home screen`)) {
-    adb("install", "-r", app); await sleep(3000); state.asked.length = 0;
-    ok(await home("Видео надзор"), `updated to version ${now()}: the widget is still where it was`);
-    await press("Освежи"); await sleep(3000);
-    ok(state.asked.some((x) => x.endsWith("&v=" + now())), "and it is the new version that refreshes it", state.asked); picture("0-updated");
+    await press("Освежи"); await sleep(2000); state.asked.length = 0;                          // refreshed right before it
+    adb("install", "-r", app); const told = () => state.asked.some((x) => x.endsWith("&v=" + now()));
+    for (let i = 0; i < 20 && !told(); i++) await sleep(1000);
+    ok(told(), "updated: the server hears of it at once, without a tap", state.asked);
+    ok(await home("Видео надзор"), `updated to version ${now()}: the widget is still where it was`); picture("0-updated");
   }
   adb("uninstall", "mk.centrala.widget"); await sleep(1500);
 }
