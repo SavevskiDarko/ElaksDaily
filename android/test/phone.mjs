@@ -51,11 +51,17 @@ const ok = (good, what, more) => {
   return good;
 };
 const size = () => sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
-// the widget may have been put on a second page of the home screen
+const turn = async (on) => { const [W, H] = size().map((n) => n / 100), x = on ? [85, 12] : [12, 85]; sh(`input swipe ${Math.round(W * x[0])} ${Math.round(H * 48)} ${Math.round(W * x[1])} ${Math.round(H * 48)} 250`); await sleep(1000); };
+// The widget can be on any page of the home screen, which opens on the page it was left on:
+// on to the last page, and then back to the first
 async function home(want = "денес") {
-  const [W, H] = size().map((n) => n / 100);
   sh("input keyevent KEYCODE_HOME"); await sleep(1200);
-  for (let i = 0; i < 3; i++) { const n = await wait(want, 4); if (n) return n; sh(`input swipe ${Math.round(W * 85)} ${Math.round(H * 48)} ${Math.round(W * 12)} ${Math.round(H * 48)} 250`); await sleep(1000); }
+  for (let i = 0, on = true, was = ""; i < 6; i++) {
+    const n = await wait(want, 3); if (n) return n;
+    const now = screen().map((n) => n.text + n.desc + n.box).join();
+    if (now === was) on = false;
+    was = now; await turn(on);
+  }
   return null;
 }
 // everything inside one of the widgets, wherever on the home screen it is. Its name is what the phone calls it
@@ -180,24 +186,27 @@ const large = await put("Голем", "Big", "7-adding-big"), b = await widget("
 if (ok(b, "the big one is there")) { ok(see(b, "Задачи") && see(b, "Работи") && see(b, "Гости"), "with a number for tasks, jobs and guests"); ok(see(b, "Видео надзор") && see(b, "Замени батерија") && see(b, "Нова од тестот"), "and the day"); ok(wide(b) > 0.8 && high(b) > 0.33, "it is big (" + about(b) + ")"); }
 if (!medium || !small || !large) console.log("- this phone did not say how many squares each has"); else ok(/^2.*2$/.test(small) && /^[45].*2$/.test(medium) && /^[45].*4$/.test(large), `the phone calls them ${small}, ${medium} and ${large}`);
 // one tap on ↻ is for all of them
-state.more.push("Уште една"); await home("Освежи"); await press("Освежи"); await sleep(3000); ok((await widget("Big"))?.in.some((n) => n.text === "Уште една") && (await widget("Small"))?.in.some((n) => n.text === "6"), "↻ on one refreshes them all");
+state.more.push("Уште една"); await home("Освежи"); await press("Освежи"); await sleep(3000);
+const b2 = await widget("Big"); ok(b2?.in.some((n) => n.text === "Уште една"), "↻ on one refreshes the big one");
+const a2 = await widget("Small"); ok(a2?.in.some((n) => n.text === "6"), "and the small one" + (a2 ? "" : ", which was not found"));
 state.more.pop(); await home("Освежи"); await press("Освежи"); await sleep(3000);
 
 // the phone's own list of widgets has the three. It opens where a finger is held on an empty spot
 sh("input keyevent KEYCODE_HOME"); await sleep(1200);
-for (let page = 0, l = null; page < 3 && !l; page++) {
+for (let page = 0, l = null; page < 4 && !l; page++) {
   const on = screen(), free = (y) => !on.some((n) => (n.text || n.desc) && n.box[1] < y && n.box[3] > y && n.box[3] - n.box[1] < H * 0.7);
   for (const y of [0.7, 0.62, 0.54, 0.45, 0.3].map((f) => Math.round(f * H)).filter(free)) {
     sh(`input swipe ${W / 2} ${y} ${W / 2} ${y} 1200`); l = await wait(/^widgets$/i, 3);
     if (l) { tap(l); await sleep(2000); break; }
     sh("input keyevent KEYCODE_BACK"); await sleep(800);
   }
-  if (!l) { sh(`input swipe ${Math.round(W * 0.85)} ${Math.round(H * 0.48)} ${Math.round(W * 0.12)} ${Math.round(H * 0.48)} 250`); await sleep(1000); }
+  if (!l) await turn(page === 0);        // on, and then back past where it was
 }
 for (let i = 0; i < 6 && !find("Centrala widget"); i++) { sh(`input swipe ${W / 2} ${Math.round(H * 0.8)} ${W / 2} ${Math.round(H * 0.45)} 400`); await sleep(1200); }
 const own = find("Centrala widget"); if (own) { if (!find("Small")) tap(own); await sleep(3000); }
-picture("7-list");
-console.log(own && find("Small") ? "✓ the phone's list has them: " + screen().filter((n) => /^(Small|Medium|Big|\d\s*×\s*\d)$/.test(n.text)).map((n) => n.text).join(", ") : "- this phone's list could not be opened by the test");
+const listed = new Set(), look = () => screen().filter((n) => /^(Small|Medium|Big)$/.test(n.text)).forEach((n) => listed.add(n.text));
+if (own) { look(); picture("7-list"); for (let i = 0; i < 3 && listed.size < 3; i++) { sh(`input swipe ${W / 2} ${Math.round(H * 0.8)} ${W / 2} ${Math.round(H * 0.42)} 600`); await sleep(1500); look(); picture("7-list-" + (i + 2)); } }
+if (!own) console.log("- this phone's list could not be opened by the test"); else ok(listed.size === 3, "the phone's list has all three: " + [...listed].join(", "));
 for (let i = 0; i < 3; i++) { sh("input keyevent KEYCODE_BACK"); await sleep(500); }
 
 soft("shell", "cmd uimode night yes"); await sleep(2500); await home("Освежи"); picture("8-dark"); ok(find("Видео надзор"), "in the dark it is all there");
