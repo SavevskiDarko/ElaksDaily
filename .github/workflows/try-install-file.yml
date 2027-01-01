@@ -1,0 +1,64 @@
+# The very install file people download, on two phones, against the live server. Removed again right after.
+name: Try the install file
+on:
+  push:
+    branches: [claude/app-analysis-prioritization-lsfr0e]
+    paths: [".github/workflows/try-install-file.yml"]
+permissions:
+  contents: read
+jobs:
+  phone:
+    name: Install on Android ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "8", api: 26, kind: default }
+          - { name: "15", api: 35, kind: google_apis }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Install it, open it, ask the live server
+        run: |
+          set -euo pipefail
+          export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH ANDROID_USER_HOME=$HOME/.android ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p "$ANDROID_AVD_HOME" pics
+          SDK=$ANDROID_HOME/cmdline-tools/latest/bin IMAGE="system-images;android-${{ matrix.api }};${{ matrix.kind }};x86_64"
+          yes 2>/dev/null | "$SDK/sdkmanager" --licenses >/dev/null || true
+          "$SDK/sdkmanager" --install emulator platform-tools "$IMAGE" | grep -v '%' || true
+          echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_4 --force
+          emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 3072 > /tmp/emulator.log 2>&1 &
+          for i in $(seq 1 200); do [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
+          for c in "svc power stayon true" "input keyevent KEYCODE_WAKEUP" "wm dismiss-keyguard"; do adb shell "$c" || true; done
+          BAD=0
+          on() { for i in $(seq 1 "$2"); do adb shell "rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml >/dev/null 2>&1; cat /sdcard/w.xml" > w.xml 2>/dev/null || true; grep -qF "$1" w.xml && return 0; sleep 1; done; return 1; }
+          say() { if [ "$1" = 0 ]; then echo "✓ $2"; else echo "✗ WRONG: $2"; grep -oE 'text="[^"]+"' w.xml || true; BAD=1; fi; }
+          sha256sum centrala-widget.apk
+          adb install centrala-widget.apk && say 0 "the install file installs"
+          adb shell am start -n mk.centrala.widget/.MainActivity
+          on "Not connected yet" 25 && say 0 "it opens, and says it is not connected" || say 1 "it opens, and says it is not connected"
+          adb exec-out screencap -p > pics/${{ matrix.api }}-opened.png
+          # a made-up key: only the live server can say that it does not know it
+          K=$(printf 't%.0s' $(seq 43)); R=1
+          for i in $(seq 1 12); do
+            adb shell "am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'centrala-widget://connect?k=$K&l=en'" >/dev/null
+            on "This link no longer works" 12 && { R=0; break; }
+            sleep 3
+          done
+          say $R "it reaches the live server, which does not know a made-up key"
+          adb exec-out screencap -p > pics/${{ matrix.api }}-asked.png
+          adb shell dumpsys package mk.centrala.widget | grep -E "versionCode|versionName" | head -2
+          adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime.*mk.centrala" | head -5 || true
+          adb emu kill >/dev/null 2>&1 || true
+          [ $BAD = 0 ] && echo "All right on this phone"
+          exit $BAD
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: install-${{ matrix.api }}
+          path: pics
+          retention-days: 3
