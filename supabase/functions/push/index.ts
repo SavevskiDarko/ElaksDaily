@@ -14,6 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 import { occursOn } from "./occurs.ts";
+import { quietNow } from "./quiet.ts";
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -90,12 +91,6 @@ export function kindOf(tag: string): string | null {
   if (/^rent-/.test(tag)) return "rent";
   if (/^(policy-|gc-)/.test(tag)) return "insurance";
   return null;
-}
-// a phone's quiet hours ({ from: "22:00", to: "07:00" }, over midnight or not):
-// what arrives then comes without a sound
-export function quietNow(q: any, hhmm: string): boolean {
-  if (!q || typeof q.from !== "string" || typeof q.to !== "string" || q.from === q.to) return false;
-  return q.from < q.to ? hhmm >= q.from && hhmm < q.to : hhmm >= q.from || hhmm < q.to;
 }
 
 async function sendToAll(title: Text, body: Text, tag: string, allow: ((r: any) => boolean) | null = null, taskId: string | null = null, jobId: string | null = null, go: string | null = null) {

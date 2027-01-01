@@ -5,7 +5,9 @@
 //
 // The rules are the app's own, so the widget and Home always say the same:
 // taskBuckets and dayExtras in index.html, and occurs.ts for repeating tasks.
+// For a phone with the whole-screen alarm on, it also says what rings and when.
 import { occursOn, type Repeating } from "../push/occurs.ts";
+import { quietNow } from "../push/quiet.ts";
 
 type Task = Repeating & {
   id: string; title: string; context: string; due_time: string | null; done: boolean | null; last_done: string | null;
@@ -15,16 +17,29 @@ type Task = Repeating & {
 type Job = { id: string; title: string; on: string; time: string | null; address: string | null; client: string | null; site: string | null };
 type Stay = { id: string; apartment_id: string; flat: string | null; in: string; out: string; arrived: boolean; out_time: string | null; blocked: boolean };
 export type Rows = {
-  prefs: { lang?: string; names?: boolean } | null;
+  prefs: { lang?: string; names?: boolean; alarm?: Alarm } | null;
   app: string | null;
-  me: { display_name?: string | null; role?: string; see_elaks?: boolean; see_apts?: boolean; hide_tabs?: string[] | null; hide_apts?: string[] | null } | null;
+  me: { user_id?: string; display_name?: string | null; role?: string; see_elaks?: boolean; see_apts?: boolean; hide_tabs?: string[] | null; hide_apts?: string[] | null } | null;
   tasks: Task[]; ticks: { task: string; on: string }[]; jobs: Job[]; stays: Stay[]; checkout: unknown;
 };
+// Settings → Widget → Whole-screen alarm, for this phone: which things ring, how many minutes before a job
+// (0: not at all), and the quiet hours this phone has for its notifications
+export type Alarm = { on?: boolean; tasks?: boolean; jobs?: number; guests?: boolean; quiet?: { from: string; to: string } | null };
+// what only the alarm asks about a task or a job: is there a reminder, and whose is it
+export type Asked = {
+  tasks: { id: string; remind: boolean | null; remind_before: number | null; assigned_to: string | null; owner_uid: string | null }[];
+  jobs: { id: string; assigned_to: string | null }[];
+};
+// One alarm. `at` is when it rings and `on` when the thing itself is, both by the phone's own clock;
+// `go` is what it opens, and `act` its first button.
+export type Ring = { id: string; at: string; on: string; a: string; s: string[]; go: string; act: { b: string; go: string } };
 // one line of the widget: its time (or the day it was for, when late), whose
 // colour it has, what it is, what stands under it, and what a tap opens
 export type Line = { t: string; k: string; a: string; s: string; go: string; late: boolean };
 
 const MAX_LINES = 20;                       // more than any widget can show
+const MAX_RINGS = 60;                       // today and tomorrow together
+const GUEST_BEFORE = 30;                    // minutes before a guest leaves
 const WD = {
   en: { s: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], l: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] },
   mk: { s: ["Нед", "Пон", "Вто", "Сре", "Чет", "Пет", "Саб"], l: ["Недела", "Понеделник", "Вторник", "Среда", "Четврток", "Петок", "Сабота"] },
@@ -61,8 +76,52 @@ export function withoutNames(title: string, names: (string | null | undefined)[]
     .replace(/^[\s·:,|–—-]+|[\s·:,|–—-]+$/g, "").trim();
 }
 
+// ---- the whole-screen alarm ----
+// Only what has an hour can ring: a task with a reminder at the minute the reminder asks for, a job some time
+// before it starts, a guest some time before they leave. What is given to somebody else rings on their phone.
+const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+const clock = (n: number) => String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0");
+// When it rings. Not in quiet hours: when they end in time it waits for that, otherwise it does not ring.
+export function ringAt(t: string, before: number, quiet?: Alarm["quiet"]): string | null {
+  const start = mins(t), at = Math.max(0, start - before);
+  if (!quietNow(quiet, clock(at))) return clock(at);
+  const end = mins(quiet!.to);
+  return end > at && end <= start ? clock(end) : null;
+}
+// what has to be looked up first: the tasks and jobs with an hour, of today and of tomorrow
+export function askFor(d: Rows, day: string) {
+  const a = d.prefs?.alarm, days = [day, addDays(day, 1)];
+  return {
+    tasks: a?.on && a.tasks !== false ? d.tasks.filter((t) => t.due_time && days.some((ds) => occursOn(t, ds))).map((t) => t.id) : [],
+    jobs: a?.on && a.jobs !== 0 ? d.jobs.filter((j) => j.time && days.includes(j.on)).map((j) => j.id) : [],
+  };
+}
+function ringer(d: Rows, asked: Asked) {
+  const a = d.prefs?.alarm ?? {}, me = d.me?.user_id, T = (en: string, mk: string) => (d.prefs?.lang === "mk" ? mk : en), out: Ring[] = [];
+  const add = (id: string, day: string, t: string, before: number, r: Omit<Ring, "id" | "at" | "on">) => {
+    const at = ringAt(t, before, a.quiet);
+    if (at) out.push({ id, at: day + "T" + at, on: day + "T" + t, ...r });
+  };
+  const open = (go: string) => ({ go, act: { b: T("Open", "Отвори"), go } });
+  return {
+    out,
+    task(t: Task, day: string, at: string, line: Line, client: string | null) {
+      const x = asked.tasks.find((r) => r.id === t.id);
+      if (a.tasks === false || !x?.remind || (t.context === "personal" ? x.owner_uid !== me : x.assigned_to && x.assigned_to !== me)) return;
+      add("task:" + t.id, day, at, Number(x.remind_before) || 0, { a: line.a, s: [line.s, client ?? ""].filter(Boolean), go: line.go,
+        act: { b: T("✓ Done", "✓ Готово"), go: `${line.go}&do=done&on=${day}` } });      // ticked for the day it rang for
+    },
+    job(j: Job, day: string, at: string, line: Line, where: string) {
+      const x = asked.jobs.find((r) => r.id === j.id);
+      if (a.jobs === 0 || !x || (x.assigned_to && x.assigned_to !== me)) return;
+      add("job:" + j.id, day, at, Number(a.jobs) || 60, { a: line.a, s: [T("Job · Elaks", "Работа · Елакс"), where].filter(Boolean), ...open(line.go) });
+    },
+    guest(s: Stay, day: string, at: string, line: Line) { if (a.guests) add("stay:" + s.id, day, at, GUEST_BEFORE, { a: line.a, s: [line.s], ...open(line.go) }); },
+  };
+}
+
 // the widget for one day; `now` ("HH:MM") is only asked whether a guest has left
-export function dayOf(d: Rows, day: string, now: string) {
+export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<typeof ringer>) {
   const mk = d.prefs?.lang === "mk", names = d.prefs?.names !== false;
   const T = (en: string, m: string) => (mk ? m : en);
   const me = d.me ?? {}, owner = me.role === "owner", tabs = me.hide_tabs ?? [], away = new Set(me.hide_apts ?? []);
@@ -92,8 +151,9 @@ export function dayOf(d: Rows, day: string, now: string) {
     }
     if (occursOn(t, day) && !isSettled(day)) {
       tasks++;
-      const at = hm(t.due_time);
-      (at ? timed : free).push({ ...line, t: at, late: false });
+      const at = hm(t.due_time), row = { ...line, t: at, late: false };
+      (at ? timed : free).push(row);
+      if (at) alarm?.task(t, day, at, row, names && !flat(row.a).includes(flat(t.client)) ? t.client : null);
       if (missed) tasksLate++;                        // today's line says it; the missed day adds to the number
     } else if (missed) { tasksLate++; past.push({ ...line, t: dm(missed), on: missed, late: true }); }
   }
@@ -107,8 +167,9 @@ export function dayOf(d: Rows, day: string, now: string) {
     const line = { k: "elaks", a: title(j.title, [j.client, j.site, j.address], T("Job", "Работа")), s: where || T("Job · Elaks", "Работа · Елакс"), go: "?job=" + j.id, star: false };
     if (j.on < day) { jobsLate++; past.push({ ...line, t: dm(j.on), on: j.on, late: true }); continue; }
     jobs++;
-    const at = hm(j.time);
-    (at ? timed : free).push({ ...line, t: at, late: false });
+    const at = hm(j.time), row = { ...line, t: at, late: false };
+    (at ? timed : free).push(row);
+    if (at) alarm?.job(j, day, at, row, where);
   }
 
   // guests coming and going: the flat says enough, so no guest is ever named
@@ -121,7 +182,10 @@ export function dayOf(d: Rows, day: string, now: string) {
       guests++;
       free.push({ ...line, t: "", s: T(`Guest arrives · ${n} night${n === 1 ? "" : "s"}`, `Гостин доаѓа · ${n} ${n === 1 ? "ноќ" : "ноќи"}`) });
     }
-    if (s.out === day && now < leaves) { guests++; timed.push({ ...line, t: leaves, s: T("Guest leaves", "Гостин заминува") }); }
+    if (s.out === day && now < leaves) {
+      const row = { ...line, t: leaves, s: T("Guest leaves", "Гостин заминува") };
+      guests++; timed.push(row); alarm?.guest(s, day, leaves, row);
+    }
   }
 
   // by the clock, then what has no time (starred first), then what is late: the newest first
@@ -146,13 +210,15 @@ export function dayOf(d: Rows, day: string, now: string) {
 }
 
 // Today, and tomorrow as it stands now: after midnight the phone turns the
-// page by itself, even before it has a signal again.
-export function widgetAnswer(d: Rows, day: string, now: string) {
-  const mk = d.prefs?.lang === "mk", next = addDays(day, 1);
-  const days = [dayOf(d, day, now), dayOf(d, next, "00:00")];
+// page by itself, even before it has a signal again. The same for the alarm:
+// the phone keeps the times and rings by itself (asked: null when it is off).
+export function widgetAnswer(d: Rows, day: string, now: string, asked: Asked | null = null) {
+  const mk = d.prefs?.lang === "mk", next = addDays(day, 1), alarm = asked ? ringer(d, asked) : undefined;
+  const days = [dayOf(d, day, now, alarm), dayOf(d, next, "00:00", alarm)];
   return {
     lang: mk ? "mk" : "en", app: d.app, who: d.me?.display_name ?? "",
     days: [{ ...days[0], tomorrow: Number(days[1].all.n) ? `${mk ? "Утре" : "Tomorrow"}: ${days[1].all.n}` : "" }, { ...days[1], tomorrow: "" }],
     more: mk ? "уште" : "more", empty: mk ? "Нема ништо повеќе за денес" : "Nothing left for today",
+    alarm: alarm ? { quiet: d.prefs?.alarm?.quiet ?? null, ring: alarm.out.sort((a, b) => a.at.localeCompare(b.at) || a.on.localeCompare(b.on)).slice(0, MAX_RINGS) } : null,
   };
 }

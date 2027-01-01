@@ -5,7 +5,7 @@
 // day as the person the key belongs to (widget_day, migration 0016), so the
 // widget can never show more than the app would show them.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { addDays, widgetAnswer } from "./day.ts";
+import { addDays, askFor, type Asked, type Rows, widgetAnswer } from "./day.ts";
 
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body),
   { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
@@ -16,6 +16,21 @@ const skopje = () => {
     hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((x) => [x.type, x.value]));
   return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
 };
+
+// The whole-screen alarm asks two more things: which tasks have a reminder, and whom tasks and jobs are given to.
+// Only about those this person's own day has already, so it says nothing they may not see.
+const RINGS_SINCE = 3;                     // the version of the app on the phone that can ring
+async function alarmAsks(admin: any, rows: Rows, day: string): Promise<Asked> {
+  const look = async (table: string, columns: string, ids: string[]) => {
+    if (!ids.length) return [];
+    const { data, error } = await admin.from(table).select(columns).in("id", ids);
+    if (error) throw new Error(`${table}: ${error.message}`);      // not "nothing rings": the phone keeps the times it has
+    return data;
+  };
+  const ids = askFor(rows, day);
+  const [tasks, jobs] = await Promise.all([look("tasks", "id, remind, remind_before, assigned_to, owner_uid", ids.tasks), look("jobs", "id, assigned_to", ids.jobs)]);
+  return { tasks, jobs };
+}
 
 Deno.serve(async (req) => {
   if (req.method !== "GET" && req.method !== "DELETE") return answer(405, { error: "not that way" });
@@ -42,7 +57,7 @@ Deno.serve(async (req) => {
       return answer(/PGRST202|42883/.test(error.code || "") ? 503 : 500, { error: "not ready" });
     }
     if (!data) return answer(401, { off: true });
-    return answer(200, widgetAnswer(data, day, time));
+    return answer(200, widgetAnswer(data, day, time, Number(v) >= RINGS_SINCE && data.prefs?.alarm?.on ? await alarmAsks(admin, data, day) : null));
   } catch (e) {
     console.error("widget", String(e));
     return answer(500, { error: "failed" });
