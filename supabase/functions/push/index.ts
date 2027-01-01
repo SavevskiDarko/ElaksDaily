@@ -1,6 +1,7 @@
 // Elaks Ops — push sender
 // Runs on a schedule (every 5 min). Sends:
-//  1. task reminders (tasks with remind=true, due today at/past due_time)
+//  1. task reminders (tasks with remind=true, due today at/past due_time), and
+//     in the evening "close the day" to whoever has it on (close.ts)
 //  2. daily digest at the configured hour (today's tasks + low stock)
 //  3. low stock: one message as articles reach their minimum
 //  …and further down: jobs — told to whoever is given one (?job=, from the
@@ -13,6 +14,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
+import { CLOSE, closeId, evening, eveningSaid, isClose } from "./close.ts";
 import { occursOn } from "./occurs.ts";
 import { quietNow } from "./quiet.ts";
 
@@ -83,6 +85,7 @@ const dmy = (d: unknown) => String(d ?? "").slice(0, 10).split("-").reverse().jo
 export function kindOf(tag: string): string | null {
   if (/^(task-|assign-|done-)/.test(tag) || tag === "overdue") return "tasks";
   if (tag === "digest") return "digest";
+  if (tag === "close") return "close";
   if (/^(job-|eve-)/.test(tag)) return "jobs";
   if (tag === "low-stock") return "stock";
   if (/^(inv-|bill-|off-)/.test(tag) || tag === "money-week") return "money";
@@ -257,6 +260,17 @@ Deno.serve(async (req) => {
       return String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
     })();
     if (isToday && !doneToday(t) && t.reminded_on !== today && fireAt <= hhmm) {
+      // The evening's questions, to the one they are for and nobody else. It opens them; there is nothing to tick off.
+      if (isClose(t)) {
+        const { data: me, error } = await db.from("user_roles").select("*").eq("user_id", t.owner_uid).maybeSingle();
+        if (error) { console.error("close", error.message); continue; }      // asked again in five minutes
+        if (me && t.id === closeId(me.user_id) && (me.role === "owner" || (me.task_contexts ?? []).includes("personal"))) {
+          const e = await evening(db, me, t, today, hhmm);
+          await sendToAll(CLOSE, both((l) => eveningSaid(e, l === "mk").join(" · ")), "close", (r) => r.user_id === me.user_id, null, null, "close:" + today);
+        }
+        await db.from("tasks").update({ reminded_on: today }).eq("id", t.id);
+        continue;
+      }
       // A personal task is private: it goes to whoever it belongs to, and to
       // anyone they have given access to — never to everyone with the context.
       const who = t.context === "personal"

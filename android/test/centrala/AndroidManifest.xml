@@ -1,9 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Stands in for Centrala installed on the phone's home screen: an app that opens its address and
-     says which one it was given. Only for the test phone. -->
+     says which one it was given. And for the phone's speech service, which the plain Androids do not have:
+     it hears what the test wants it to. Only for the test phone. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.chromium.webapk.centrala_test">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
-  <application android:label="Centrala (test)">
+  <uses-permission android:name="android.permission.INTERNET"/>
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <!-- from Android 12 a speech service is only let to listen for an app that it can see -->
+  <queries><package android:name="mk.centrala.widget"/></queries>
+  <application android:label="Centrala (test)" android:usesCleartextTraffic="true">
+    <service android:name=".Hears" android:exported="true">
+      <intent-filter>
+        <action android:name="android.speech.RecognitionService"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+      </intent-filter>
+    </service>
     <activity android:name=".Main" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>

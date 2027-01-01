@@ -2,7 +2,7 @@
 // every button, on a phone locked with a PIN and on one in use; what a phone can take away; turned off. 2: nobody is
 // there - deep sleep, no signal, an update and a restart meanwhile. An hour passes in a second: the test sets the clock.
 import { execFileSync } from "node:child_process";
-import { adb, api, app, begin, centrala, connect, find, finish, ok, part, picture, press, screen, sh, sleep, soft, tap, wait } from "./phone.mjs";
+import { adb, api, app, begin, centrala, connect, find, finish, ok, part, picture, press, restart, screen, sh, sleep, soft, tap, wait } from "./phone.mjs";
 import { KEY, start, state } from "./server.mjs";
 
 const PIN = "1234", LIVE = "Вклучен е ✓", T = (n, title, time, date) => ({ n, title, time, date });
@@ -108,7 +108,7 @@ if (part === "1") {
   if (api < 29) ok(/clear/i.test(soft("shell", `locksettings clear --old ${PIN}`)), "(no PIN for the restart)");
   sh(`su 0 date @${Math.floor(Date.now() / 1000)}`); const due = sh(`date -d @${Math.ceil((Date.now() + 90000) / 60000) * 60} +%Y-%m-%dT%H:%M`).trim(); state.rings = [T(75, "По рестарт", due.slice(11), due.slice(0, 10))];
   open("alarm"); ok(await wait(new RegExp(`^Следно: .* во ${due.slice(11)}, По рестарт\\.$`)), "one more, in two minutes", due); state.asked.length = 0;
-  adb("reboot"); await sleep(5000); execFileSync("timeout", ["300", "adb", "wait-for-device", "shell", 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done']);
+  await restart(api < 29);      // on Android 8 its power is taken away
   const shut = /RUNNING_LOCKED/.test(sh("dumpsys user")); console.log(`- started at ${now()}, ${shut ? "not unlocked yet: nothing but the alarm can work" : "this phone has nothing to unlock at the start"}`); if (!shut) await lock();
   ok(await until(sounds, 200), "after a restart it rings"); await sleep(2500); ok(awake() && await wait("По рестарт", 20) && find(due.slice(11)), "on the whole screen" + (shut ? ", before the phone is unlocked" : "")); picture("a13-restart"); if (shut) ok(!state.asked.length, "by itself: it could not have asked anybody", state.asked);
   await press("Стоп"); await silent("Stop: silent"); if (shut) await unlock(); ok(await until(() => state.asked.length, 90), "then it asks the server again");

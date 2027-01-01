@@ -46,6 +46,7 @@ final class Render {
       // tomorrow is in the answer too: after midnight the page turns by itself
       if (d != null && now.toLocalDate().toString().equals(d.optString("date"))) day = d;
     }
+    if (day != null) Waiting.show(c, day);       // what was added here and is not sent yet
     float f = Math.max(1f, c.getResources().getConfiguration().fontScale);
     big = Math.min(f, 1.3f);
     bit = Math.min(f, 1.12f);
@@ -61,7 +62,10 @@ final class Render {
   // ---- what a tap does
   private PendingIntent screen(Intent i) { return PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE); }
   private PendingIntent open(String go) { return screen(new Intent(c, OpenActivity.class).setData(Uri.parse("go:" + Uri.encode(go))).putExtra("go", go)); }
+  private PendingIntent add(String what) { return screen(new Intent(c, AddActivity.class).setData(Uri.parse("add:" + what))); }
   private boolean on() { return connected && how != Net.OFF; }
+  // somebody with no area for tasks cannot add one
+  private boolean adds() { JSONArray a = answer == null ? null : answer.optJSONArray("add"); return on() && (a == null || a.length() > 0); }
   private PendingIntent settings() { return screen(new Intent(c, MainActivity.class)); }
   private PendingIntent background() { return !on() ? settings() : day == null ? CentralaWidget.again(c) : open("?go=today"); }
 
@@ -83,12 +87,12 @@ final class Render {
     boolean strip = h < 140, small = !strip && w < 270, large = !strip && !small && h >= 260;
     RemoteViews v = new RemoteViews(c.getPackageName(), strip ? R.layout.w_strip : small ? R.layout.w_small : large ? R.layout.w_large : R.layout.w_medium);
     v.setOnClickPendingIntent(android.R.id.background, background());
-    v.setOnClickPendingIntent(R.id.mic, open("?go=voice"));
-    v.setOnClickPendingIntent(R.id.add, open("?go=task"));
+    v.setOnClickPendingIntent(R.id.mic, add("voice"));
+    v.setOnClickPendingIntent(R.id.add, add("task"));
     v.setContentDescription(R.id.mic, t("New task by voice", "Нова задача со глас"));
     v.setContentDescription(R.id.add, t("New task", "Нова задача"));
-    v.setViewVisibility(R.id.mic, on() && !(small && w < 122) ? View.VISIBLE : View.GONE);      // very narrow: room for one button
-    v.setViewVisibility(R.id.add, on() ? View.VISIBLE : View.GONE);
+    v.setViewVisibility(R.id.mic, adds() && !(small && w < 122) ? View.VISIBLE : View.GONE);      // very narrow: room for one button
+    v.setViewVisibility(R.id.add, adds() ? View.VISIBLE : View.GONE);
     if (large) head(v, w); else numbers(v, w, h, small, strip);
     if (!strip && !small) rows(v, w - 28 - (large ? 0 : 94 + 12), h - 14 - 4 - 34 - (large ? 42 + 10 + 6 + (day == null ? 0 : 58) : 0));
     return v;
@@ -128,7 +132,7 @@ final class Render {
     if (strip) {
       // the late ones stand beside the number here; a narrow one has room for one button, or for none
       float least = wide(n, ns, true) + (late.isEmpty() ? 0 : 8 + wide(late.split(" ")[0], ls, true));
-      boolean narrow = w < 236, add = on() && (!narrow || all != null && least <= w - 28 - 42 - 10);
+      boolean narrow = w < 236, add = adds() && (!narrow || all != null && least <= w - 28 - 42 - 10);
       if (narrow) v.setViewVisibility(R.id.mic, View.GONE);
       if (!add) v.setViewVisibility(R.id.add, View.GONE);
       if (all == null) n = "";
@@ -155,11 +159,11 @@ final class Render {
   // ---- as many lines as there is room for, and how many more there are
   private void rows(RemoteViews v, int w, int room) {
     v.removeAllViews(R.id.rows);
-    JSONArray list = day == null ? null : day.optJSONArray("list");
+    JSONArray list = day != null ? day.optJSONArray("list") : on() ? Waiting.rows(c, now.toLocalDate().toString()) : null;
     int have = list == null ? 0 : list.length();
     int fit = Math.max(1, (int) (room / Math.max(44, tall(14 * big, false) + tall(12 * big, false)))), n = Math.min(fit, have);
     for (int i = 0; i < n; i++) v.addView(R.id.rows, row(list.optJSONObject(i), have >= fit, w < 175));
-    if (n == 0) v.addView(R.id.rows, note(room < 110));
+    if (n == 0 || day == null && n < fit) v.addView(R.id.rows, note(room - n * 44 < 110));
     // under them: how many more, and when this was so - in red when it is old, or when the last try failed
     int more = day == null ? 0 : day.optInt("total", have) - n;
     String m = more > 0 ? "+ " + more + " " + answer.optString("more") : "", brief = more > 0 ? "+ " + more : "";
@@ -202,7 +206,7 @@ final class Render {
     if (sub.length() == 0) x.setViewVisibility(R.id.r_s, View.GONE);
     String k = r.optString("k");
     x.setImageViewResource(R.id.r_b, k.equals("elaks") ? R.drawable.bar_elaks : k.equals("apts") ? R.drawable.bar_apts : k.equals("personal") ? R.drawable.bar_personal : R.drawable.bar_work);
-    x.setOnClickPendingIntent(R.id.row, open(r.optString("go")));
+    x.setOnClickPendingIntent(R.id.row, r.has("n") ? add(r.optString("n")) : open(r.optString("go")));
     return x;
   }
   private RemoteViews note(boolean low) {

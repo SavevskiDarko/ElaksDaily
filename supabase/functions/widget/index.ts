@@ -1,10 +1,13 @@
-// The Android widget asks here for its day.
+// The Android widget asks here for its day, and sends the tasks added on it.
 //
 // The phone has a key of its own, made in Centrala (Settings → Widget). Only
 // the key's fingerprint is in the database, and the database itself reads the
 // day as the person the key belongs to (widget_day, migration 0016), so the
-// widget can never show more than the app would show them.
+// widget can never show more than the app would show them. What it can change
+// is one thing: add a task as that person, and take back one it has added.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { evening } from "../push/close.ts";
+import { areasOf, idOf, type New, readNew, rowOf } from "./add.ts";
 import { addDays, askFor, type Asked, type Rows, widgetAnswer } from "./day.ts";
 
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body),
@@ -18,7 +21,8 @@ const skopje = () => {
 };
 
 // The whole-screen alarm asks two more things: which tasks have a reminder, and whom tasks and jobs are given to.
-// Only about those this person's own day has already, so it says nothing they may not see.
+// Only about those this person's own day has already, so it says nothing they may not see. And for "close the day",
+// how many questions there will be at its hour.
 const RINGS_SINCE = 3;                     // the version of the app on the phone that can ring
 async function alarmAsks(admin: any, rows: Rows, day: string): Promise<Asked> {
   const ids = askFor(rows, day), got = async (q: any) => {
@@ -26,15 +30,34 @@ async function alarmAsks(admin: any, rows: Rows, day: string): Promise<Asked> {
     if (error) throw new Error(error.message);                     // not "nothing rings": the phone keeps the times it has
     return data;
   };
-  const [tasks, jobs] = await Promise.all([
+  const [tasks, jobs, close] = await Promise.all([
     ids.tasks.length ? got(admin.from("tasks").select("id, remind, remind_before, assigned_to, owner_uid").in("id", ids.tasks)) : [],
     ids.jobs.length ? got(admin.from("jobs").select("id, assigned_to").in("id", ids.jobs)) : [],
+    ids.close ? evening(admin, rows.me, ids.close, day, String(ids.close.due_time).slice(0, 5)) : null,
   ]);
-  return { tasks, jobs };
+  return { tasks, jobs, close };
+}
+
+// A task from the widget's small window, added or taken back; says what was in the way, if anything.
+// The day that is answered after it has the change in it already.
+async function change(admin: any, hash: string, t: New): Promise<Response | null> {
+  const got = async (q: any) => {
+    const { data, error } = await q;
+    if (error && error.code !== "23505") throw new Error(error.message);      // 23505: it is there from the first try
+    return data;
+  };
+  const who = (await got(admin.from("widget_keys").select("user_id").eq("key_hash", hash).maybeSingle()))?.user_id;
+  if (!who) return answer(401, { off: true });
+  const id = await idOf(who, t.n);
+  if (t.undo) { await got(admin.from("tasks").delete().eq("id", id).eq("created_by", who)); return null; }
+  const areas = areasOf(await got(admin.from("user_roles").select("role, task_contexts").eq("user_id", who).maybeSingle()));
+  if (!areas.length) return answer(403, { error: "no area" });
+  await got(admin.from("tasks").insert(rowOf(id, who, areas, t)));
+  return null;
 }
 
 Deno.serve(async (req) => {
-  if (req.method !== "GET" && req.method !== "DELETE") return answer(405, { error: "not that way" });
+  if (!["GET", "POST", "DELETE"].includes(req.method)) return answer(405, { error: "not that way" });
   const key = (req.headers.get("x-widget-key") || "").trim();
   // "off" and nothing else tells the phone that it was switched off
   if (!/^[A-Za-z0-9_-]{43}$/.test(key)) return answer(401, { off: true });
@@ -51,6 +74,10 @@ Deno.serve(async (req) => {
     if (req.method === "DELETE") {
       const { error } = await admin.from("widget_keys").delete().eq("key_hash", hash);
       return error ? answer(500, { error: "failed" }) : answer(200, { off: true });
+    }
+    if (req.method === "POST") {
+      const t = readNew(await req.text()), no = t ? await change(admin, hash, t) : answer(400, { error: "not a task" });
+      if (no) return no;
     }
     const { data, error } = await admin.rpc("widget_day", { p_hash: hash, p_day: day, p_version: /^\d{1,5}$/.test(v) ? Number(v) : null });
     if (error) {

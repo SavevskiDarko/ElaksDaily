@@ -60,8 +60,8 @@ from `supabase db pull`; see `supabase/migrations/README.md`.
 | `task_templates` | table | `index.html` | `name` |
 | `tasks` | table | `index.html`, `push`, `widget` | `assigned_notified_to` `assigned_to` `context` `created_by` `done` `due_date` `due_time` `id` `owner_uid` `recurrence` `remind` `remind_before` `title` |
 | `team_members` | view | `index.html` | _only `*`_ |
-| `user_roles` | table | `index.html`, `push`, `read-doc` | `display_name` `role` `see_elaks` `user_id` |
-| `widget_keys` | table | `index.html`, `widget` | `created_at` `id` `key_hash` `prefs` |
+| `user_roles` | table | `index.html`, `push`, `read-doc`, `widget` | `display_name` `role` `see_elaks` `task_contexts` `user_id` |
+| `widget_keys` | table | `index.html`, `widget` | `created_at` `id` `key_hash` `prefs` `user_id` |
 
 ## Functions called with `rpc()` — 6
 

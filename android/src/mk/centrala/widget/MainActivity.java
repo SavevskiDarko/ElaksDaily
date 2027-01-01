@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
     if (r.how == Net.OK && other) {
       String was = who(Store.answer(this)), is = who(parse(r.body));
       new AlertDialog.Builder(this).setTitle(t("Change who it is for?", "Да се смени за кого е?"))
-          .setMessage(t("This widget shows the day of " + was + ". From now on it would show the day of " + is + ".", "Виџетот го покажува денот на " + was + ". Отсега би го покажувал денот на " + is + "."))
+          .setMessage(t("This widget shows the day of " + was + ". From now on it would show the day of " + is + ".", "Виџетот го покажува денот на " + was + ". Отсега би го покажувал денот на " + is + ".") + unsent())
           .setPositiveButton(t("Change", "Смени"), (d, n) -> keep(key, r))
           .setNegativeButton(t("Leave it", "Остави"), (d, n) -> { waiting = ""; Net.leave(key); say(null, null); })
           .setOnCancelListener((d) -> { waiting = ""; Net.leave(key); say(null, null); }).show();
@@ -111,6 +111,7 @@ public class MainActivity extends Activity {
     if (!old.isEmpty() && !old.equals(key)) Net.leave(old);
     waiting = "";
     Store.connected(this, key, r.body);
+    Waiting.only(this, who(parse(r.body)));
     Ring.take(this, Store.answer(this));
     CentralaWidget.draw(this, false);
     say(null, null);
@@ -122,6 +123,12 @@ public class MainActivity extends Activity {
   }
   private static JSONObject parse(String s) { try { return new JSONObject(s); } catch (JSONException e) { return null; } }
   private String who(JSONObject a) { String w = a == null ? "" : a.optString("who"); return w.isEmpty() ? t("another person", "друго лице") : w; }
+
+  private String unsent() {
+    int n = Waiting.count(this);
+    return n == 0 ? "" : " " + (n == 1 ? t("One task added here is not sent yet and will be lost.", "Една задача додадена тука уште не е пратена и ќе се изгуби.")
+        : t(n + " tasks added here are not sent yet and will be lost.", n + " задачи додадени тука уште не се пратени и ќе се изгубат."));
+  }
 
   private void say(String state, String sub) { this.state = state; this.sub = sub; show(); }
 
@@ -299,9 +306,9 @@ public class MainActivity extends Activity {
     }).start();
   }
   private void leave() {
-    new AlertDialog.Builder(this).setMessage(Ring.on(this)
+    new AlertDialog.Builder(this).setMessage((Ring.on(this)
             ? t("Disconnect this phone? The widget will show nothing, and the alarm will not ring, until you connect it again.", "Да се прекине врската? Виџетот нема да покажува ништо и алармот нема да ѕвони додека не го поврзеш пак.")
-            : t("Disconnect this phone? The widget will show nothing until you connect it again.", "Да се прекине врската? Виџетот нема да покажува ништо додека не го поврзеш пак."))
+            : t("Disconnect this phone? The widget will show nothing until you connect it again.", "Да се прекине врската? Виџетот нема да покажува ништо додека не го поврзеш пак.")) + unsent())
         .setPositiveButton(t("Disconnect", "Прекини врска"), (d, n) -> {
           String key = Store.key(this);
           Store.forget(this);

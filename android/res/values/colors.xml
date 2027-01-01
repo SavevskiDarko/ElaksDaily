@@ -16,6 +16,12 @@
   <color name="apts">#7E5BC0</color>
   <color name="page">#F7F8FA</color>
   <color name="navy">#1E3A5F</color>
+  <!-- in the small window: around the text, what is chosen, around what is not, around the window, and Centrala has it -->
+  <color name="edge">#1E3A5F</color>
+  <color name="pick">#1E3A5F</color>
+  <color name="line">#D5DAE3</color>
+  <color name="rim">#00FFFFFF</color>
+  <color name="done">#2F9E68</color>
   <!-- on the alarm, which is navy by day and by night -->
   <color name="ring_ink">#FFFFFF</color>
   <color name="ring_soft">#C9D6E8</color>

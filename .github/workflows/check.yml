@@ -28,6 +28,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # "tomorrow at ten", written or said, has to mean the same here and in the widget app
+      - name: The widget app understands the same words
+        run: node android/test/words.mjs
+
       - name: Service worker parses
         run: node --check sw.js
 

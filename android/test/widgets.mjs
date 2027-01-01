@@ -1,42 +1,12 @@
 // The widget on a phone, step by step as a person does it. Each step says what it found; a picture of
 // the screen is kept after the important ones (android/build/pictures).
-import { execFileSync } from "node:child_process";
-import { adb, app, begin, centrala, connect, find, finish, has, ok, old, picture, press, screen, sh, size, sleep, soft, tap, wait } from "./phone.mjs";
+import { adb, app, begin, centrala, connect, find, finish, has, home, ok, old, picture, press, put, restart, screen, sh, size, sleep, soft, tap, turn, wait } from "./phone.mjs";
 import { KEY, PAGE, start, state } from "./server.mjs";
 
-const turn = async (on) => { const [W, H] = size().map((n) => n / 100), x = on ? [85, 12] : [12, 85]; sh(`input swipe ${Math.round(W * x[0])} ${Math.round(H * 48)} ${Math.round(W * x[1])} ${Math.round(H * 48)} 250`); await sleep(1000); };
-// The widget can be on any page of the home screen. One press of the home key opens it on the page it was left on,
-// the next one on its first page; from there on to the last. Not the other way: left of the first page is Google's own.
-async function home(want = "денес") {
-  for (let round = 0; round < 3; round++) {
-    for (let i = 0; i < 2; i++) { sh("input keyevent KEYCODE_HOME"); await sleep(1200); }
-    for (let i = 0, was = ""; i < 5; i++) {
-      const n = await wait(want, 3); if (n) return n;
-      const now = screen().map((n) => n.text + n.desc + n.box).join();
-      if (now === was) break;
-      was = now; await turn(true);
-    }
-    picture(`not-found-${round + 1}`);
-  }
-  return null;
-}
 // everything inside one of the widgets, wherever on the home screen it is. Its name is what the phone calls it
 async function widget(name) {
   const n = await home(name), s = n ? screen() : [], box = n && (find(name, s) || n).box;
   return n && { box, in: s.filter((x) => x.x > box[0] && x.x < box[2] && x.y > box[1] && x.y < box[3]) };
-}
-// adds one from the app's page, and says yes where the phone asks
-async function put(tile, name, pic) {
-  sh("am start -n mk.centrala.widget/.MainActivity");
-  const n = await wait(tile), sure = /^add (automatically|to home screen)$/i;
-  if (!ok(n, `„${tile}“ can be chosen`)) return null;
-  tap(n); await wait(sure); await sleep(700);
-  // the window can have the same words as its title: the button is the last one
-  const s = screen(), yes = s.filter((n) => has(n.text, sure)).pop(), big = (s.find((n) => /^\d\s*×\s*\d$/.test(n.text)) || {}).text;
-  if (pic) picture(pic);
-  if (!ok(yes, `the phone asks where „${name}“ goes` + (big ? `, and calls it ${big}` : ""))) return null;
-  tap(yes); await sleep(2500);
-  return big || "";
 }
 
 
@@ -109,8 +79,11 @@ async function opens(want, address) {
 }
 await opens("Видео надзор", "?job=00000000-0000-4000-8000-000000000011");
 picture("4-opened");
-await opens("Нова задача со глас", "?go=voice");
-await opens("Нова задача", "?go=task");
+for (const [what, sign] of [["Нова задача со глас", "the microphone"], ["Нова задача", "+"]]) {      // the rest of it is in add.mjs
+  await home(); await press(what); const n = await wait(/^(Додади|While using the app|Allow)$/i);
+  ok(n && !find(/^opened /), sign + " opens its small window, and not Centrala");
+  for (let i = 0; i < 3 && !find("Освежи"); i++) { sh("input keyevent KEYCODE_BACK"); await sleep(1200); }
+}
 ok(/JOB #u0a\d+\/(11|14|25)\b[\s\S]*mk\.centrala\.widget/.test(sh("dumpsys jobscheduler mk.centrala.widget || true")), "and a refresh is planned for when the person is back");
 
 state.more.push("Нова од тестот");
@@ -174,7 +147,7 @@ state.on = true; connect(KEY, "mk"); ok(await wait("Поврзан ✓"), "conne
 adb("install", "-r", app); ok(await home("Видео надзор"), "a newer version over the old one: the widget stays");
 
 // and after the phone is switched off and on
-adb("reboot"); await sleep(5000); execFileSync("timeout", ["300", "adb", "wait-for-device", "shell", 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done']); await sleep(15000); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82");
+await restart(); await sleep(15000); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82");
 ok(await home("Видео надзор"), "after a restart it is there again"); picture("10-after-restart");
 
 sh("am start -n mk.centrala.widget/.MainActivity"); await press("Прекини врска");

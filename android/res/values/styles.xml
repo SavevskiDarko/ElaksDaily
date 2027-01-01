@@ -8,6 +8,16 @@
     <item name="android:windowLightStatusBar">true</item>
     <item name="android:windowLightNavigationBar">true</item>
   </style>
+  <!-- the small window over the home screen: what is behind it stays there, a little darker -->
+  <style name="Add" parent="@android:style/Theme.Material.Light.NoActionBar">
+    <item name="android:windowIsTranslucent">true</item>
+    <item name="android:windowBackground">@android:color/transparent</item>
+    <item name="android:backgroundDimEnabled">true</item>
+    <item name="android:backgroundDimAmount">0.5</item>
+    <item name="android:colorAccent">@color/navy</item>
+    <item name="android:statusBarColor">@android:color/transparent</item>
+    <item name="android:navigationBarColor">@android:color/transparent</item>
+  </style>
   <!-- the alarm, up to all four edges -->
   <style name="Ring" parent="@android:style/Theme.Material.NoActionBar">
     <item name="android:windowBackground">@drawable/ring_bg</item>
