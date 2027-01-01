@@ -7,6 +7,7 @@ import android.app.Service;
 import android.content.Context;
 import android.content.pm.ServiceInfo;
 import android.os.Build;
+import android.view.accessibility.AccessibilityManager;
 
 /** What only newer phones have, in one place: everything outside this file has to work on Android 8 as it is. */
 final class Newer {
@@ -21,5 +22,9 @@ final class Newer {
   /** from Android 14 a service says what it is for; this kind is for apps that ring on the minute */
   static void front(Service s, int id, Notification n) {
     if (SDK >= 34) s.startForeground(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED); else s.startForeground(id, n);
+  }
+  /** how long something stays that goes by itself: longer for somebody who has told the phone that they need it */
+  static long stays(Context c, int ms) {
+    return SDK < 29 ? ms : c.getSystemService(AccessibilityManager.class).getRecommendedTimeoutMillis(ms, AccessibilityManager.FLAG_CONTENT_CONTROLS | AccessibilityManager.FLAG_CONTENT_TEXT);
   }
 }

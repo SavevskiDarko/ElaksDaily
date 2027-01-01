@@ -1,4 +1,4 @@
-// The phone in the tests' hands: what is on its screen, a tap, a picture. widgets.mjs and alarm.mjs use it.
+// The phone in the tests' hands: what is on its screen, a tap, a picture. widgets.mjs, add.mjs and alarm.mjs use it.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -19,7 +19,7 @@ export function screen() {
       const xml = sh("cat /data/local/tmp/w.xml");
       const all = [...xml.matchAll(/<node [^>]*>/g)].map(([n]) => {
         const at = (k) => unxml((new RegExp(` ${k}="([^"]*)"`).exec(n) || [])[1] || ""), b = at("bounds").match(/\d+/g).map(Number);
-        return { text: at("text"), desc: at("content-desc"), id: at("resource-id"), pkg: at("package"), x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, box: b };
+        return { text: at("text"), desc: at("content-desc"), id: at("resource-id"), pkg: at("package"), on: at("selected") === "true", x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, box: b };
       });
       if (all.length) return all;
     } catch { /* the screen was moving */ }
@@ -53,6 +53,37 @@ export const ok = (good, what, more) => {
 };
 export const size = () => sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
 export const connect = (k, l) => sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'centrala-widget://connect?k=${k}&l=${l}'`);
+
+// ---- the home screen
+export const turn = async (on) => { const [W, H] = size().map((n) => n / 100), x = on ? [85, 12] : [12, 85]; sh(`input swipe ${Math.round(W * x[0])} ${Math.round(H * 48)} ${Math.round(W * x[1])} ${Math.round(H * 48)} 250`); await sleep(1000); };
+// The widget can be on any page of the home screen. One press of the home key opens it on the page it was left on,
+// the next one on its first page; from there on to the last. Not the other way: left of the first page is Google's own.
+export async function home(want = "денес") {
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 2; i++) { sh("input keyevent KEYCODE_HOME"); await sleep(1200); }
+    for (let i = 0, was = ""; i < 5; i++) {
+      const n = await wait(want, 3); if (n) return n;
+      const now = screen().map((n) => n.text + n.desc + n.box).join();
+      if (now === was) break;
+      was = now; await turn(true);
+    }
+    picture(`not-found-${round + 1}`);
+  }
+  return null;
+}
+// adds one from the app's page, and says yes where the phone asks
+export async function put(tile, name, pic) {
+  sh("am start -n mk.centrala.widget/.MainActivity");
+  const n = await wait(tile), sure = /^add (automatically|to home screen)$/i;
+  if (!ok(n, `„${tile}“ can be chosen`)) return null;
+  tap(n); await wait(sure); await sleep(700);
+  // the window can have the same words as its title: the button is the last one
+  const s = screen(), yes = s.filter((n) => has(n.text, sure)).pop(), big = (s.find((n) => /^\d\s*×\s*\d$/.test(n.text)) || {}).text;
+  if (pic) picture(pic);
+  if (!ok(yes, `the phone asks where „${name}“ goes` + (big ? `, and calls it ${big}` : ""))) return null;
+  tap(yes); await sleep(2500);
+  return big || "";
+}
 
 /**
  * The phone off and on again; hard: its power is taken away. Now and then a phone made by a computer does not come back

@@ -1,8 +1,9 @@
 # The widget for the phone's home screen, and the alarm on its whole screen
 
 Centrala is a web app, and a web app cannot give a phone a widget, or ring like an alarm clock. So this is a
-small Android app beside it: it shows today's tasks, jobs and guests, opens Centrala where it is tapped, and
-rings for what has a time. It has no libraries and no Gradle; `build.sh` makes it out of the files here.
+small Android app beside it: it shows today's tasks, jobs and guests, opens Centrala where it is tapped, adds
+a task without opening it, and rings for what has a time. It has no libraries and no Gradle; `build.sh` makes
+it out of the files here.
 
 | | |
 |---|---|
@@ -11,6 +12,10 @@ rings for what has a time. It has no libraries and no Gradle; `build.sh` makes i
 | `src/…/Render.java` | draws the day in the size the widget has |
 | `src/…/MainActivity.java` | the app's one page: connect, add one of the three, refresh, disconnect; try the alarm, and allow what it needs |
 | `src/…/OpenActivity.java` | a tap: opens that place in Centrala |
+| `src/…/AddActivity.java` | the + and the microphone: a small window over the home screen for a new task. `Chips.java` and `Wave.java` are drawn in it |
+| `src/…/Ear.java` | listens, with the phone's own speech service |
+| `src/…/Words.java` | “tomorrow at ten”: the day, the hour and the area in what was written or said, as `parseSpoken` in `index.html` understands them |
+| `src/…/Waiting.java` | tasks added here that Centrala does not have yet |
 | `src/…/Net.java`, `Store.java` | asks the server, keeps the last answer |
 | `src/…/RefreshJob.java` | refreshes planned for later |
 | `src/…/Ring.java` | the alarm's times: what rings when, how often, and what has been answered |
@@ -21,6 +26,13 @@ rings for what has a time. It has no libraries and no Gradle; `build.sh` makes i
 
 **What it shows is decided on the server**: `supabase/functions/widget` puts the day together, for the person
 whose key the phone has (`widget_keys`, migration 0016). A word or a rule changed there needs no new app.
+
+**A new task.** The + and the microphone open a small window, and Centrala stays closed. What is written or said
+is understood on the phone, by the same rules as in Centrala: `node android/test/words.mjs` lets both hear the
+same sentences, and fails when one of them understands something else, so change `Words.java` and `parseSpoken`
+together. A task is kept on the phone first and then sent to the same function (`add.ts`), with a number of its
+own, so it is never lost and never there twice. With no signal it waits; the widget shows it as not sent yet.
+The microphone asks Google's speech service as Chrome does for Centrala, because only that knows Macedonian.
 
 **The alarm.** What rings is chosen in Centrala (Settings → Widget and alarm), kept in `widget_keys.prefs.alarm`,
 and put together by the same function: today's and tomorrow's alarms, each with its minute and its words. The
@@ -42,4 +54,5 @@ them instead (`res/drawable-nodpi/preview_*image.png`), so after a change draw t
 public half. Never change that secret: every phone would have to remove the widget app and install it again.
 
 **By hand:** `ANDROID_HOME=… android/build.sh` builds it, unsigned. `android/test/phone.sh 35 google_apis widgets`
-makes a phone and tries the widgets on it; with `alarm-1` or `alarm-2` at the end, the alarm.
+makes a phone and tries the widgets on it; with `add` at the end, the window for a new task; with `alarm-1` or
+`alarm-2`, the alarm.

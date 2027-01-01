@@ -16,12 +16,18 @@ public class RefreshJob extends JobService {
         .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(minutes * 60_000L).build());
   }
   static void whenOnline(Context c) { in(c, ONLINE, 0); }
+  /** something is being sent: if that is cut short, it is tried again from here */
+  static void soon(Context c) { in(c, ONLINE, 1); }
+  /** it went well, so there is nothing to try again */
+  static void done(Context c) { c.getSystemService(JobScheduler.class).cancel(ONLINE); }
   /** something was tapped, so something may change: a task ticked, a job finished */
   static void afterOpening(Context c) { for (int m : new int[] { 1, 4, 15 }) in(c, AFTER + m, m); }
   static void none(Context c) { c.getSystemService(JobScheduler.class).cancelAll(); }
 
   @Override public boolean onStartJob(JobParameters p) {
-    new Thread(() -> { try { CentralaWidget.refresh(getApplicationContext()); } finally { jobFinished(p, false); } }).start();
+    Context c = getApplicationContext();
+    // with something still to send it comes back by itself, each time a little later
+    new Thread(() -> { int how = Net.FAILED; try { how = CentralaWidget.refresh(c); } finally { jobFinished(p, how != Net.OFF && Waiting.any(c)); } }).start();
     return true;
   }
   @Override public boolean onStopJob(JobParameters p) { return true; }

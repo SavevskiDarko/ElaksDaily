@@ -1,8 +1,8 @@
 #!/bin/bash
 # Tries the app on an Android phone: makes a phone of the given Android version (an emulator), builds the app
-# with a server of its own, and runs a test on it: widgets.mjs, or a half of alarm.mjs. For GitHub's computers; see
-# widget-app.yml.
-#   android/test/phone.sh 35 google_apis widgets|alarm-1|alarm-2
+# with a server of its own, and runs a test on it: widgets.mjs, add.mjs, or a half of alarm.mjs. For GitHub's
+# computers; see widget-app.yml.
+#   android/test/phone.sh 35 google_apis widgets|add|alarm-1|alarm-2
 set -euo pipefail
 cd "$(dirname "$0")"
 API=$1 KIND=${2:-default} WHAT=${3:-widgets} IMAGE="system-images;android-$1;${2:-default};x86_64"
@@ -26,12 +26,12 @@ echo "::group::The apps"
 # nothing newer than Android 8 may be used by mistake: it has to build against Android 8 as well. What only newer
 # phones have is in Newer.java, and nowhere else
 JAR_26=$ANDROID_HOME/platforms/android-26/android.jar
-TEST=1 SERVER=http://10.0.2.2:8787/widget ../build.sh
+TEST=1 SERVER=http://10.0.2.2:8787/widget EAR=org.chromium.webapk.centrala_test ../build.sh
 mkdir -p /tmp/t26 /tmp/newer && javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR" -d /tmp/newer $(find ../src -name Newer.java)
 javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR_26:/tmp/newer" -d /tmp/t26 $(find ../build/gen ../src -name '*.java' ! -name Newer.java)
 W=/tmp/webapk; rm -rf $W; mkdir -p $W/cls $W/dex
 "$TOOLS/aapt2" link -I "$JAR" --manifest centrala/AndroidManifest.xml --version-code 1 --version-name 1 -o $W/c.apk
-javac -nowarn --release 11 -classpath "$JAR" -d $W/cls centrala/Main.java
+javac -nowarn --release 11 -classpath "$JAR" -d $W/cls centrala/*.java
 "$TOOLS/d8" --release --min-api 26 --lib "$JAR" --output $W/dex $(find $W/cls -name '*.class')
 (cd $W/dex && zip -q ../c.apk classes.dex)
 "$TOOLS/zipalign" -f 4 $W/c.apk $W/centrala.apk

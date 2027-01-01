@@ -3,7 +3,8 @@
 # enough (ANDROID_HOME); there is no Gradle and there are no libraries.
 #
 #   android/build.sh                  build/centrala-widget.apk, not signed yet (sign.sh does that)
-#   TEST=1 SERVER=http://… build.sh   for the test phone: a server of its own, and plain http allowed
+#   TEST=1 SERVER=http://… build.sh   for the test phone: a server of its own, and plain http allowed; and with
+#                                     EAR=<package> a speech service of its own
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION=$(cat version)
@@ -23,6 +24,7 @@ package mk.centrala.widget;
 final class Config {
   static final String SERVER = "$SERVER";
   static final int VERSION = $VERSION;
+  static final String EAR = "${TEST:+${EAR:-}}";
 }
 J
 $AAPT2 compile --dir res -o build/res.zip

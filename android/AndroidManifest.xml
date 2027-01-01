@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The widget for the phone's home screen. Centrala itself stays the web app; this small app only
-     shows today and opens the web app where it is tapped. build.sh gives it its version number. -->
+     shows today, adds a task, and opens the web app where it is tapped. build.sh gives it its version number. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="mk.centrala.widget">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
   <uses-permission android:name="android.permission.INTERNET"/>
@@ -17,12 +17,18 @@
   <uses-permission android:name="android.permission.WAKE_LOCK"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
-  <!-- to find the installed Centrala among the apps that open web addresses -->
+  <!-- a task said instead of written. The phone asks the person, the first time the microphone is tapped -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+  <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+  <!-- to find the installed Centrala among the apps that open web addresses, and the phone's speech service -->
   <queries>
     <intent>
       <action android:name="android.intent.action.VIEW"/>
       <category android:name="android.intent.category.BROWSABLE"/>
       <data android:scheme="https" android:host="*"/>
+    </intent>
+    <intent>
+      <action android:name="android.speech.RecognitionService"/>
     </intent>
   </queries>
   <application
@@ -54,6 +60,11 @@
     <!-- every tap on the widget goes through here: opens Centrala, and plans the next refreshes -->
     <activity android:name=".OpenActivity" android:exported="false" android:theme="@android:style/Theme.NoDisplay"
         android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true"/>
+    <!-- the + and the microphone of the widget: a small window over the home screen. It is turned the way the home
+         screen is, and it stays as it is when the phone is turned, or gets dark, in the middle of a sentence -->
+    <activity android:name=".AddActivity" android:exported="false" android:theme="@style/Add" android:launchMode="singleTask" android:taskAffinity=""
+        android:excludeFromRecents="true" android:screenOrientation="behind" android:windowSoftInputMode="adjustResize"
+        android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|fontScale|density|locale|layoutDirection"/>
     <!-- the same widget in three sizes, each of them in the phone's list. CentralaWidget was the only one
          once: it keeps its name, or it would go from the home screens it is on -->
     <receiver android:name=".SmallWidget" android:exported="false" android:label="@string/small">

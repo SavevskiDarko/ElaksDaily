@@ -5,7 +5,7 @@ import android.content.SharedPreferences;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** What this phone keeps: its key, the last answer, when it came, and what went wrong since. */
+/** What this phone keeps: its key, the last answer, when it came, what went wrong since, and what Centrala does not have yet. */
 final class Store {
   private static SharedPreferences all(Context c) { return c.getApplicationContext().getSharedPreferences("widget", Context.MODE_PRIVATE); }
 
@@ -26,6 +26,13 @@ final class Store {
     String u = a == null ? all(c).getString("app", "") : a.optString("app");
     return u.startsWith("https://") ? u : "";
   }
+
+  /** tasks added here that are not sent yet: only Waiting reads and writes them */
+  static String waiting(Context c) { return all(c).getString("waiting", "[]"); }
+  static void waiting(Context c, String l) { all(c).edit().putString("waiting", l).apply(); }
+  /** the language the microphone listens in */
+  static String ear(Context c) { return all(c).getString("ear", "mk-MK"); }
+  static void ear(Context c, String l) { all(c).edit().putString("ear", l).apply(); }
 
   /** a new key that the server has just accepted, with its first answer */
   static void connected(Context c, String key, String answer) { all(c).edit().putString("key", key).apply(); got(c, answer); }

@@ -1,7 +1,8 @@
 name: Widget app
 
-# The Android app (android/): its widgets and its alarm are tried on phones of three Android versions, and when
-# all works on all of them, it is signed and put next to index.html, where Settings → Widget downloads it from.
+# The Android app (android/): its widgets, its small window for a new task and its alarm are tried on phones of three
+# Android versions, and when all works on all of them, it is signed and put next to index.html, where Settings → Widget
+# downloads it from.
 on:
   push:
     paths:
@@ -26,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [widgets, alarm-1, alarm-2]
+        what: [widgets, add, alarm-1, alarm-2]
         phone:
           - { name: "8", api: 26, kind: default }
           - { name: "12", api: 31, kind: default }
@@ -52,11 +53,21 @@ jobs:
           path: android/build/pictures
           retention-days: 14
 
+  words:
+    name: The same words as Centrala
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node android/test/words.mjs
+
   # Only what was pushed to this repository itself gets here with the key; a pull request from
   # somebody else's copy does not.
   sign:
     name: Sign
-    needs: phone
+    needs: [phone, words]
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -1891,7 +1891,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270101-124734";
+const BUILD = "20270101-205312";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2784,6 +2784,13 @@ async function noteGo(at) {
 
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
+  { build: "20270101-205000", en: [
+    "The widget's + and its microphone open a small window on the home screen: write or say a task, tap Add, and Centrala stays closed. With no signal it waits and is sent by itself. Settings → Widget and alarm → Update.",
+    "A task you say or write is understood better: “tomorrow at 8 in the evening”, “order two cameras”.",
+  ], mk: [
+    "+ и микрофонот на виџетот отвораат мал прозорец на почетниот екран: напиши или кажи задача, допри Додади, а Централа останува затворена. Без сигнал задачата чека и се праќа сама. Поставки → Виџет и аларм → Ажурирај.",
+    "Подобро се разбира кажана или напишана задача: „утре во 8 навечер“, „нарачај две камери“.",
+  ] },
   { build: "20270101-120000", en: [
     "A whole-screen alarm for Android phones. Tasks with a reminder and jobs ring like an alarm clock, also when the phone is on silent, and fill the screen of a locked phone: Done, In 10 min or Stop. Settings → Widget and alarm: first Update, then turn it on.",
   ], mk: [
@@ -12196,8 +12203,8 @@ function drawWidget() {
   const get = (label, cls = "") => `<a class="btn sm ${cls}" href="./centrala-widget.apk" download="centrala-widget.apk">${label}</a>`;
   const step = (n, title, sub, act = "") => `<div class="card row" style="justify-content:space-between;gap:12px"><div style="min-width:0"><b>${n}. ${title}</b>
     <div class="muted" style="font-size:13px">${sub}</div></div>${act}</div>`;
-  let h = `<p>${T("Today's tasks, jobs and guests on your phone's home screen: tap a line and it opens here. And an alarm on the whole screen, so nothing is missed.",
-    "Денешните задачи, работи и гости на почетниот екран на телефонот: допри ред и се отвора тука. И аларм на цел екран, за ништо да не се пропушти.")}</p>`;
+  let h = `<p>${T("Today's tasks, jobs and guests on your phone's home screen: tap a line and it opens here, and + or the microphone adds a task without opening Centrala. And an alarm on the whole screen, so nothing is missed.",
+    "Денешните задачи, работи и гости на почетниот екран на телефонот: допри ред и се отвора тука, а + и микрофонот додаваат задача без да се отвора Централа. И аларм на цел екран, за ништо да не се пропушти.")}</p>`;
   if (err === "table") h += `<div class="card"><b>${T("The widget needs a database update first", "За виџетот прво е потребно ажурирање на базата")}</b>
     <p class="muted" style="margin-top:4px;overflow-wrap:anywhere">${state.perm.owner
       ? T("Run supabase/migrations/0016_widget.sql in Supabase → SQL Editor, then open this page again.", "Пушти го supabase/migrations/0016_widget.sql во Supabase → SQL Editor, па отвори ја страницава пак.")
@@ -12218,7 +12225,8 @@ function drawWidget() {
             aria-label="${T("Show client names", "Покажувај имиња на клиенти")}">${names ? "✓" : ""}</button>
           <span style="flex:1;min-width:0"><b>${T("Show client names", "Покажувај имиња на клиенти")}</b><span class="muted" style="display:block;font-size:12.5px">${
             T("Off: no names and addresses of clients and guests. A name you typed into a title yourself can stay.", "Исклучено: без имиња и адреси на клиенти и гости. Име рачно напишано во наслов може да остане.")}</span></span></div>
-        ${old(r) && !(rings && r.version < WK_RINGS) ? `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0">${T("A newer widget app is ready.", "Има понова апликација за виџетот.")}</span>${mine ? get(T("Update", "Ажурирај")) : ""}</div>` : ""}</div>`
+        ${old(r) && !(rings && r.version < WK_RINGS) ? `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0">${T("A newer widget app is ready.", "Има понова апликација за виџетот.")}${
+          r.version < 4 && app.version >= 4 ? " " + T("With it, + and the microphone add a task without opening Centrala.", "Со неа, + и микрофонот додаваат задача без да се отвора Централа.") : ""}</span>${mine ? get(T("Update", "Ажурирај")) : ""}</div>` : ""}</div>`
         + (!rings ? "" : r.version >= WK_RINGS ? alarmCard(r) : `<div class="card row" style="justify-content:space-between;gap:12px"><div style="min-width:0"><b>${T("Whole-screen alarm", "Аларм на цел екран")}</b>
           <div class="muted" style="font-size:13px">${T("It comes with the newer widget app. Update it, tap Open, then come back here.", "Доаѓа со поновата апликација за виџетот. Ажурирај ја, допри Отвори, па врати се тука.")}</div></div>${old(r) ? get(T("Update", "Ажурирај")) : ""}</div>`);
     }).join("");
@@ -15174,16 +15182,31 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 // Turns what was said into a task: pulls out the day, the time, which part of
 // the business it belongs to, and whether it is urgent — in Macedonian or English.
-function parseSpoken(raw) {
+// The widget app understands the same words by itself, also with no signal
+// (Words.java in android/): what changes here changes there as well, and
+// android/test/words.mjs says so when the two are no longer the same.
+// heard: it comes from the microphone, where "5:30" was not written by anybody.
+function parseSpoken(raw, heard) {
+  // It is read without its commas and full stops. What is used is blanked out;
+  // the title is what is left of the sentence, as it was said.
+  let left = String(raw || "").replace(/\s/g, " ");
+  let s = left.replace(/[,!?;·]|\.(?= |$)/g, " ");
+  const said = s;
   // \b is ASCII-only in JavaScript, so Cyrillic needs explicit whitespace
   // boundaries — without this nothing spoken in Macedonian is recognised.
-  const W = (body, flags) => new RegExp("(?:^|\\s)(?:" + body + ")(?=\\s|$)", "i" + (flags || ""));
-  let s = " " + String(raw || "").replace(/[,!?;·]/g, " ").replace(/\s+/g, " ").trim() + " ";
+  const W = (body, end) => new RegExp("(?:^| )(?:" + body.replace(/ /g, " +") + ")" + (end || "(?= |$)"), "i");
   const has = (body) => W(body).test(s);
-  const eat = (body) => {                     // only scheduling words are removed
+  const blank = (at, n) => {
+    if (/[,;]/.test(left[at + n] || "")) n++;      // "утре, јави се": the comma goes with its word
+    s = s.slice(0, at) + " ".repeat(n) + s.slice(at + n);
+    left = left.slice(0, at) + " ".repeat(n) + left.slice(at + n);
+  };
+  // Only scheduling words are removed, and only when they say something:
+  // "во 45 минути" is no hour, so it stays.
+  const eat = (body, use) => {
     const m = s.match(W(body));
-    if (!m) return null;
-    s = s.slice(0, m.index) + " " + s.slice(m.index + m[0].length);
+    if (!m || (use && !use(m))) return null;
+    blank(m.index, m[0].length);
     return m;
   };
   const out = { context: null, due_date: null, due_time: null, priority: false };
@@ -15191,100 +15214,104 @@ function parseSpoken(raw) {
   const PRIO = "важно|итно|important|urgent|priority";
   out.priority = has(PRIO);
 
+  // For each area the words that are its name, and the ones that point to it.
   // Detected, not deleted: "провери го станот" needs to keep the apartment.
-  const ctx = [
-    ["елакс|elaks|камера|камери|аларм|аларми|алармна|монтажа", "elaks"],
-    ["стан|станот|станови|апартман|апартмани|гостин|гости|apartment|apartments|apts|guest|guests", "apts"],
-    ["работа|работно|состанок|scrum|sprint|meeting|work", "work"],
-    ["лично|приватно|personal|private", "personal"],
+  const AREAS = [
+    ["elaks", "елакс|elaks", "камера|камери|аларм|аларми|алармна|монтажа|camera|cameras|alarm|alarms"],
+    ["apts", "станови|apartments|apts", "стан|станот|апартман|апартмани|гостин|гости|apartment|guest|guests"],
+    ["work", "работа|работно|work", "состанок|scrum|sprint|meeting"],
+    ["personal", "лично|приватно|personal|private", ""],
   ];
-  for (const [body, c] of ctx) if (has(body)) { out.context = c; break; }
+  for (const [c, name, near] of AREAS) if (has(near ? name + "|" + near : name)) { out.context = c; break; }
 
-  // Tags are only tags when they come last, and that must be judged on the
-  // sentence as spoken: "провери го станот во петок" ends with a date, so
-  // "станот" is the object of the sentence, not a tag.
-  const tagBodies = [PRIO].concat(ctx.map(([b]) => b));
+  // Said last, an area's name is a tag: "однеси кабел елакс". It is noise in a
+  // title, and it is the area that is meant. Not so "нарачај две камери", nor
+  // "купи леб по работа" — there the word belongs to the sentence. This is
+  // judged on the sentence as spoken, so before the day and the hour go.
+  const HANGS = / (?:the|a|an|to|and|of|at|in|on|for|from|with|after|before|my|our|this|that|all|на|во|го|ја|ги|се|од|до|за|со|по|при|кон|пред|му|ми|и|оваа|таа|нашата|мојата|сите)$/i;
+  let tagged = false;
   for (let pass = 0; pass < 3; pass++) {
-    let cut = false;
-    for (const body of tagBodies) {
-      const tail = new RegExp("(?:^|\\s)(?:" + body + ")\\s*$", "i");
-      if (!tail.test(s.trim())) continue;
-      const left = s.trim().replace(tail, "").trim();
-      // "check the apartment" — the word is the object, not a tag
-      const dangling = /(?:^|\s)(?:the|a|an|to|and|of|на|во|го|ја|се|од|за|со|му|ми)$/i.test(left);
-      if (!left || left.split(/\s+/).length < 2 || dangling) continue;
-      s = " " + left + " "; cut = true; break;
-    }
+    const cut = [[null, PRIO]].concat(AREAS).some(([c, name]) => {
+      const m = s.match(W(name, " *$"));
+      const before = m ? " " + s.slice(0, m.index).trim() : "";
+      if (before.trim().split(/ +/).length < 2 || HANGS.test(before)) return false;
+      if (c && !tagged) { out.context = c; tagged = true; }
+      blank(m.index, s.length - m.index);
+      return true;
+    });
     if (!cut) break;
   }
 
   const D = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
-  if (eat("задутре|day after tomorrow")) out.due_date = D(2);
-  else if (eat("утре|tomorrow")) out.due_date = D(1);
-  else if (eat("денес|вечерва|today|tonight")) out.due_date = D(0);
-  else if (eat("следната недела|next week")) out.due_date = D(7);
-  else {
+  const TO = "(?:(?:за|до|од|for|by|until|till|from) )?";      // "до петок": the small word goes with its day
+  const EVE = "(?: (вечер|night))?";                          // "утре вечер"; "филмска вечер" is no hour
+  let eve = false;
+  const day = (names, n) => {
+    const m = eat(TO + "(?:" + names + ")" + EVE);
+    if (m) { out.due_date = D(n); eve = !!m[1]; }
+    return m;
+  };
+  if (!day("задутре|(?:the )?day after tomorrow", 2) && !day("утре|tomorrow", 1)
+    && !day("денес|денеска|вечерва|today|tonight", 0) && !day("следната недела|next week", 7)) {
     const days = [["недела", "sunday"], ["понеделник", "monday"], ["вторник", "tuesday"], ["среда", "wednesday"],
                   ["четврток", "thursday"], ["петок", "friday"], ["сабота", "saturday"]];
-    for (let i = 0; i < 7; i++) {
-      if (eat("(?:во |на |on )?(?:" + days[i][0] + "|" + days[i][1] + ")")) {
-        const t = new Date();
-        const add = (i - t.getDay() + 7) % 7 || 7;   // always the next one
-        t.setDate(t.getDate() + add);
-        out.due_date = t.toLocaleDateString("sv-SE");
-        break;
-      }
-    }
+    days.some((d, i) => day("(?:во |на |on )?(?:овој |оваа |следниот |следната |this |next )?(?:" + d.join("|") + ")",
+      (i - new Date().getDay() + 7) % 7 || 7));      // always the next one
   }
   if (!out.due_date) {
-    const m = eat("(?:на|on the|on)\\s+(\\d{1,2})(?:\\.|ти|th|st|nd|rd)?");
-    if (m) {
-      const day = parseInt(m[1]);
-      if (day >= 1 && day <= 31) {
-        const t = new Date();
-        if (day < t.getDate()) t.setMonth(t.getMonth() + 1);
-        t.setDate(day);
-        out.due_date = t.toLocaleDateString("sv-SE");
+    // "на 5", "15 февруари", "на 15.02": the next such day, today included
+    const MONTHS = ["јануари|january", "февруари|february", "март|march", "април|april", "мај|may", "јуни|june",
+                    "јули|july", "август|august", "септември|september", "октомври|october", "ноември|november", "декември|december"];
+    const TH = "(?:\\.|-?(?:ви|ри|ти|ми)|th|st|nd|rd)?", named = "(" + MONTHS.join("|") + ")";
+    const month = (name) => MONTHS.findIndex((x) => x.split("|").includes(name.toLowerCase()));
+    const next = (day, mon) => {
+      const n = new Date(), today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+      for (let i = 0; i < 60 && !out.due_date; i++) {
+        const d = new Date(n.getFullYear(), n.getMonth() + i, day);
+        if (d.getDate() === day && d >= today && (mon === null || d.getMonth() === mon)) out.due_date = d.toLocaleDateString("sv-SE");
       }
-    }
+      return out.due_date;
+    };
+    eat(TO + "(?:на |on the |on )?(\\d{1,2})" + TH + "(?: of)? " + named, (x) => next(+x[1], month(x[2])))
+      || eat(TO + "(?:on )?" + named + " (\\d{1,2})" + TH, (x) => next(+x[2], month(x[1])))
+      || eat("(?:на|on) (\\d{1,2})[./-](\\d{1,2})", (x) => next(+x[1], +x[2] - 1))
+      || eat("(?:на|on the|on) (\\d{1,2})" + TH, (x) => next(+x[1], null));
   }
 
   // "потсети ме" / "remind me" asks for a notification even without a time
-  out.askedRemind = !!eat("потсети ме|потсети|remind me|reminder|alarm");
+  out.askedRemind = !!eat("потсети ме|потсети|remind me(?: to)?|reminder");
 
   // spoken hours often come back as words
   const NUM = { еден: 1, една: 1, два: 2, две: 2, три: 3, четири: 4, пет: 5, шест: 6, седум: 7,
     осум: 8, девет: 9, десет: 10, единаесет: 11, дванаесет: 12,
     one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
     ten: 10, eleven: 11, twelve: 12 };
-  const morning = /наутро|утринава|morning|am\b/i.test(s);
-
-  let m = eat("(?:во|в|at|@)?\\s*(\\d{1,2})[:.](\\d{2})(?:\\s*(?:часот|h))?");
-  if (m) out.due_time = p2(Math.min(23, +m[1])) + ":" + p2(Math.min(59, +m[2]));
-  if (!out.due_time) {
-    m = eat("(?:во|at)\\s+(\\d{1,2}|" + Object.keys(NUM).join("|") + ")\\s*(am|pm|часот|h)?");
-    if (m) {
-      const raw = (m[1] || "").toLowerCase();
-      let hh = /^\d+$/.test(raw) ? +raw : (NUM[raw] || 0);
-      const suf = (m[2] || "").toLowerCase();
-      if (suf === "pm" && hh < 12) hh += 12;
-      else if (suf === "am" && hh === 12) hh = 0;
-      // "во 5" almost always means the afternoon; "во 5 наутро" does not
-      else if (hh >= 1 && hh <= 6 && !morning) hh += 12;
-      if (hh <= 23) out.due_time = p2(hh) + ":00";
-    }
-  }
-  const gotMorning = eat("наутро|утринава|morning");
-  const gotNoon = eat("попладне|afternoon");
-  const gotEve = eat("навечер|evening");
+  const MORNING = "наутро|утринава|сабајле|morning";
+  const early = W(MORNING).test(said), late = eve || W("попладне|навечер|вечерва|afternoon|evening|tonight").test(said);
+  const PART = "(?:\\s*(am|pm|a\\.m|p\\.m|часот|час|ч|h))?";
+  const at = (hour, min, part, written) => {
+    let h = /^\d+$/.test(hour) ? +hour : NUM[hour.toLowerCase()];
+    const mm = !min ? 0 : /^\d+$/.test(min) ? +min : 30, half = (part || "").toLowerCase().replace(".", "");
+    if (h < 12 && (half === "pm" || (late && half !== "am"))) h += 12;      // "во 8 навечер"
+    else if (half === "am" && h === 12) h = 0;
+    // "во 5" almost always means the afternoon; "во 5 наутро", and 5:30 in writing, do not
+    else if (!written && h >= 1 && h <= 6 && half !== "am" && !early) h += 12;
+    if (h > 23 || mm > 59) return false;
+    out.due_time = p2(h) + ":" + p2(mm);
+    return true;
+  };
+  eat("(?:во|в|at|@)?\\s*(\\d{1,2})[:.](\\d{2})" + PART, (x) => at(x[1], x[2], x[3], !heard || x[1][0] === "0"))
+    || eat("(?:во|at) (\\d{1,2}|" + Object.keys(NUM).join("|") + ")(?: и (пол|половина|\\d{2}))?" + PART, (x) => at(x[1], x[2], x[3]));
+  const IN = "(?:in the |this )?";
+  const gotMorning = eat(IN + "(?:" + MORNING + ")");
+  const gotNoon = eat(IN + "(?:попладне|afternoon)");
+  const gotEve = eat(IN + "(?:навечер|evening)") || eve;
   if (!out.due_time) {
     if (gotMorning) out.due_time = "08:00";
     else if (gotNoon) out.due_time = "15:00";
     else if (gotEve) out.due_time = "19:00";
   }
 
-  // Words tacked on the end as tags ("… елакс", "… urgent") are noise in a
-  // title; the same words inside the sentence are part of it and stay.
   if (out.askedRemind && !out.due_time) {
     if (!out.due_date || out.due_date === new Date().toLocaleDateString("sv-SE")) {
       const n = new Date(); n.setHours(n.getHours() + 1, 0, 0, 0);   // an hour from now
@@ -15294,8 +15321,7 @@ function parseSpoken(raw) {
   }
   if (out.due_time && !out.due_date) out.due_date = new Date().toLocaleDateString("sv-SE");
 
-  let title = s.replace(/\s{2,}/g, " ").trim();
-  title = title.replace(/^[\s,.;:-]+|[\s,.;:-]+$/g, "");
+  const title = left.replace(/ +/g, " ").replace(/ ([.!?])(?= |$)/g, "$1").replace(/^[ ,.;:-]+|[ ,.;:-]+$/g, "");
   out.title = title.charAt(0).toUpperCase() + title.slice(1);
   return out;
 }
@@ -15404,7 +15430,7 @@ function finishVoice(force) {
   if (!sheetOpen) return;
   if (voiceErr) return renderVoiceSheet("error", voiceErr);
   if (!voiceText.trim()) return renderVoiceSheet("error", T("I didn't hear anything.", "Не слушнав ништо."));
-  voiceParsed = parseSpoken(voiceText);
+  voiceParsed = parseSpoken(voiceText, true);
   renderVoiceSheet("ready");
 }
 function voiceSheetHtml(mode, msg) {

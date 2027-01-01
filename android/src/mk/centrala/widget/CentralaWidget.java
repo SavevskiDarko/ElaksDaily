@@ -38,7 +38,7 @@ public class CentralaWidget extends AppWidgetProvider {
   }
   @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { draw(c, m, Size.of(getClass()), id, false); }
   // the last one of this size was taken away; there may be others
-  @Override public void onDisabled(Context c) { if (placed(c) == 0 && !Ring.on(c)) RefreshJob.none(c); }
+  @Override public void onDisabled(Context c) { if (placed(c) == 0 && !Ring.on(c) && !Waiting.any(c)) RefreshJob.none(c); }
 
   // Android gives a broadcast about ten seconds. A slow signal may need longer: then the answer
   // is drawn when it comes, or the next time there is a signal.
@@ -48,22 +48,27 @@ public class CentralaWidget extends AppWidgetProvider {
     Runnable end = () -> { if (done != null && over.compareAndSet(false, true)) done.finish(); };
     new Handler(Looper.getMainLooper()).postDelayed(end, 8500);
     new Thread(() -> {
-      try { int how = due ? refreshDue(app) : refresh(app); if (how == Net.NO_SIGNAL || how == Net.FAILED) RefreshJob.whenOnline(app); } finally { end.run(); }
+      try { after(app, due ? refreshDue(app) : refresh(app)); } finally { end.run(); }
     }).start();
+  }
+  /** how it went: again when there is a signal, or not */
+  static void after(Context c, int how) {
+    if (how == Net.NO_SIGNAL || how == Net.FAILED || how != Net.OFF && Waiting.any(c)) RefreshJob.whenOnline(c); else RefreshJob.done(c);
   }
 
   // Small, medium and big on one home screen are due together: one answer is enough for them all. Not one from
   // before this app was started, though: after an update Centrala has to hear which version it is now.
   private static boolean asked;
-  private static synchronized int refreshDue(Context c) { return asked && Store.fresh(c) ? Net.OK : refresh(c); }
+  private static synchronized int refreshDue(Context c) { return asked && Store.fresh(c) && !Waiting.any(c) ? Net.OK : refresh(c); }
 
-  /** asks, keeps the answer and draws it; says how it went */
+  /** asks, keeps the answer and draws it; says how it went. What was added on this phone goes first, and has the day for an answer */
   static synchronized int refresh(Context c) {
     asked = true;
     String key = Store.key(c);
     int how = Net.OK;
     if (!key.isEmpty()) {
-      Net r = Net.ask(key);
+      Net r = Waiting.send(c, key);
+      if (r == null) r = Net.ask(key);
       if (!key.equals(Store.key(c))) return r.how;       // connected anew in the meantime: that answer counts
       how = r.how;
       if (how == Net.OK) Store.got(c, r.body); else if (how == Net.OFF) Store.off(c); else Store.trouble(c, how);

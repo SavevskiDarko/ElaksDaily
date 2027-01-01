@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the microphone of the window: as it is, and while it listens -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:state_activated="true">
+    <layer-list>
+      <item><shape android:shape="oval"><solid android:color="#40F5B301"/></shape></item>
+      <item android:top="6dp" android:bottom="6dp" android:left="6dp" android:right="6dp"><shape android:shape="oval"><solid android:color="@color/amber"/></shape></item>
+    </layer-list>
+  </item>
+  <item>
+    <layer-list>
+      <item android:top="6dp" android:bottom="6dp" android:left="6dp" android:right="6dp"><shape android:shape="oval"><solid android:color="@color/round"/></shape></item>
+    </layer-list>
+  </item>
+</selector>
