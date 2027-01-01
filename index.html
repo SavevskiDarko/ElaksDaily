@@ -1882,7 +1882,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270101-015445";
+const BUILD = "20270101-015617";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -12184,7 +12184,8 @@ function drawWidget() {
       h += `<div class="sec">${me ? T("Set it up again", "Постави го пак") : T("On this phone", "На овој телефон")}</div>`
         + (wk.missing ? `<div class="card" style="border-color:var(--amber)">${T("The widget app is not on this phone yet. Do step 1 first, then Connect.", "Апликацијата за виџетот сè уште ја нема на телефонов. Прво чекор 1, па Поврзи.")}</div>` : "")
         + step(1, T("Install the widget app", "Инсталирај ја апликацијата"), app
-          ? T("The phone asks if it may install from here: allow it, then tap Install.", "Телефонот прашува дали смее да инсталира од тука: дозволи, па допри Инсталирај.")
+          ? T("The phone warns about any app that is not from Play Store; this one is Centrala's own. Keep the file, allow installing from here, then tap Install.",
+            "Телефонот предупредува за секоја апликација што не е од Play Store; оваа е од Централа. Задржи ја датотеката, дозволи инсталирање од тука, па допри Инсталирај.")
           : T("The install file is not here yet. Come back a little later.", "Датотеката сè уште не е тука. Врати се малку подоцна."), app ? get(T("Download", "Преземи"), me ? "ghost" : "") : "")
         + step(2, T("Connect it", "Поврзи ја"), T("The widget app opens by itself, already connected to you.", "Апликацијата се отвора сама, веќе поврзана со тебе."),
           `<button class="btn sm ${me ? "ghost" : "amber"}" onclick="widgetConnect()">${T("Connect", "Поврзи")}</button>`)
