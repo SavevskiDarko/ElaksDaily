@@ -35,7 +35,9 @@ async function rings(at, what, secs = 30) {
 }
 const silent = async (what, secs = 8) => ok(await until(() => !sounds(), secs), what);
 /** The phone as it lies on a table: after some minutes it dozes ("light"), and after an hour it sleeps ("deep", not with an alarm clock soon): no app may run or go online by itself */
-const sleeps = (how) => { for (const c of ["dumpsys battery unplug", "dumpsys deviceidle enable", `dumpsys deviceidle force-idle ${how}`]) soft("shell", c); const s = soft("shell", `dumpsys deviceidle get ${how}`).trim(); ok(s === "IDLE", how === "deep" ? "(in deep sleep)" : "(it dozes)", s); };
+const sleeps = (how) => { for (const c of ["dumpsys battery unplug", "dumpsys deviceidle enable", `dumpsys deviceidle force-idle ${how}`]) soft("shell", c); const is = () => soft("shell", `dumpsys deviceidle get ${how}`).trim();
+  for (let i = 0; i < 4 && is() !== "IDLE"; i++) soft("shell", `dumpsys deviceidle step ${how}`);      // Android 8 cannot be told to doze, only led there
+  const s = is(); ok(s === "IDLE", how === "deep" ? "(in deep sleep)" : "(it dozes)", s); };
 const wakes = () => { soft("shell", "dumpsys deviceidle unforce"); soft("shell", "dumpsys battery reset"); };
 
 await start(8787, "mk");
