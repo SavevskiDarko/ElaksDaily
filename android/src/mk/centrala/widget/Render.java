@@ -161,8 +161,9 @@ final class Render {
     String m = more > 0 ? "+ " + more + " " + answer.optString("more") : "", brief = more > 0 ? "+ " + more : "";
     boolean known = answer != null, bad = known && !busy && how != Net.OK, old = bad || known && !busy && at.isBefore(now.minusHours(2));
     String time = !known ? "" : busy ? "…" : at.toLocalDate().equals(now.toLocalDate()) ? clock(at) : day(c, at.toLocalDate()).split(" ")[0] + " " + clock(at);
-    String why = !bad ? time : (how == Net.NO_SIGNAL ? t("no signal", "нема сигнал") : t("not refreshed", "не е освежен")) + " · " + time;
-    for (String[] x : new String[][] { { m, why }, { brief, why }, { m, time }, { brief, time } }) {
+    String word = !bad ? time : how == Net.NO_SIGNAL ? t("no signal", "нема сигнал") : t("not refreshed", "не е освежен"), why = bad ? word + " · " + time : time;
+    String said = time.isEmpty() || busy ? "" : t("Refreshed ", "Освежен ") + time + (bad ? ", " + word : "");
+    for (String[] x : new String[][] { { m, why }, { brief, why }, { m, word }, { brief, word }, { m, time }, { brief, time } }) {
       m = x[0]; time = x[1];
       if (wide(m, 13 * bit, false) + 12 + wide(time, 12 * bit, false) + 28 <= w) break;
     }
@@ -170,6 +171,8 @@ final class Render {
     if (more > 0) v.setOnClickPendingIntent(R.id.more, open("?go=today"));
     put(v, R.id.at, time, 12 * bit);
     put(v, R.id.at_old, time, 12 * bit);
+    v.setContentDescription(R.id.at, said);
+    v.setContentDescription(R.id.at_old, said);
     v.setViewVisibility(R.id.at, old ? View.GONE : View.VISIBLE);
     v.setViewVisibility(R.id.at_old, old ? View.VISIBLE : View.GONE);
     v.setViewVisibility(R.id.again, on() ? View.VISIBLE : View.GONE);

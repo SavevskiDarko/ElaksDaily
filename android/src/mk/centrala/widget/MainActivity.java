@@ -131,7 +131,7 @@ public class MainActivity extends Activity {
   // the phone asks with its own window where the widget goes
   private void add() {
     Bundle x = new Bundle();
-    x.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, new Render(this, false).size(320, 190));
+    x.putParcelable(AppWidgetManager.EXTRA_APPWIDGET_PREVIEW, new Render(this, false).size(276, 190));
     getSystemService(AppWidgetManager.class).requestPinAppWidget(new ComponentName(this, CentralaWidget.class), x, CentralaWidget.again(this));
   }
   private void refresh() {

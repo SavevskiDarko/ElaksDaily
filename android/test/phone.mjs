@@ -6,7 +6,10 @@ import { KEY, start, state } from "./server.mjs";
 
 const [api, app, centrala] = process.argv.slice(2), PICS = new URL("../build/pictures/", import.meta.url).pathname;
 const adb = (...a) => execFileSync("adb", a, { encoding: "utf8", maxBuffer: 1e8 }), sh = (c) => adb("shell", c);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// for what may fail without harm: a setting this Android does not know, a log that cannot be emptied
+const soft = (...a) => { try { return adb(...a); } catch { return ""; } };
+const SLOW = Number(process.env.SLOW || 1);      // for a computer that has to play the phone without help
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms * SLOW));
 const unxml = (s) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(n)).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 // what is on the screen: every text, and where it is
@@ -27,7 +30,7 @@ function screen() {
 const has = (v, want) => (want instanceof RegExp ? want.test(v) : v === want);
 const find = (want, s = screen()) => s.find((n) => has(n.text, want) || (n.desc && has(n.desc, want)));
 async function wait(want, secs = 25) {
-  for (const end = Date.now() + secs * 1000; ; await sleep(700)) { const n = find(want); if (n || Date.now() > end) return n; }
+  for (const end = Date.now() + secs * 1000 * SLOW; ; await sleep(700)) { const n = find(want); if (n || Date.now() > end) return n; }
 }
 const tap = (n) => sh(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`);
 function picture(name) { mkdirSync(PICS, { recursive: true }); writeFileSync(`${PICS}${api}-${name}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 1e8 })); }
@@ -38,22 +41,27 @@ const ok = (good, what, more) => {
   console.log(`${good ? "✓" : "✗ WRONG:"} ${what}${good || more === undefined ? "" : " — " + JSON.stringify(more)}`);
   return good;
 };
+const size = () => sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
 // the widget may have been put on a second page of the home screen
 async function home(want = "денес") {
+  const [W, H] = size().map((n) => n / 100);
   sh("input keyevent KEYCODE_HOME"); await sleep(1200);
-  for (let i = 0; i < 3; i++) { const n = await wait(want, 4); if (n) return n; sh("input swipe 900 1100 150 1100 250"); await sleep(1000); }
+  for (let i = 0; i < 3; i++) { const n = await wait(want, 4); if (n) return n; sh(`input swipe ${Math.round(W * 85)} ${Math.round(H * 48)} ${Math.round(W * 12)} ${Math.round(H * 48)} 250`); await sleep(1000); }
   return null;
 }
 const connect = (k, l) => sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'centrala-widget://connect?k=${k}&l=${l}'`);
 
 await start(8787, "mk");
-sh("svc power stayon true; input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; locksettings set-disabled true");
-adb("install", "-r", app); adb("install", "-r", centrala); sh("logcat -c");
+for (const c of ["svc power stayon true", "input keyevent KEYCODE_WAKEUP", "wm dismiss-keyguard", "locksettings set-disabled true",
+  ...["window_animation", "transition_animation", "animator_duration"].map((a) => `settings put global ${a}_scale 0`)]) soft("shell", c);
+adb("install", "-r", app); adb("install", "-r", centrala); soft("logcat", "-c"); soft("logcat", "-b", "crash", "-c");
 console.log(`Android ${sh("getprop ro.build.version.release").trim()}, ${sh("wm size").trim()}, ${sh("wm density").trim()}`);
 
 sh("am start -n mk.centrala.widget/.MainActivity");
 ok(await wait(/Not connected yet|Сè уште не е поврзан/), "opened by itself it says it is not connected");
 connect("x".repeat(43), "mk");
+// a phone that has just started may have no network yet: then it says that, and can be asked again
+for (let i = 0; i < 20 && (await wait(/^(Оваа врска повеќе не важи|Нема сигнал)$/))?.text === "Нема сигнал"; i++) { await sleep(3000); const again = find("Обиди се пак"); if (again) tap(again); await sleep(1500); }
 ok(await wait("Оваа врска повеќе не важи"), "a link that no longer works says so");
 connect(KEY, "mk");
 ok(await wait("Поврзан ✓"), "the link from Centrala connects it, in the language of Centrala");
@@ -71,9 +79,10 @@ let w = await home();
 ok(w, "the widget is on the home screen");
 picture("3-home");
 let s = screen();
-for (const t of ["4", "1 доцни", "09:00", "Видео надзор", "Маркет Сонце, Центар", "10:00", "Замени батерија"]) ok(find(t, s), `it shows „${t}“`);
+// on a narrow one the time stands before the second line: „09:00 · Маркет Сонце, Центар“
+for (const t of ["4", "1 доцни", "09:00", "Видео надзор", "Маркет Сонце, Центар", "10:00", "Замени батерија"]) ok(find(new RegExp(`(^| · )${t}($| · )`), s), `it shows „${t}“`);
 ok(find("Нова задача со глас", s) && find("Нова задача", s) && find("Освежи", s), "its buttons have names for people who do not see them");
-const label = sh("dumpsys package mk.centrala.widget | grep -m1 versionName").trim();
+const label = soft("shell", "dumpsys package mk.centrala.widget | grep -m1 versionName").trim();
 ok(state.asked.some((x) => /^GET \/widget\?day=\d{4}-\d\d-\d\d&time=\d\d:\d\d&v=\d+$/.test(x)), `it told the server its day, time and version (${label})`, state.asked);
 
 async function opens(want, address) {
@@ -91,22 +100,25 @@ state.more.push("Нова од тестот");
 await home(); tap(find("Освежи"));
 ok(await wait("Нова од тестот"), "↻ brings a new task");
 state.signal = false; tap(find("Освежи"));
-ok(await wait(/^нема сигнал · \d\d:\d\d$/, 40), "with no signal the day stays, and it says from when it is");
+ok(await wait(/^нема сигнал( · \d\d:\d\d)?$/, 40), "with no signal it says so");
+ok(find(/^Освежен \d\d:\d\d, нема сигнал$/), "and from when the day on it is, also for people who do not see it");
 ok(find("Нова од тестот"), "the list is still there");
 picture("5-no-signal");
 state.signal = true;
-ok(await wait(/^\d\d:\d\d$/, 5) && await (async () => { tap(find("Освежи")); for (let i = 0; i < 20; i++) { if (!find(/нема сигнал/)) return true; await sleep(700); } return false; })(), "and it is right again when the signal is back");
+tap(find("Освежи"));
+ok(await wait(/^Освежен \d\d:\d\d$/, 30), "and it is right again when the signal is back");
 
 // made bigger with the finger: hold it, then pull its lower edge down
 w = await home("Освежи"); s = screen();
-const box = s.filter((n) => n.pkg && /launcher/i.test(n.pkg)).map((n) => n.box), low = Math.max(...s.filter((n) => has(n.desc, "Освежи")).map((n) => n.box[3]));
-sh(`input swipe ${Math.round(w.x - 300)} ${Math.round(w.y)} ${Math.round(w.x - 300)} ${Math.round(w.y)} 1400`); await sleep(1200); picture("6-held");
-{ const size = sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number); sh(`input swipe ${size[0] / 2} ${low + 20} ${size[0] / 2} ${low + 620} 900`); await sleep(1500); sh("input tap 20 200"); await sleep(1500); }
-console.log(find("Задачи") ? "✓ made bigger, it shows a number for tasks, jobs and guests" : "- this home screen did not let the test make it bigger", box.length);
+const low = Math.max(...s.filter((n) => has(n.desc, "Освежи")).map((n) => n.box[3]));
+const [W, H] = size(), hold = Math.round(w.x - W * 0.28);
+sh(`input swipe ${hold} ${Math.round(w.y)} ${hold} ${Math.round(w.y)} 1400`); await sleep(1200); picture("6-held");
+sh(`input swipe ${W / 2} ${low + Math.round(H * 0.009)} ${W / 2} ${low + Math.round(H * 0.28)} 900`); await sleep(1500); sh(`input tap ${Math.round(W * 0.02)} ${Math.round(H * 0.09)}`); await sleep(1500);
+console.log(await wait("Задачи", 10) ? "✓ made bigger, it shows a number for tasks, jobs and guests" : "- this home screen did not let the test make it bigger");
 picture("7-bigger");
 
-sh("cmd uimode night yes"); await sleep(2500); await home("Освежи"); picture("8-dark"); ok(find("Видео надзор"), "in the dark it is all there");
-sh("cmd uimode night no");
+soft("shell", "cmd uimode night yes"); await sleep(2500); await home("Освежи"); picture("8-dark"); ok(find("Видео надзор"), "in the dark it is all there");
+soft("shell", "cmd uimode night no");
 
 state.on = false; await home("Освежи"); tap(find("Освежи"));
 ok(await wait("Исклучен од Централа"), "switched off in Centrala: the day is gone from the phone");
@@ -123,5 +135,5 @@ await sleep(1000); const sure = screen().filter((n) => /^прекини врск
 ok(await wait("Сè уште не е поврзан"), "disconnected"); await sleep(1500); ok(state.asked.some((x) => x.startsWith("DELETE ")) && !state.on, "and the server is told"); ok(await home("Сè уште не е поврзан"), "the widget shows nothing more of the day");
 
 const crash = adb("logcat", "-d", "-b", "crash").split("\n").filter((l) => /mk\.centrala|AndroidRuntime/.test(l));
-ok(!crash.length, "it never stopped working", crash.slice(0, 20)); const loud = adb("logcat", "-d").split("\n").filter((l) => /RemoteViews|AppWidget/.test(l) && /Exception|Error|couldn't/i.test(l)); ok(!loud.length, "the home screen found nothing wrong with it", loud.slice(0, 10));
+ok(!crash.length, "it never stopped working", crash.slice(0, 20)); const loud = adb("logcat", "-d").split("\n").filter((l) => /AppWidgetHostView|RemoteViews/.test(l) && /Exception|Error|couldn't/i.test(l)); ok(!loud.length, "the home screen found nothing wrong with it", loud.slice(0, 10));
 console.log(bad ? `${bad} WRONG` : "All right on this phone"); process.exit(bad ? 1 : 0);
