@@ -1,6 +1,6 @@
 // The phone in the tests' hands: what is on its screen, a tap, a picture. widgets.mjs and alarm.mjs use it.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 export const [api, app, centrala, old, part] = process.argv.slice(2);
 const PICS = new URL("../build/pictures/", import.meta.url).pathname;
@@ -53,6 +53,23 @@ export const ok = (good, what, more) => {
 };
 export const size = () => sh("wm size").match(/(\d+)x(\d+)/).slice(1).map(Number);
 export const connect = (k, l) => sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'centrala-widget://connect?k=${k}&l=${l}'`);
+
+/**
+ * The phone off and on again; hard: its power is taken away. Now and then a phone made by a computer does not come back
+ * from a restart, or only the line to it is gone. Then what can be seen of it is written down, and it is switched on
+ * anew with all that was on it: if anything there kept it from starting, it would not start now either.
+ */
+export async function restart(hard) {
+  const line = (...a) => { try { return execFileSync("timeout", ["10", "adb", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } };
+  const boot = () => line("shell", "su 0 cat /proc/sys/kernel/random/boot_id; getprop sys.boot_completed").split(/\s+/);      // every start has a number of its own
+  const back = async (secs) => { for (const end = Date.now() + secs * 1000 * SLOW; Date.now() < end; await sleep(2000)) { const [id, up] = boot(); if (id && id !== was && up === "1") return true; } return false; };
+  const seen = () => console.log(`   the line: ${line("devices").split("\n").slice(1).join(", ") || "no phone"}; ${boot().join(" ") || "no answer"}\n${line("logcat", "-d", "-b", "crash", "-t", "30")}\n${readFileSync("/tmp/emulator.log", "utf8").split("\n").slice(-15).join("\n")}`);
+  const [was] = boot(), on = () => execFileSync("bash", [new URL("start.sh", import.meta.url).pathname], { stdio: "inherit" });
+  if (hard) { sh("sync"); on(); } else adb("reboot");
+  if (await back(hard ? 200 : 120)) return;
+  console.log("- the phone is not back yet"); seen(); if (!hard) { on(); if (await back(200)) return console.log("- switched on anew it starts, with all that was on it"); seen(); }
+  console.log("✗ WRONG: the phone does not start any more\n1 WRONG"); process.exit(1);
+}
 
 /** the phone as the test needs it: nothing moves on its screen, and what is on the line (a shell command each) */
 export function begin(...first) {

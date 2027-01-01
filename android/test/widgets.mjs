@@ -1,7 +1,6 @@
 // The widget on a phone, step by step as a person does it. Each step says what it found; a picture of
 // the screen is kept after the important ones (android/build/pictures).
-import { execFileSync } from "node:child_process";
-import { adb, app, begin, centrala, connect, find, finish, has, ok, old, picture, press, screen, sh, size, sleep, soft, tap, wait } from "./phone.mjs";
+import { adb, app, begin, centrala, connect, find, finish, has, ok, old, picture, press, restart, screen, sh, size, sleep, soft, tap, wait } from "./phone.mjs";
 import { KEY, PAGE, start, state } from "./server.mjs";
 
 const turn = async (on) => { const [W, H] = size().map((n) => n / 100), x = on ? [85, 12] : [12, 85]; sh(`input swipe ${Math.round(W * x[0])} ${Math.round(H * 48)} ${Math.round(W * x[1])} ${Math.round(H * 48)} 250`); await sleep(1000); };
@@ -174,7 +173,7 @@ state.on = true; connect(KEY, "mk"); ok(await wait("Поврзан ✓"), "conne
 adb("install", "-r", app); ok(await home("Видео надзор"), "a newer version over the old one: the widget stays");
 
 // and after the phone is switched off and on
-adb("reboot"); await sleep(5000); execFileSync("timeout", ["300", "adb", "wait-for-device", "shell", 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done']); await sleep(15000); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82");
+await restart(); await sleep(15000); sh("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent 82");
 ok(await home("Видео надзор"), "after a restart it is there again"); picture("10-after-restart");
 
 sh("am start -n mk.centrala.widget/.MainActivity"); await press("Прекини врска");

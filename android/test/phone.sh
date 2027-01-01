@@ -18,9 +18,8 @@ echo "::group::The phone: Android API $API ($KIND)"
 yes 2>/dev/null | "$SDK/sdkmanager" --licenses >/dev/null || true
 "$SDK/sdkmanager" --install emulator platform-tools "platforms;android-35" "platforms;android-26" "$IMAGE" | grep -v '%' || true
 echo no | "$SDK/avdmanager" create avd -n phone -k "$IMAGE" -d pixel_4 --force
-start() { emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -memory 3072 ${ACCEL:-} > /tmp/emulator.log 2>&1 & PHONE=$!; }
-start
-trap 'kill $PHONE 2>/dev/null || true' EXIT
+rm -f /tmp/phone.pid; ./start.sh
+trap './start.sh off' EXIT
 echo "::endgroup::"
 
 echo "::group::The apps"
@@ -51,7 +50,7 @@ up() {
   echo "Waiting for the phone to start"
   for i in $(seq 1 "${WAIT:-200}"); do
     [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && return
-    if ! kill -0 $PHONE 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
+    if ! kill -0 "$(cat /tmp/phone.pid)" 2>/dev/null || [ "$i" = "${WAIT:-200}" ]; then echo "It did not start:"; tail -40 /tmp/emulator.log; exit 1; fi
     sleep 2
   done
 }
@@ -67,10 +66,5 @@ online() {
 }
 up
 # now and then one starts with its network dead. Nothing can be tried on that; started once more, it works
-if ! online; then
-  kill $PHONE || true
-  for i in $(seq 1 20); do kill -0 $PHONE 2>/dev/null || break; sleep 1; done
-  kill -9 $PHONE 2>/dev/null || true
-  start; up; online || true
-fi
+if ! online; then ./start.sh; up; online || true; fi
 node "${WHAT%-*}.mjs" "$API" ../build/centrala-widget.apk $W/centrala.apk "$OLD" "${WHAT##*-}"
