@@ -27,6 +27,12 @@ it out of the files here.
 **What it shows is decided on the server**: `supabase/functions/widget` puts the day together, for the person
 whose key the phone has (`widget_keys`, migration 0016). A word or a rule changed there needs no new app.
 
+**When it refreshes.** Every half hour while the phone is in use, after a tap that opened Centrala, and with ↻.
+While the phone sleeps or saves its battery, Android keeps an app offline even when it asks by Android's own half
+hour, or because ↻ was tapped. That is not "no signal", and the widget does not say so. Every refresh plans the next
+one as an alarm (`next` in `CentralaWidget.java`), because after an alarm the app may go online for some seconds.
+That alarm wakes nothing: on a sleeping phone it waits, and comes when the phone is picked up.
+
 **A new task.** The + and the microphone open a small window, and Centrala stays closed. What is written or said
 is understood on the phone, by the same rules as in Centrala: `node android/test/words.mjs` lets both hear the
 same sentences, and fails when one of them understands something else, so change `Words.java` and `parseSpoken`
@@ -54,5 +60,5 @@ them instead (`res/drawable-nodpi/preview_*image.png`), so after a change draw t
 public half. Never change that secret: every phone would have to remove the widget app and install it again.
 
 **By hand:** `ANDROID_HOME=… android/build.sh` builds it, unsigned. `android/test/phone.sh 35 google_apis widgets`
-makes a phone and tries the widgets on it; with `add` at the end, the window for a new task; with `alarm-1` or
-`alarm-2`, the alarm.
+makes a phone and tries the widgets on it; with `add` at the end, the window for a new task; with `sleep`, the
+widget on a phone that sleeps or saves its battery; with `alarm-1` or `alarm-2`, the alarm.

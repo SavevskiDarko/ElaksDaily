@@ -138,6 +138,11 @@ final class Ring {
       if (shows == null) m.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p); else m.setAlarmClock(new AlarmManager.AlarmClockInfo(at, shows), p);
     } catch (SecurityException e) { m.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, p); }      // not allowed on the minute: about then. The page says so
   }
+  /** a time that wakes nothing: on a phone that sleeps it waits until that is awake again */
+  static void soft(Context c, long at, PendingIntent p) {
+    AlarmManager m = c.getSystemService(AlarmManager.class);
+    try { m.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, at, p); } catch (SecurityException e) { m.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, at, p); }
+  }
   private static long next(Context c) { long t = Long.MAX_VALUE; for (Item i : items(c)) if (i.next > 0) t = Math.min(t, i.next); return t; }
   /** what rings next, for the page; null when nothing does */
   static Item soonest(Context c) { Item s = null; for (Item i : items(c)) if (i.next > 0 && !i.test() && (s == null || i.next < s.next)) s = i; return s; }

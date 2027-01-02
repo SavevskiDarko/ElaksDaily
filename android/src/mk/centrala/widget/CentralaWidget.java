@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.RemoteViews;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -17,7 +18,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * In the phone's list this is the medium one; the small and the big one (Size) are the same in everything else.
  */
 public class CentralaWidget extends AppWidgetProvider {
-  static final String AGAIN = "mk.centrala.widget.AGAIN";
+  static final String AGAIN = "mk.centrala.widget.AGAIN", DUE = "mk.centrala.widget.DUE";
+  /**
+   * Who asks for the day. HAND: somebody in a window of this app. TAP: somebody on the widget's ↻. PHONE: Android, every
+   * half hour. CLOCK: an alarm or a job of this app. While the phone sleeps or saves its battery, Android lets the app
+   * online for HAND and for CLOCK, and not for TAP and PHONE. So only from the first two "no signal" is known to be true.
+   */
+  enum By { HAND, TAP, PHONE, CLOCK }
 
   static PendingIntent again(Context c) {
     return PendingIntent.getBroadcast(c, 0, new Intent(c, CentralaWidget.class).setAction(AGAIN), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
@@ -27,14 +34,15 @@ public class CentralaWidget extends AppWidgetProvider {
   static int placed(Context c) { int n = 0; for (Size s : Size.values()) n += ids(c, s).length; return n; }
 
   @Override public void onReceive(Context c, Intent i) {
-    if (!AGAIN.equals(i.getAction())) { super.onReceive(c, i); return; }
-    draw(c, true);                               // the tap is answered at once; the day follows
-    refreshNow(c, goAsync(), false);
+    boolean tap = AGAIN.equals(i.getAction());
+    if (!tap && !DUE.equals(i.getAction())) { super.onReceive(c, i); return; }
+    if (tap) draw(c, true);                      // the tap is answered at once; the day follows
+    refreshNow(c, goAsync(), tap ? By.TAP : By.CLOCK);
   }
   // every half hour, after a restart, and when the widget is put on the home screen
   @Override public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
     for (int id : ids) draw(c, m, Size.of(getClass()), id, false);     // what is kept, on the right day, before asking
-    refreshNow(c, goAsync(), true);
+    refreshNow(c, goAsync(), By.PHONE);
   }
   @Override public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { draw(c, m, Size.of(getClass()), id, false); }
   // the last one of this size was taken away; there may be others
@@ -42,27 +50,47 @@ public class CentralaWidget extends AppWidgetProvider {
 
   // Android gives a broadcast about ten seconds. A slow signal may need longer: then the answer
   // is drawn when it comes, or the next time there is a signal.
-  static void refreshNow(Context c, PendingResult done, boolean due) {
+  static void refreshNow(Context c, PendingResult done, By by) {
     Context app = c.getApplicationContext();
     AtomicBoolean over = new AtomicBoolean();
     Runnable end = () -> { if (done != null && over.compareAndSet(false, true)) done.finish(); };
-    new Handler(Looper.getMainLooper()).postDelayed(end, 8500);
+    new Handler(Looper.getMainLooper()).postDelayed(() -> {
+      end.run();
+      // the alarm after a tap comes in five seconds; Android 9 to 11 can keep it longer. The dots do not stay until then
+      if (by == By.TAP && Store.how(app) == Net.ASKED) { Store.trouble(app, Net.FAILED); draw(app, false); }
+    }, 8500);
     new Thread(() -> {
-      try { after(app, due ? refreshDue(app) : refresh(app)); } finally { end.run(); }
+      try { after(app, by == By.PHONE ? refreshDue(app) : refresh(app, by), by); } finally { end.run(); }
     }).start();
   }
-  /** how it went: again when there is a signal, or not */
-  static void after(Context c, int how) {
-    if (how == Net.NO_SIGNAL || how == Net.FAILED || how != Net.OFF && Waiting.any(c)) RefreshJob.whenOnline(c); else RefreshJob.done(c);
+  /** how it went: again when there is a signal, or not. One that is planned already stays: it comes less and less often */
+  static void after(Context c, int how, By by) {
+    if (!again(c, how)) RefreshJob.done(c); else if (by != By.CLOCK || !RefreshJob.planned(c)) RefreshJob.whenOnline(c);
+  }
+  static boolean again(Context c, int how) { return how == Net.NO_SIGNAL || how == Net.FAILED || how != Net.OFF && Waiting.any(c); }
+
+  /**
+   * Every refresh plans the next one, as an alarm: after it Android lets the app online for some seconds, also when it
+   * saves the battery. It wakes nothing. On a phone that sleeps it waits, and comes when somebody picks the phone up.
+   */
+  private static void next(Context c, By by, int how) {
+    if (placed(c) > 0) in(c, how != Net.NO_SIGNAL ? 31 : by == By.CLOCK ? 10 : 0);      // 31: where the phone's own half hour works, that is enough
+  }
+  static void in(Context c, int minutes) {
+    Ring.soft(c, SystemClock.elapsedRealtime() + minutes * 60_000L, PendingIntent.getBroadcast(c, 0, new Intent(c, CentralaWidget.class).setAction(DUE).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
   }
 
   // Small, medium and big on one home screen are due together: one answer is enough for them all. Not one from
   // before this app was started, though: after an update Centrala has to hear which version it is now.
   private static boolean asked;
-  private static synchronized int refreshDue(Context c) { return asked && Store.fresh(c) && !Waiting.any(c) ? Net.OK : refresh(c); }
+  private static synchronized int refreshDue(Context c) {
+    if (!asked || !Store.fresh(c) || Waiting.any(c)) return refresh(c, By.PHONE);
+    next(c, By.PHONE, Net.OK);                   // perhaps the first widget of this phone was just put down
+    return Net.OK;
+  }
 
   /** asks, keeps the answer and draws it; says how it went. What was added on this phone goes first, and has the day for an answer */
-  static synchronized int refresh(Context c) {
+  static synchronized int refresh(Context c, By by) {
     asked = true;
     String key = Store.key(c);
     int how = Net.OK;
@@ -71,8 +99,9 @@ public class CentralaWidget extends AppWidgetProvider {
       if (r == null) r = Net.ask(key);
       if (!key.equals(Store.key(c))) return r.how;       // connected anew in the meantime: that answer counts
       how = r.how;
-      if (how == Net.OK) Store.got(c, r.body); else if (how == Net.OFF) Store.off(c); else Store.trouble(c, how);
+      if (how == Net.OK) Store.got(c, r.body); else if (how == Net.OFF) Store.off(c); else if (how != Net.NO_SIGNAL || by == By.HAND || by == By.CLOCK && Store.how(c) == Net.ASKED) Store.trouble(c, how); else if (by == By.TAP) Store.trouble(c, Net.ASKED);
       if (how == Net.OK || how == Net.OFF) Ring.take(c, Store.answer(c));      // with no signal the alarm goes by the times it has
+      next(c, by, how);
     }
     draw(c, false);
     return how;

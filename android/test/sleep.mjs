@@ -33,13 +33,16 @@ console.log(jobs()); wakes(); let t = asked ? 0 : await back(n, 60); ok(t !== nu
 
 // ---- the battery is saved
 const saver = (x) => { soft("shell", x ? "dumpsys battery unplug" : "dumpsys battery reset"); soft("shell", `settings put global low_power ${x}`); soft("shell", `cmd power set-mode ${x}`); };
-saver(1); await sleep(3000); console.log("   battery saver: " + soft("shell", "settings get global low_power").trim()); await passes("saving the battery, the screen on");
+saver(1); await sleep(3000); console.log("   battery saver: " + soft("shell", "settings get global low_power").trim()); asked = await passes("saving the battery, the screen on"); ok(asked && await wait(RIGHT, 10), "the battery is saved, and the half hour refreshes it all the same", line());
 ok(!/нема сигнал/.test(line()), "the half hour: it does not say that there is no signal", line()); picture("3-saver");
 n = state.asked.length; await press(/^Освежи$/); t = await back(n, 15); await sleep(1500); ok(t !== null && find(RIGHT), `a tap on ↻ refreshes it all the same`, [t, line()]); picture("4-saver-tapped");
 saver(0); await sleep(3000);
 
 // ---- an app that the phone has put aside
 for (const b of ["rare", "restricted"]) { soft("shell", `am set-standby-bucket ${PKG} ${b}`); console.log(`   ${b}: ${soft("shell", `am get-standby-bucket ${PKG}`).trim()}`); n = state.asked.length; await press(/^Освежи$/); t = await back(n, 15); await sleep(1500); ok(t !== null && find(RIGHT), `put aside as ${b}: a tap on ↻ refreshes it`, [t, line()]); }
+
+// ---- what it plans for the next time wakes nothing: on a sleeping phone it waits
+const plans = soft("shell", "dumpsys alarm").split("\n").filter((l) => /mk\.centrala\.widget\.DUE/.test(l)); ok(plans.some((l) => /\*alarm\*:/.test(l)) && !plans.some((l) => /\*walarm\*:/.test(l)), "the next refresh is planned, and does not wake the phone", plans.slice(0, 5));
 
 // ---- and when there is really none, it says so
 state.signal = false; await press(/^Освежи$/); ok(await wait(/^Освежен \d\d:\d\d, нема сигнал$/, 40), "no signal, and somebody looks: it says so"); state.signal = true;

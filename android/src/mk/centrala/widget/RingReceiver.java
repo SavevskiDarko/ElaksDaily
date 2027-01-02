@@ -16,7 +16,7 @@ public class RingReceiver extends BroadcastReceiver {
     else {
       Ring.plan(c);                              // with what is known, before asking
       boolean look = what.equals(LOOK), anew = look || what.equals(Intent.ACTION_BOOT_COMPLETED) || what.equals(Intent.ACTION_MY_PACKAGE_REPLACED);
-      if (anew && Ring.unlocked(c)) CentralaWidget.refreshNow(c, goAsync(), !look);
+      if (anew && Ring.unlocked(c)) CentralaWidget.refreshNow(c, goAsync(), look ? CentralaWidget.By.CLOCK : CentralaWidget.By.PHONE);
     }
   }
 }
