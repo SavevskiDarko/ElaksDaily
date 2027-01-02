@@ -1,14 +1,16 @@
-// The Android widget asks here for its day, and sends the tasks added on it.
+// The Android widget asks here for its day, and sends the tasks added and the ones ticked on it.
 //
 // The phone has a key of its own, made in Centrala (Settings → Widget). Only
 // the key's fingerprint is in the database, and the database itself reads the
 // day as the person the key belongs to (widget_day, migration 0016), so the
 // widget can never show more than the app would show them. What it can change
-// is one thing: add a task as that person, and take back one it has added.
+// is two things: add a task as that person, and say that one of theirs is done
+// (done.ts); and it can take back what it has changed.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { evening } from "../push/close.ts";
 import { toldOf } from "../push/rings.ts";
 import { areasOf, idOf, type New, readNew, rowOf } from "./add.ts";
+import { readTick, type Tick, tick } from "./done.ts";
 import { addDays, askFor, type Asked, type Rows, widgetAnswer } from "./day.ts";
 
 const answer = (status: number, body: unknown) => new Response(JSON.stringify(body),
@@ -66,6 +68,14 @@ async function change(admin: any, hash: string, t: New): Promise<Response | null
   return null;
 }
 
+// A task ticked on the widget or on the alarm, or that taken back. What this person may tick is what is in their day.
+async function ticked(admin: any, hash: string, t: Tick): Promise<Response | null> {
+  const { data, error } = await admin.rpc("widget_day", { p_hash: hash, p_day: t.on, p_version: null });
+  if (error) throw new Error(error.message);
+  if (!data) return answer(401, { off: true });
+  return await tick(admin, data, t) ? null : answer(400, { error: "not to be ticked" });
+}
+
 Deno.serve(async (req) => {
   if (!["GET", "POST", "DELETE"].includes(req.method)) return answer(405, { error: "not that way" });
   const key = (req.headers.get("x-widget-key") || "").trim();
@@ -86,7 +96,8 @@ Deno.serve(async (req) => {
       return error ? answer(500, { error: "failed" }) : answer(200, { off: true });
     }
     if (req.method === "POST") {
-      const t = readNew(await req.text()), no = t ? await change(admin, hash, t) : answer(400, { error: "not a task" });
+      const text = await req.text(), done = readTick(text), t = done ? null : readNew(text);
+      const no = done ? await ticked(admin, hash, done) : t ? await change(admin, hash, t) : answer(400, { error: "not a task" });
       if (no) return no;
     }
     const { data, error } = await admin.rpc("widget_day", { p_hash: hash, p_day: day, p_version: /^\d{1,5}$/.test(v) ? Number(v) : null });

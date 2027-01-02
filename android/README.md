@@ -2,7 +2,7 @@
 
 Centrala is a web app, and a web app cannot give a phone a widget, or ring like an alarm clock. So this is a
 small Android app beside it: it shows today's tasks, jobs and guests, opens Centrala where it is tapped, adds
-a task without opening it, and rings for what has a time. It has no libraries and no Gradle; `build.sh` makes
+a task and ticks one without opening it, and rings for what has a time. It has no libraries and no Gradle; `build.sh` makes
 it out of the files here.
 
 | | |
@@ -16,6 +16,7 @@ it out of the files here.
 | `src/…/Ear.java` | listens, with the phone's own speech service |
 | `src/…/Words.java` | “tomorrow at ten”: the day, the hour and the area in what was written or said, as `parseSpoken` in `index.html` understands them |
 | `src/…/Waiting.java` | tasks added here that Centrala does not have yet |
+| `src/…/Ticks.java` | tasks ticked here, on the widget or on the alarm |
 | `src/…/Net.java`, `Store.java` | asks the server, keeps the last answer |
 | `src/…/RefreshJob.java` | refreshes planned for later |
 | `src/…/Ring.java` | the alarm's times: what rings when, how often, and what has been answered |
@@ -39,6 +40,11 @@ same sentences, and fails when one of them understands something else, so change
 together. A task is kept on the phone first and then sent to the same function (`add.ts`), with a number of its
 own, so it is never lost and never there twice. With no signal it waits; the widget shows it as not sent yet.
 The microphone asks Google's speech service as Chrome does for Centrala, because only that knows Macedonian.
+
+**Done.** A task's line has a circle when the server gives it a `tick`: the day that is for when it repeats, or
+`once`. A tap is kept on the phone first, drawn at once, and then sent to the same function (`done.ts`), which writes
+what `toggleTask` in `index.html` writes. For five minutes, or until ↻, the line stays with a ✓ that takes it back. Done on the
+alarm is the same; its Undo is in a notification for as long. Jobs, guests and “close the day” are opened in Centrala.
 
 **The alarm.** What rings is chosen in Centrala (Settings → Widget and alarm), kept in `widget_keys.prefs.alarm`,
 and put together by the same function: today's and tomorrow's alarms, each with its minute and its words. The

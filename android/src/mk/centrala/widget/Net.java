@@ -29,6 +29,12 @@ final class Net {
     try { for (String k : t.optBoolean("undo") ? new String[] { "n", "undo" } : new String[] { "n", "title", "ctx", "day", "time", "star" }) b.put(k, t.opt(k)); } catch (JSONException e) { /* only words go in */ }
     return call(key, "POST", b.toString());
   }
+  /** says that a task is done, or that it is not (Ticks). The answer is the day again */
+  static Net tick(String key, JSONObject t) {
+    JSONObject b = new JSONObject();
+    try { b.put("done", t.optString("go").replace("?task=", "")).put("on", t.optString("on")); if (!t.optBoolean("done")) b.put("undo", true); } catch (JSONException e) { /* only words go in */ }
+    return call(key, "POST", b.toString());
+  }
   /** the phone gives its key up, so Centrala no longer lists it */
   static void leave(String key) { new Thread(() -> call(key, "DELETE", null)).start(); }
 

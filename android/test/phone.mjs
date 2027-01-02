@@ -31,6 +31,8 @@ export const find = (want, s = screen()) => s.find((n) => has(n.text, want) || (
 export async function wait(want, secs = 25) {
   for (const end = Date.now() + secs * 1000 * SLOW; ; await sleep(700)) { const n = find(want); if (n || Date.now() > end) return n; }
 }
+/** f is asked until it says yes; what it said last */
+export async function until(f, secs) { for (const end = Date.now() + secs * 1000; ; await sleep(500)) { const v = f(); if (v || Date.now() > end) return v; } }
 export const tap = (n) => sh(`input tap ${Math.round(n.x)} ${Math.round(n.y)}`);
 // waits until it is there, and still is a moment later: a screen that has just changed can move once more
 export async function press(want, done) {

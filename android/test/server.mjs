@@ -5,11 +5,12 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { readNew } from "../../supabase/functions/widget/add.ts";
 import { addDays, widgetAnswer } from "../../supabase/functions/widget/day.ts";
+import { readTick } from "../../supabase/functions/widget/done.ts";
 
 export const KEY = "t".repeat(43);
 // alarm: Settings → Widget and alarm → Whole-screen alarm, as it is kept for this phone; rings: tasks with a reminder, { title, time, date }
-// added: tasks from the widget's small window, as they came; hear: what the microphone hears, a little more each time
-export const state = { on: true, signal: true, names: true, more: [], asked: [], alarm: null, rings: [], added: [], hear: [] };
+// added: tasks from the widget's small window, as they came; done: the ones ticked, { done: its number, on: the day }; hear: what the microphone hears, a little more each time
+export const state = { on: true, signal: true, names: true, more: [], asked: [], alarm: null, rings: [], added: [], done: [], hear: [] };
 
 // Settings → Widget and alarm, as Chrome has it on the phone: a button that hands the key over with the very link
 // index.html makes, after as long a wait as saving the key can take; and the link itself, for a second try
@@ -21,7 +22,7 @@ const page = (none) => `<!doctype html><meta charset="utf-8"><meta name="viewpor
 <p><a style="font-size:24px" href="${link.replace(/&/g, "&amp;")}">Отвори ја</a></p>
 <script>document.querySelector("button").onclick = async () => { await new Promise((r) => setTimeout(r, 1500)); location.href = document.querySelector("a").href; };</script>`;
 
-const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+export const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 function rows(day, lang) {
   const task = (n, title, o = {}) => ({ id: id(n), title, context: "work", due_date: day, due_time: null, recurrence: null, recur_every: 1, recur_from: null, recur_until: null, recur_days: null,
     recur_dow: null, recur_dom: null, done: false, last_done: null, priority: false, habit: false, apartment_id: null, stay_apartment: null, client: null, guest: null, who: null, ...o });
@@ -30,7 +31,7 @@ function rows(day, lang) {
     me: { display_name: "Тест", role: "owner", see_elaks: true, see_apts: true, hide_tabs: [], hide_apts: [] },
     tasks: [task(1, "Замени батерија", { due_time: "10:00" }), task(2, "Однеси клучеви"), task(3, "Стара понуда", { due_date: addDays(day, -2) }), ...state.more.map((t, i) => task(50 + i, t, { due_time: "07:00" })),
       ...state.added.map((t) => task(0, t.title, { id: t.n, context: t.ctx, due_date: t.day, due_time: t.time, priority: t.star })),
-      ...state.rings.map((r) => task(r.n, r.title, { due_time: r.time, due_date: r.date || day, remind: true }))],
+      ...state.rings.map((r) => task(r.n, r.title, { due_time: r.time, due_date: r.date || day, remind: true }))].filter((t) => !state.done.some((x) => x.done === t.id)),
     jobs: [{ id: id(11), title: "Видео надзор", on: day, time: "09:00", address: "Центар", client: "Маркет Сонце", site: null }],
     stays: [{ id: id(21), apartment_id: id(31), flat: "Стан 1", in: day, out: addDays(day, 3), arrived: false, out_time: null, blocked: false }],
   };
@@ -47,9 +48,10 @@ export function start(port, lang) {
     if (q.method === "DELETE") { state.on = false; return say(200, { off: true }); }
     if (q.method === "POST") {
       let text = ""; for await (const b of q.setEncoding("utf8")) text += b;
-      const t = readNew(text); if (!t) return say(400, { error: "not a task" });
-      const i = state.added.findIndex((a) => a.n === t.n);
-      if (t.undo) { if (i >= 0) state.added.splice(i, 1); } else if (i < 0) state.added.push(t);
+      const done = readTick(text); if (done) { state.done = state.done.filter((x) => x.done !== done.done); if (!done.undo) state.done.push(done); }
+      const t = done ? null : readNew(text); if (!done && !t) return say(400, { error: "not a task" });
+      const i = t ? state.added.findIndex((a) => a.n === t.n) : -1;
+      if (!t) { /* ticked */ } else if (t.undo) { if (i >= 0) state.added.splice(i, 1); } else if (i < 0) state.added.push(t);
     }
     const d = rows(u.searchParams.get("day"), lang);
     say(200, widgetAnswer(d, u.searchParams.get("day"), u.searchParams.get("time"), !state.alarm?.on ? null

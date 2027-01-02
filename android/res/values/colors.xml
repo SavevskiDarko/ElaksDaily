@@ -22,6 +22,10 @@
   <color name="line">#D5DAE3</color>
   <color name="rim">#00FFFFFF</color>
   <color name="done">#2F9E68</color>
+  <!-- the circle on a task, and a task that was ticked -->
+  <color name="tick">#7C889B</color>
+  <color name="ticked">#1F7D50</color>
+  <color name="onticked">#FFFFFF</color>
   <!-- on the alarm, which is navy by day and by night -->
   <color name="ring_ink">#FFFFFF</color>
   <color name="ring_soft">#C9D6E8</color>
