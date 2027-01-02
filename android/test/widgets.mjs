@@ -145,8 +145,14 @@ const wide = (x) => (x.box[2] - x.box[0]) / W, high = (x) => (x.box[3] - x.box[1
 const small = await put("Мал", "Small", "7-adding-small"), a = await widget("Small"); picture("7-small");
 if (ok(a, "the small one is there")) { ok(see(a, "5") && see(a, "1 доцни") && find("Нова задача", a.in), "with how much there is today"); ok(!see(a, "09:00") && wide(a) < 0.62, "and no list: it is small (" + about(a) + ")"); }
 const large = await put("Голем", "Big", "7-adding-big"), b = await widget("Big"); picture("7-big");
-if (ok(b, "the big one is there")) { ok(see(b, "Задачи") && see(b, "Работи") && see(b, "Гости"), "with a number for tasks, jobs and guests"); ok(see(b, "Видео надзор") && see(b, "Замени батерија") && see(b, "Нова од тестот"), "and the day"); { const l = lists(b.in)[0]; if (l) { ok(await reach(LAST, lists().findIndex((n) => String(n.box) === String(l.box))), "its list moves as well, to the last one"); picture("7-big-moved"); for (let i = 0; i < 3; i++) await slide(l, false); } else ok(see(b, LAST), "with every line in it"); } ok(wide(b) > 0.8 && high(b) > 0.33, "it is big (" + about(b) + ")"); }
+if (ok(b, "the big one is there")) { ok(see(b, "Задачи") && see(b, "Работи") && see(b, "Гости"), "with a number for tasks, jobs and guests"); ok(see(b, "Видео надзор") && see(b, "Замени батерија") && see(b, "Нова од тестот"), "and the day"); ok(wide(b) > 0.8 && high(b) > 0.33, "it is big (" + about(b) + ")"); }
 if (!medium || !small || !large) console.log("- this phone did not say how many squares each has"); else ok(/^2.*2$/.test(small) && /^[45].*2$/.test(medium) && /^[45].*4$/.test(large), `the phone calls them ${small}, ${medium} and ${large}`);
+// with more lines than it has room for, its list moves as well
+for (let i = 1; i < 7; i++) state.more.push("Ред " + i);
+await home("Освежи"); await press("Освежи"); await sleep(3000);
+const b1 = await widget("Big"), list = b1 && lists(b1.in)[0];
+if (ok(list && see(b1, "вкупно 12"), "twelve lines: the big one has a list too")) { picture("7-big-list"); ok(await reach(LAST, lists().findIndex((n) => String(n.box) === String(list.box))), "a finger moves it to the last one"); picture("7-big-list-end"); }
+state.more.splice(1); await home("Освежи"); await press("Освежи"); await sleep(3000);
 // one tap on ↻ is for all of them
 state.more.push("Уште една"); await home("Освежи"); await press("Освежи"); await sleep(3000);
 const b2 = await widget("Big"); ok(b2?.in.some((n) => n.text === "Уште една"), "↻ on one refreshes the big one");
