@@ -2,7 +2,7 @@
 // every button, on a phone locked with a PIN and on one in use; what a phone can take away; turned off. 2: nobody is
 // there - deep sleep, no signal, an update and a restart meanwhile. An hour passes in a second: the test sets the clock.
 import { execFileSync } from "node:child_process";
-import { adb, api, app, begin, centrala, connect, find, finish, ok, part, picture, press, restart, screen, sh, sleep, soft, tap, wait } from "./phone.mjs";
+import { adb, api, app, begin, centrala, connect, find, finish, ok, part, picture, press, restart, screen, sh, sleep, sleeps, soft, tap, wait, wakes } from "./phone.mjs";
 import { KEY, start, state } from "./server.mjs";
 
 const PIN = "1234", LIVE = "Вклучен е ✓", T = (n, title, time, date) => ({ n, title, time, date });
@@ -34,11 +34,6 @@ async function rings(at, what, secs = 30) {
   return s;
 }
 const silent = async (what, secs = 8) => ok(await until(() => !sounds(), secs), what);
-/** The phone as it lies on a table: after some minutes it dozes ("light"), and after an hour it sleeps ("deep", not with an alarm clock soon): no app may run or go online by itself */
-const sleeps = (how) => { for (const c of ["dumpsys battery unplug", "dumpsys deviceidle enable", `dumpsys deviceidle force-idle ${how}`]) soft("shell", c); const is = () => soft("shell", `dumpsys deviceidle get ${how}`).trim();
-  for (let i = 0; i < 4 && is() !== "IDLE"; i++) soft("shell", `dumpsys deviceidle step ${how}`);      // Android 8 cannot be told to doze, only led there
-  const s = is(); ok(s === "IDLE", how === "deep" ? "(in deep sleep)" : "(it dozes)", s); };
-const wakes = () => { soft("shell", "dumpsys deviceidle unforce"); soft("shell", "dumpsys battery reset"); };
 
 await start(8787, "mk");
 begin("settings put global auto_time 0", "settings put global auto_time_zone 0", "input keyevent KEYCODE_WAKEUP", "wm dismiss-keyguard");

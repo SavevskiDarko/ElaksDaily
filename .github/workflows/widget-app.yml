@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [widgets, add, alarm-1, alarm-2]
+        what: [widgets, add, sleep, alarm-1, alarm-2]
         phone:
           - { name: "8", api: 26, kind: default }
           - { name: "12", api: 31, kind: default }

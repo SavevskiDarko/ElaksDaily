@@ -432,8 +432,8 @@ public class AddActivity extends Activity implements Ear.Told {
     CentralaWidget.draw(app, false);
     RefreshJob.soon(app);
     new Thread(() -> {
-      int how = CentralaWidget.refresh(app);
-      CentralaWidget.after(app, how);
+      int how = CentralaWidget.refresh(app, CentralaWidget.By.HAND);
+      CentralaWidget.after(app, how, CentralaWidget.By.HAND);
       h.post(() -> { if (task != mine || isDestroyed()) return; trying = false; went = how; if (task != null) show(); });
     }).start();
     h.removeCallbacks(leave);

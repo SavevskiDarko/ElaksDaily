@@ -16,6 +16,8 @@ import org.json.JSONObject;
 /** One question to Centrala's server, and how it went. Never on the main thread. */
 final class Net {
   static final int OK = 0, OFF = 1, NOT_READY = 2, NO_SIGNAL = 3, FAILED = 4, REFUSED = 5;
+  /** only in Store: ↻ was tapped, and perhaps the app was only kept from going online. The next try tells */
+  static final int ASKED = 6;
   final int how;
   final String body;
   private Net(int how, String body) { this.how = how; this.body = body; }

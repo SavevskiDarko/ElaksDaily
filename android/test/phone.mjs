@@ -102,6 +102,12 @@ export async function restart(hard) {
   console.log("✗ WRONG: the phone does not start any more\n1 WRONG"); process.exit(1);
 }
 
+/** The phone as it lies on a table: after some minutes it dozes ("light"), and after an hour it sleeps ("deep", not with an alarm clock soon): no app may run or go online by itself */
+export const sleeps = (how) => { for (const c of ["dumpsys battery unplug", "dumpsys deviceidle enable", `dumpsys deviceidle force-idle ${how}`]) soft("shell", c); const is = () => soft("shell", `dumpsys deviceidle get ${how}`).trim();
+  for (let i = 0; i < 4 && is() !== "IDLE"; i++) soft("shell", `dumpsys deviceidle step ${how}`);      // Android 8 cannot be told to doze, only led there
+  const s = is(); ok(s === "IDLE", how === "deep" ? "(in deep sleep)" : "(it dozes)", s); };
+export const wakes = () => { soft("shell", "dumpsys deviceidle unforce"); soft("shell", "dumpsys battery reset"); };
+
 /** the phone as the test needs it: nothing moves on its screen, and what is on the line (a shell command each) */
 export function begin(...first) {
   for (const c of [...first, ...["window_animation", "transition_animation", "animator_duration"].map((a) => `settings put global ${a}_scale 0`)]) soft("shell", c);

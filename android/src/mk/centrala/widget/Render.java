@@ -35,9 +35,9 @@ final class Render {
 
   Render(Context c, boolean busy) {
     this.c = c;
-    this.busy = busy;
     connected = !Store.key(c).isEmpty();
     how = Store.how(c);
+    this.busy = busy || how == Net.ASKED;
     answer = on() ? Store.answer(c) : null;
     at = LocalDateTime.ofInstant(Instant.ofEpochMilli(Store.at(c)), ZoneId.systemDefault());
     JSONArray days = answer == null ? null : answer.optJSONArray("days");

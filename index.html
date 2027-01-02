@@ -1924,7 +1924,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270101-230247";
+const BUILD = "20270102-004536";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2825,6 +2825,11 @@ async function noteGo(at) {
 
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
+  { build: "20270102-004500", en: [
+    "The Android widget no longer says “no signal” when the phone was only asleep or saving its battery. It refreshes by itself when you pick the phone up, and ↻ works with the battery saver on too. Settings → Widget and alarm → Update.",
+  ], mk: [
+    "Виџетот за Android веќе не пишува „нема сигнал“ кога телефонот само спие или штеди батерија. Се освежува сам кога ќе го земеш телефонот, а ↻ работи и кога е вклучено штедењето батерија. Поставки → Виџет и аларм → Ажурирај.",
+  ] },
   { build: "20270101-205000", en: [
     "Close the day: every evening Centrala asks a few short questions, one tap each — is the job finished, is it paid, did the guest come, what was spent — and you can say or type anything else. What is written down already is not asked, and every answer can be undone. Turn it on from Home, or in Settings → Close the day.",
     "It comes as a notification at 20:30, or at the hour you choose. With the widget app it can also ring on the whole screen.",

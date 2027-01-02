@@ -197,7 +197,7 @@ public class MainActivity extends Activity {
     busy = true;
     say(t("One moment…", "Момент…"), "");
     new Thread(() -> {
-      int how = CentralaWidget.refresh(getApplicationContext());
+      int how = CentralaWidget.refresh(getApplicationContext(), CentralaWidget.By.HAND);
       runOnUiThread(() -> {
         busy = false;
         if (isDestroyed()) return;
@@ -301,7 +301,7 @@ public class MainActivity extends Activity {
     busy = true;
     say(t("Refreshing…", "Се освежува…"), "");
     new Thread(() -> {
-      int how = CentralaWidget.refresh(getApplicationContext());
+      int how = CentralaWidget.refresh(getApplicationContext(), CentralaWidget.By.HAND);
       runOnUiThread(() -> { busy = false; if (isDestroyed()) return; if (how == Net.OK || how == Net.OFF) say(null, null); else trouble(how); });
     }).start();
   }
