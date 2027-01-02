@@ -13,7 +13,7 @@ await put("Среден", "Medium"); if (!ok(await home("Видео надзор
 const id = soft("shell", "dumpsys appwidget").match(/id=(\d+)[^]{0,400}?mk\.centrala\.widget/)?.[1] || "0";
 // what the phone does by itself every half hour
 const halfHour = () => soft("shell", `su 0 am broadcast -a android.appwidget.action.APPWIDGET_UPDATE -n ${PKG}/.CentralaWidget --eia appWidgetIds ${id}`);
-const off = async () => { sh("input keyevent KEYCODE_SLEEP"); await sleep(2000); }, on = async () => { sh("input keyevent KEYCODE_WAKEUP"); soft("shell", "wm dismiss-keyguard"); await sleep(1500); };
+const off = async () => { sh("input keyevent KEYCODE_SLEEP"); await sleep(2000); }, on = async () => { sh("input keyevent KEYCODE_WAKEUP"); soft("shell", "wm dismiss-keyguard"); await sleep(1500); await home(/^Освежен /); };       // it can wake up on its first page, and the widget is on another
 const line = () => screen().map((n) => n.desc).filter((d) => /^Освежен /.test(d)).join(" | ");
 const back = async (from, secs) => { const t = Date.now(); while (state.asked.length === from && Date.now() - t < secs * 1000) await sleep(500); return state.asked.length > from ? Math.round((Date.now() - t) / 1000) : null; };
 const jobs = () => soft("shell", `dumpsys jobscheduler ${PKG}`).split("\n").filter((l) => /JOB #|Unsatisfied|Satisfied|Ready|bucket/i.test(l)).slice(0, 14).join("\n");

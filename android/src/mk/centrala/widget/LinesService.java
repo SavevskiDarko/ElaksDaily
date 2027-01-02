@@ -36,8 +36,10 @@ public class LinesService extends RemoteViewsService {
     Lines(Context c, int w, int pad) { this.c = c; this.w = w; this.pad = pad; }
     @Override public void onCreate() { }
     @Override public void onDestroy() { }
-    @Override public void onDataSetChanged() { List<RemoteViews> l = new Render(c, false).lines(w, pad); synchronized (this) { lines = l; } }
-    @Override public synchronized int getCount() { return lines.size(); }
+    @Override public void onDataSetChanged() { }
+    // This is asked first, each time the home screen begins anew. What „changed“ says can come before the home screen has
+    // made its list, and is lost then: so the lines are always taken from here
+    @Override public synchronized int getCount() { lines = new Render(c, false).lines(w, pad); return lines.size(); }
     // it can still ask for one that has just gone
     @Override public synchronized RemoteViews getViewAt(int i) { return i < lines.size() ? lines.get(i) : getLoadingView(); }
     @Override public long getItemId(int i) { return i; }
