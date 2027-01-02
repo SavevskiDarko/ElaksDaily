@@ -1,6 +1,7 @@
 package mk.centrala.widget;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -11,14 +12,24 @@ import android.os.Bundle;
 import java.util.HashSet;
 import java.util.Set;
 
-/** A tap on the widget, or on the alarm's banner: opens that place in Centrala, and plans a refresh for when the person is back. */
+/**
+ * A tap on the widget, or on the alarm's banner: opens that place in Centrala, and plans a refresh for when the person is back.
+ * In the list that moves, all lines and their circles share one tap, and only that of a window can be it, so each says
+ * what it is for: "go", "add" or "row". This window is never seen.
+ */
 public class OpenActivity extends Activity {
   @Override protected void onCreate(Bundle b) {
     super.onCreate(b);
     Intent i = getIntent();
     if (RingReceiver.STOP.equals(i.getAction())) Ring.stop(this, i.getStringExtra("key"));      // that was the answer to the alarm
-    to(this, i.getStringExtra("go"));
+    if (i.hasExtra("row")) sendBroadcast(CentralaWidget.ticking(this, new Intent().putExtras(i)));
+    else if (i.hasExtra("add")) startActivity(new Intent(this, AddActivity.class).setData(Uri.parse("add:" + i.getStringExtra("add"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    else to(this, i.getStringExtra("go"));
     finish();
+  }
+  /** the tap that all lines of the list share; what it is for is put in by the line */
+  static PendingIntent line(Context c) {
+    return PendingIntent.getActivity(c, 0, new Intent(c, OpenActivity.class).setData(Uri.parse("line:")), PendingIntent.FLAG_UPDATE_CURRENT | Newer.mutable());
   }
   static void to(Context c, String go) {
     if (centrala(c, go)) RefreshJob.afterOpening(c);

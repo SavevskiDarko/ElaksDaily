@@ -33,12 +33,13 @@ console.log(jobs()); wakes(); let t = asked ? 0 : await back(n, 60); ok(t !== nu
 
 // ---- the battery is saved
 const saver = (x) => { soft("shell", x ? "dumpsys battery unplug" : "dumpsys battery reset"); soft("shell", `settings put global low_power ${x}`); soft("shell", `cmd power set-mode ${x}`); };
-saver(1); await sleep(3000); console.log("   battery saver: " + soft("shell", "settings get global low_power").trim()); asked = await passes("saving the battery, the screen on"); ok(asked && await wait(RIGHT, 10), "the battery is saved, and the half hour refreshes it all the same", line());
+saver(1); await sleep(3000); console.log("   battery saver: " + soft("shell", "settings get global low_power").trim()); await home("Освежи"); asked = await passes("saving the battery, the screen on"); ok(asked && await wait(RIGHT, 10), "the battery is saved, and the half hour refreshes it all the same", line());
 ok(!/нема сигнал/.test(line()), "the half hour: it does not say that there is no signal", line()); picture("3-saver");
 n = state.asked.length; await press(/^Освежи$/); t = await back(n, 15); await sleep(1500); ok(t !== null && find(RIGHT), `a tap on ↻ refreshes it all the same`, [t, line()]); picture("4-saver-tapped");
 await press("Означи како готова: Замени батерија"); ok(await until(() => state.done.length === 1, 15), "so does a task ticked: the server has it", state.done); await sleep(1500); ok(find("Врати: Замени батерија") && !/нема сигнал/.test(line()), "and the widget has its ✓", line()); picture("4-saver-ticked");
 await press("Врати: Замени батерија"); ok(await until(() => !state.done.length, 15), "and that taken back"); await sleep(1500);
-// saving the battery makes the phone dark as well; when that ends, the home screen can be back on its first page
+// Saving the battery makes the phone dark as well, and its end light again. On Android 15 the home screen can then leave
+// the page that is in sight empty, whoever its widgets are from, until somebody turns the page: home() does
 saver(0); await sleep(3000); ok(await home("Освежи"), "(the widget is in sight again)");
 
 // ---- an app that the phone has put aside

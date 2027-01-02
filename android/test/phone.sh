@@ -30,8 +30,7 @@ TEST=1 SERVER=http://10.0.2.2:8787/widget EAR=org.chromium.webapk.centrala_test 
 mkdir -p /tmp/t26 /tmp/newer && javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR" -d /tmp/newer $(find ../src -name Newer.java)
 javac -nowarn -encoding UTF-8 --release 11 -classpath "$JAR_26:/tmp/newer" -d /tmp/t26 $(find ../build/gen ../src -name '*.java' ! -name Newer.java)
 W=/tmp/webapk; rm -rf $W; mkdir -p $W/cls $W/dex
-"$TOOLS/aapt2" compile --dir centrala/res -o $W/res.zip
-"$TOOLS/aapt2" link -I "$JAR" --manifest centrala/AndroidManifest.xml --version-code 1 --version-name 1 -o $W/c.apk $W/res.zip
+"$TOOLS/aapt2" link -I "$JAR" --manifest centrala/AndroidManifest.xml --version-code 1 --version-name 1 -o $W/c.apk
 javac -nowarn --release 11 -classpath "$JAR" -d $W/cls centrala/*.java
 "$TOOLS/d8" --release --min-api 26 --lib "$JAR" --output $W/dex $(find $W/cls -name '*.class')
 (cd $W/dex && zip -q ../c.apk classes.dex)

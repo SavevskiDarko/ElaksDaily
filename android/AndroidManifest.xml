@@ -85,6 +85,8 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_big"/>
     </receiver>
+    <!-- the lines of a list that is longer than the widget, for the home screens up to Android 11 -->
+    <service android:name=".LinesService" android:exported="false" android:permission="android.permission.BIND_REMOTEVIEWS"/>
     <service android:name=".RefreshJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE"/>
     <!-- the whole-screen alarm. It works from the moment the phone is on, also before it is first unlocked -->
     <receiver android:name=".RingReceiver" android:exported="false" android:directBootAware="true">

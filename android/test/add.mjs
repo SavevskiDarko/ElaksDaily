@@ -1,6 +1,6 @@
 // The small window of the widget's + and its microphone, on a phone: a task is written and said, with a signal and
 // without, added and taken back. What the microphone hears comes from a stand-in (centrala/Hears.java).
-import { adb, app, begin, centrala, connect, find, finish, home, ok, picture, press, put, screen, sh, sleep, soft, tap, wait } from "./phone.mjs";
+import { adb, app, begin, centrala, connect, find, finish, home, ok, picture, press, put, reach, screen, sh, sleep, soft, tap, wait } from "./phone.mjs";
 import { KEY, start, state } from "./server.mjs";
 
 const ASK = "Што треба да се направи?", HEARS = "org.chromium.webapk.centrala_test";
@@ -36,10 +36,10 @@ ok(await until(() => !open(), 25), "the window goes by itself"); ok(await home()
 // with Enter, for today: it is in the widget. And taken back
 await add(); await wait(ASK); await write("Order two cameras at 6 work"); sh("input keyevent KEYCODE_ENTER");
 ok(await wait(/денес · 18:00 · Работа/, 10), "Enter adds it too"); await until(() => !open(), 25); await until(() => there("Order two cameras").length); ok(there("Order two cameras").length === 1, "once", state.added);
-ok(await home("Order two cameras"), "a task for today is in the widget"); ok(find("5"), "and counted"); picture("4-in-the-widget");
+await home("Освежи"); ok(await reach("Order two cameras"), "a task for today is in the widget"); ok(find("5"), "and counted"); picture("4-in-the-widget");
 await add(); await wait(ASK); await write("Buy bread at 5"); await button("Додади"); await button("Врати");
 ok(await wait("Вратена"), "taken back: the window is there again"); ok(find("Buy bread at 5") && await until(() => !there("Buy bread").length), "with what was written, and the server has it no more", state.added);
-await back(); ok(await home("Order two cameras") && !find("Buy bread"), "nor the widget");
+await back(); await home("Освежи"); ok(await reach("Order two cameras") && !await reach("Buy bread"), "nor the widget");
 
 // the phone's own windows for the day and the hour
 await add(); await wait(ASK); await write("Pay the bill"); await press("Друг ден"); const next = await wait(/^(Следниот месец|Следен месец|Next month)$/, 10); if (next) { tap(next); await sleep(1500); }
@@ -49,10 +49,10 @@ await press("Час"); await sleep(1500); picture("5-hour"); await yes(); ok(/^\
 // ---- with no signal
 state.signal = false; await add(); await wait(ASK); await write("Take the keys at 7"); await button("Додади");
 ok(await wait(/Нема сигнал\. Ќе се прати сама кога ќе има\./, 20), "no signal: it says that it waits"); picture("6-no-signal"); await until(() => !open(), 25);
-ok(await home("Take the keys"), "it is in the widget"); ok(find(/(^| · )Уште не е пратена$/), "which says that it is not sent yet"); picture("6-waits");
+await home("Освежи"); ok(await reach("Take the keys"), "it is in the widget"); ok(find(/(^| · )Уште не е пратена$/), "which says that it is not sent yet"); picture("6-waits");
 await press("Take the keys"); ok(await wait("Врати", 10) && open(), "a tap on it opens the window again, where it can be taken back"); await back();
 state.signal = true; for (let i = 0; i < 4 && !there("Take the keys").length; i++) { soft("shell", "cmd jobscheduler run -f mk.centrala.widget 1"); await until(() => there("Take the keys").length, 8); }
-ok(there("Take the keys").length === 1, "the signal is back: the phone sends it by itself, once", state.added); ok(await home("Take the keys") && await until(() => !find(/Уште не е пратена/), 10), "and the widget says so");
+ok(there("Take the keys").length === 1, "the signal is back: the phone sends it by itself, once", state.added); await home("Освежи"); ok(await reach("Take the keys") && await until(() => !find(/Уште не е пратена/), 10), "and the widget says so");
 
 // what was written is not lost when the phone is needed for something else
 await add(); await wait(ASK); await write("Half of it"); sh("input keyevent KEYCODE_HOME"); await sleep(1500); await add(); ok(await wait("Half of it"), "interrupted: what was written is still there"); await back();

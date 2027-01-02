@@ -33,12 +33,13 @@ public class CentralaWidget extends AppWidgetProvider {
     return PendingIntent.getBroadcast(c, 0, new Intent(c, CentralaWidget.class).setAction(AGAIN), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
   }
   /** the circle of a line, or its ✓: what it says is wanted, so that two quick taps are not one and its opposite */
+  static Intent ticking(JSONObject row, String day, int place) { return new Intent().putExtra("row", row.toString()).putExtra("day", day).putExtra("place", place).putExtra("done", !row.optBoolean("done")); }
   static PendingIntent tick(Context c, JSONObject row, String day, int place) {
-    boolean done = !row.optBoolean("done");
-    Intent i = new Intent(c, CentralaWidget.class).setAction(TICK).setData(Uri.parse("tick:" + Uri.encode(row.optString("go") + "/" + row.optString("tick")) + "#" + done))
-        .putExtra("row", row.toString()).putExtra("day", day).putExtra("place", place).putExtra("done", done).addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
-    return PendingIntent.getBroadcast(c, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    Intent i = ticking(row, day, place);
+    i.setData(Uri.parse("tick:" + Uri.encode(row.optString("go") + "/" + row.optString("tick")) + "#" + i.getBooleanExtra("done", true)));
+    return PendingIntent.getBroadcast(c, 0, ticking(c, i), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
   }
+  static Intent ticking(Context c, Intent i) { return i.setClass(c, CentralaWidget.class).setAction(TICK).addFlags(Intent.FLAG_RECEIVER_FOREGROUND); }
   private static int[] ids(Context c, Size s) { return AppWidgetManager.getInstance(c).getAppWidgetIds(new ComponentName(c, s.widget)); }
   /** how many there are on the home screen, of every size together */
   static int placed(Context c) { int n = 0; for (Size s : Size.values()) n += ids(c, s).length; return n; }
@@ -145,6 +146,7 @@ public class CentralaWidget extends AppWidgetProvider {
       RemoteViews v = r.size(w, h);
       // upright it is the narrow and high one of its two sizes; held sideways, the other
       m.updateAppWidget(id, lw > 0 && lh > 0 && (lw != w || lh != h) ? new RemoteViews(r.size(lw, lh), v) : v);
+      LinesService.changed(m, id);
     }
   }
 }

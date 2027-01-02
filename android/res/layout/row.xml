@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- one line of the list: its time, whose colour it has, what it is -->
+<!-- one line of the list: its time, whose colour it has, what it is. The first thing in it only keeps it high enough for a finger -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/row"
     android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="44dp" android:orientation="horizontal" android:gravity="center_vertical">
+  <ImageView android:layout_width="0dp" android:layout_height="44dp" android:importantForAccessibility="no"/>
   <TextView android:id="@+id/r_t" android:layout_width="39dp" android:layout_height="wrap_content" android:maxLines="1" android:textSize="13sp" android:textColor="@color/muted"/>
   <TextView android:id="@+id/r_late" android:layout_width="39dp" android:layout_height="wrap_content" android:visibility="gone" android:maxLines="1" android:textSize="13sp" android:textColor="@color/danger"/>
   <ImageView android:id="@+id/r_b" android:layout_width="4dp" android:layout_height="28dp" android:importantForAccessibility="no"/>
