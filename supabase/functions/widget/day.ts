@@ -26,7 +26,7 @@ export type Rows = {
 };
 // Settings → Widget and alarm, for this phone: which things ring, how many minutes before a job
 // (0: not at all), and the quiet hours this phone has for its notifications
-export type Alarm = { on?: boolean; tasks?: boolean; jobs?: number; guests?: boolean; close?: boolean; quiet?: { from: string; to: string } | null };
+export type Alarm = { on?: boolean; tasks?: boolean; jobs?: number; guests?: boolean; close?: boolean; quiet?: { from: string; to: string } | null; both?: boolean };   // both: push (rings.ts)
 // what only the alarm asks about a task or a job: is there a reminder, and whose is it; and how many questions wait this evening
 export type Asked = {
   close?: Evening | null;

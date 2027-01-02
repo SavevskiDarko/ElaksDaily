@@ -7,6 +7,7 @@
 // is one thing: add a task as that person, and take back one it has added.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { evening } from "../push/close.ts";
+import { toldOf } from "../push/rings.ts";
 import { areasOf, idOf, type New, readNew, rowOf } from "./add.ts";
 import { addDays, askFor, type Asked, type Rows, widgetAnswer } from "./day.ts";
 
@@ -36,6 +37,15 @@ async function alarmAsks(admin: any, rows: Rows, day: string): Promise<Asked> {
     ids.close ? evening(admin, rows.me, ids.close, day, String(ids.close.due_time).slice(0, 5)) : null,
   ]);
   return { tasks, jobs, close };
+}
+
+// What this phone rings for is kept with its key: push leaves out the notification for it there (push/rings.ts).
+// Written only when it has changed, and never over a setting that the app has just changed: the next time, then.
+async function keepTold(admin: any, hash: string, prefs: any, ring: Parameters<typeof toldOf>[0], now: string) {
+  const was = prefs?.told ?? [], told = toldOf(ring, now, was);
+  if (told.join() === was.join()) return;
+  const { error } = await admin.from("widget_keys").update({ prefs: { ...prefs, told } }).eq("key_hash", hash).eq("prefs", JSON.stringify(prefs));
+  if (error) console.error("told", error.message);                   // then the phone gets both, as before
 }
 
 // A task from the widget's small window, added or taken back; says what was in the way, if anything.
@@ -85,7 +95,9 @@ Deno.serve(async (req) => {
       return answer(/PGRST202|42883/.test(error.code || "") ? 503 : 500, { error: "not ready" });
     }
     if (!data) return answer(401, { off: true });
-    return answer(200, widgetAnswer(data, day, time, Number(v) >= RINGS_SINCE && data.prefs?.alarm?.on ? await alarmAsks(admin, data, day) : null));
+    const a = widgetAnswer(data, day, time, Number(v) >= RINGS_SINCE && data.prefs?.alarm?.on ? await alarmAsks(admin, data, day) : null);
+    await keepTold(admin, hash, data.prefs, a.alarm?.ring ?? [], `${day}T${time}`);
+    return answer(200, a);
   } catch (e) {
     console.error("widget", String(e));
     return answer(500, { error: "failed" });

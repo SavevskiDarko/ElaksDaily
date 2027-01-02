@@ -1,7 +1,8 @@
 // Elaks Ops — push sender
 // Runs on a schedule (every 5 min). Sends:
 //  1. task reminders (tasks with remind=true, due today at/past due_time), and
-//     in the evening "close the day" to whoever has it on (close.ts)
+//     in the evening "close the day" to whoever has it on (close.ts). What is
+//     due together comes in one message, and a phone that rings for it gets none (rings.ts)
 //  2. daily digest at the configured hour (today's tasks + low stock)
 //  3. low stock: one message as articles reach their minimum
 //  …and further down: jobs — told to whoever is given one (?job=, from the
@@ -17,6 +18,7 @@ import webpush from "npm:web-push@3.6.7";
 import { CLOSE, closeId, evening, eveningSaid, isClose } from "./close.ts";
 import { occursOn } from "./occurs.ts";
 import { quietNow } from "./quiet.ts";
+import { type Phone, ringsThere } from "./rings.ts";
 
 const db = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -96,18 +98,22 @@ export function kindOf(tag: string): string | null {
   return null;
 }
 
-async function sendToAll(title: Text, body: Text, tag: string, allow: ((r: any) => boolean) | null = null, taskId: string | null = null, jobId: string | null = null, go: string | null = null) {
+type Msg = { title: Text; body: Text; tag: string; taskId?: string | null; jobId?: string | null; go?: string | null };
+const sendToAll = (title: Text, body: Text, tag: string, allow: ((r: any) => boolean) | null = null, taskId: string | null = null, jobId: string | null = null, go: string | null = null) =>
+  sendEach((_s, r) => (!allow || (r && allow(r)) ? { title, body, tag, taskId, jobId, go } : null));
+// the same for every phone, or for each its own: make says what this one gets, and null is nothing
+async function sendEach(make: (s: any, r: any) => Msg | null) {
   const { data: subs } = await db.from("push_subscriptions").select("*");
   const { data: rr } = await db.from("user_roles").select("*");
   const rowOf = new Map((rr ?? []).map((r) => [r.user_id, r]));
   const out = { sent: 0, gone: 0, failed: 0, muted: 0 };
-  const kind = kindOf(tag), n = nowLocal(), at = `${pad(n.getHours())}:${pad(n.getMinutes())}`;
+  let about = "";
+  const n = nowLocal(), at = `${pad(n.getHours())}:${pad(n.getMinutes())}`;
   for (const s of subs ?? []) {
-    if (allow) {
-      const r = s.user_id ? rowOf.get(s.user_id) : null;
-      if (!r || !allow(r)) continue;
-    }
-    const prefs = s.prefs ?? {};
+    const msg = make(s, s.user_id ? rowOf.get(s.user_id) ?? null : null);
+    if (!msg) continue;
+    const { title, body, tag, taskId = null, jobId = null, go = null } = msg, kind = kindOf(tag), prefs = s.prefs ?? {};
+    about = tag;
     if (kind && Array.isArray(prefs.off) && prefs.off.includes(kind)) { out.muted++; continue; }
     const quiet = quietNow(prefs.quiet, at), lang = langOf(prefs);
     try {
@@ -124,7 +130,7 @@ async function sendToAll(title: Text, body: Text, tag: string, allow: ((r: any) 
       }
     }
   }
-  if (!out.sent && (out.gone || out.failed)) console.warn("push reached no phone", tag, JSON.stringify(out));
+  if (!out.sent && (out.gone || out.failed)) console.warn("push reached no phone", about, JSON.stringify(out));
   return out;
 }
 
@@ -248,6 +254,10 @@ Deno.serve(async (req) => {
     const a = (aptRows ?? []).find((x: any) => x.id === id);
     return !!a && (a.managed_by === r.user_id || (r.apt_ids ?? []).includes(a.id));
   };
+  // the phones with the whole-screen alarm (migration 0016; before it there are none)
+  const { data: phones } = await db.from("widget_keys").select("id, user_id, prefs, seen_at");
+  const rings = (s: any, id: string, at: string, due: string) => ringsThere((phones ?? []) as Phone[], s, id, today, at, due);
+  const due: { t: any; who: (r: any) => boolean; at: string; time: string; tail: [string, string] }[] = [];
   for (const t of tasks ?? []) {
     // on the days the Tasks tab lists it, by the same rules — see occurs.ts
     const isToday = occursOn(t, today);
@@ -266,7 +276,8 @@ Deno.serve(async (req) => {
         if (error) { console.error("close", error.message); continue; }      // asked again in five minutes
         if (me && t.id === closeId(me.user_id) && (me.role === "owner" || (me.task_contexts ?? []).includes("personal"))) {
           const e = await evening(db, me, t, today, hhmm);
-          await sendToAll(CLOSE, both((l) => eveningSaid(e, l === "mk").join(" · ")), "close", (r) => r.user_id === me.user_id, null, null, "close:" + today);
+          const body = both((l) => eveningSaid(e, l === "mk").join(" · "));
+          await sendEach((s, r) => (r?.user_id === me.user_id && !rings(s, "close", fireAt, t.due_time.slice(0, 5)) ? { title: CLOSE, body, tag: "close", go: "close:" + today } : null));
         }
         await db.from("tasks").update({ reminded_on: today }).eq("id", t.id);
         continue;
@@ -278,14 +289,25 @@ Deno.serve(async (req) => {
         : t.assigned_to
           ? (r: any) => ownerSees(r, t) || r.user_id === t.assigned_to
           : (r: any) => ownerSees(r, t) || ((r.task_contexts ?? []).includes(t.context) && flatOk(r, t));
-      const at = t.due_time.slice(0, 5);
-      const body: Text = lead
-        ? [`${t.title} — in ${lead >= 60 ? (lead / 60) + " h" : lead + " min"} (${at})`,
-          `${t.title} — за ${lead >= 60 ? (lead / 60) + " ч." : lead + " мин."} (${at})`]
-        : `${t.title} (${at})`;
-      await sendToAll(["Reminder", "Потсетник"], body, `task-${t.id}`, who, t.id);
-      await db.from("tasks").update({ reminded_on: today }).eq("id", t.id);
+      const time = t.due_time.slice(0, 5);
+      due.push({ t, who, at: fireAt, time, tail: lead
+        ? [` — in ${lead >= 60 ? (lead / 60) + " h" : lead + " min"} (${time})`, ` — за ${lead >= 60 ? (lead / 60) + " ч." : lead + " мин."} (${time})`]
+        : [` (${time})`, ` (${time})`] });
     }
+  }
+  // Everything due now in one message for each phone: alone with its Done and Snooze, more of them as a list that opens
+  // the tasks. Each phone's own list: only what that person may hear of, and without what rings there.
+  if (due.length) {
+    due.sort((a, b) => a.time.localeCompare(b.time) || String(a.t.title).localeCompare(String(b.t.title)));
+    await sendEach((s, r) => {
+      const l = r ? due.filter((d) => d.who(r) && !rings(s, d.t.id, d.at, d.time)) : [], one = l[0];
+      if (!one) return null;
+      const list = (i: 0 | 1) => l.map((d, n) => d.t.title + (l[n + 1]?.tail[i] === d.tail[i] ? "" : d.tail[i])).join(" · ");      // their hour once, after the last that has it
+      return l.length === 1
+        ? { title: ["Reminder", "Потсетник"], body: [one.t.title + one.tail[0], one.t.title + one.tail[1]], tag: `task-${one.t.id}`, taskId: one.t.id }
+        : { title: [`Reminder: ${l.length} tasks`, `Потсетник: ${l.length} задачи`], body: [list(0), list(1)], tag: `task-at-${one.time}`, go: "today" };
+    });
+    await db.from("tasks").update({ reminded_on: today }).in("id", due.map((d) => d.t.id));
   }
 
   // ---- 2. low stock: one message, as articles reach their minimum ----
