@@ -36,7 +36,8 @@ const saver = (x) => { soft("shell", x ? "dumpsys battery unplug" : "dumpsys bat
 saver(1); await sleep(3000); console.log("   battery saver: " + soft("shell", "settings get global low_power").trim()); asked = await passes("saving the battery, the screen on"); ok(asked && await wait(RIGHT, 10), "the battery is saved, and the half hour refreshes it all the same", line());
 ok(!/нема сигнал/.test(line()), "the half hour: it does not say that there is no signal", line()); picture("3-saver");
 n = state.asked.length; await press(/^Освежи$/); t = await back(n, 15); await sleep(1500); ok(t !== null && find(RIGHT), `a tap on ↻ refreshes it all the same`, [t, line()]); picture("4-saver-tapped");
-saver(0); await sleep(3000);
+// saving the battery makes the phone dark as well; when that ends, the home screen can be back on its first page
+saver(0); await sleep(3000); ok(await home("Освежи"), "(the widget is in sight again)");
 
 // ---- an app that the phone has put aside
 for (const b of ["rare", "restricted"]) { soft("shell", `am set-standby-bucket ${PKG} ${b}`); console.log(`   ${b}: ${soft("shell", `am get-standby-bucket ${PKG}`).trim()}`); n = state.asked.length; await press(/^Освежи$/); t = await back(n, 15); await sleep(1500); ok(t !== null && find(RIGHT), `put aside as ${b}: a tap on ↻ refreshes it`, [t, line()]); }
