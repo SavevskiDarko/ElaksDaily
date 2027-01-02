@@ -73,6 +73,20 @@ export async function home(want = "денес") {
   }
   return null;
 }
+/** the lists that move, as they are on the screen: where not all the lines have room. The first is the one that is highest */
+export const lists = (s = screen()) => s.filter((n) => /:id\/list$/.test(n.id));
+/** a finger moves the list up (to what is further down) or down */
+export async function slide(l, up) { const [x0, y0, x1, y1] = l.box, x = Math.round(x0 + (x1 - x0) * 0.4), a = Math.round(y0 + (y1 - y0) * 0.8), b = Math.round(y0 + (y1 - y0) * 0.25); sh(`input swipe ${x} ${up ? a : b} ${x} ${up ? b : a} 600`); await sleep(900); }
+/** the list moved until this is wholly in sight, and the line under a title too: first to its top, then down. Where all the lines have room there is nothing to move */
+export async function reach(want, at = 0) {
+  const whole = () => { const s = screen(), l = lists(s)[at], n = l && s.find((n) => (has(n.text, want) || n.desc && has(n.desc, want)) && n.box[0] >= l.box[0] && n.box[1] > l.box[1] && n.box[3] + (has(n.text, want) ? 0.8 * (n.box[3] - n.box[1]) : 0) < l.box[3]); return { l, n: l ? n : find(want, s) }; };
+  for (const up of [false, true]) for (let i = 0, was = ""; i < 12; i++) {
+    const { l, n } = whole(); if (n || !l) return n || null;
+    const now = JSON.stringify(screen().filter((x) => x.box[1] >= l.box[1] && x.box[3] <= l.box[3]).map((x) => [x.text, x.box])); if (now === was) break; was = now;
+    await slide(l, up);
+  }
+  return null;
+}
 // adds one from the app's page, and says yes where the phone asks
 export async function put(tile, name, pic) {
   sh("am start -n mk.centrala.widget/.MainActivity");

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the lines when there are more than have room: it moves with the finger. Its bar is beside the lines, at the widget's edge.
+     Only where it is needed: a home screen leaves every swipe up or down to a widget that has a list in it, also a hidden one -->
+<ListView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/list"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:paddingEnd="10dp" android:divider="@null" android:dividerHeight="0dp" android:listSelector="@android:color/transparent" android:overScrollMode="never"
+    android:requiresFadingEdge="vertical" android:fadingEdgeLength="22dp"
+    android:scrollbars="vertical" android:scrollbarStyle="outsideOverlay" android:fadeScrollbars="false" android:scrollbarSize="3dp" android:scrollbarThumbVertical="@drawable/thumb"/>

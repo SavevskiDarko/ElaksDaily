@@ -41,7 +41,7 @@ export type Ring = { id: string; at: string; on: string; a: string; s: string[];
 // `tick` is the day that is for when it repeats, and "once" when it does not
 export type Line = { t: string; k: string; a: string; s: string; go: string; late: boolean; tick?: string };
 
-const MAX_LINES = 20;                       // more than any widget can show
+const MAX_LINES = 40;                       // in the widget they are a list that moves; each costs the phone some memory
 const MAX_RINGS = 60;                       // today and tomorrow together
 const GUEST_BEFORE = 30;                    // minutes before a guest leaves
 const WD = {

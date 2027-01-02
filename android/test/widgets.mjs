@@ -1,6 +1,6 @@
 // The widget on a phone, step by step as a person does it. Each step says what it found; a picture of
 // the screen is kept after the important ones (android/build/pictures).
-import { adb, app, begin, centrala, connect, find, finish, has, home, ok, old, picture, press, put, restart, screen, sh, size, sleep, soft, tap, turn, until, wait } from "./phone.mjs";
+import { adb, app, begin, centrala, connect, find, finish, has, home, lists, ok, old, picture, press, put, reach, restart, screen, sh, size, sleep, slide, soft, tap, turn, until, wait } from "./phone.mjs";
 import { id, KEY, PAGE, start, state } from "./server.mjs";
 
 // everything inside one of the widgets, wherever on the home screen it is. Its name is what the phone calls it
@@ -109,6 +109,29 @@ state.signal = false; await press("Означи како готова: Заме�
 state.signal = true; ok(await ticked(true, 150), "a signal: it is sent by itself", state.done); ok(await wait(/^Освежен \d\d:\d\d$/, 15), "and the widget is right again");
 await press("Освежи"); ok(await until(() => !find("Замени батерија"), 15), "↻: what is done makes room"); state.done = []; await press("Освежи"); ok(await wait("Означи како готова: Замени батерија", 15), "(as it was before)");
 
+// ---- not all the lines have room: the list moves with the finger
+const LAST = "Стара понуда", top = () => find("Нова од тестот"), moved = () => { const l = lists()[0]; return l && screen().filter((n) => n.text && n.box[1] > l.box[1] && n.box[3] < l.box[3]).map((n) => n.text + n.box[1]).join("|"); };
+await home("Освежи"); s = screen(); if (ok(lists(s).length === 1 && find(/^вкупно 6$/, s), "six lines do not have room: they are in a list, and it says how many they are")) {
+  ok(top() && !find(LAST, s), "the late one is the last, out of sight"); picture("5-list");
+  { const l = lists(s)[0], t = s.filter((n) => n.text && n.box[1] >= l.box[1] && n.box[3] <= l.box[3]), cut = Math.max(...t.map((n) => n.box[3])); ok(l.box[3] - cut < 4, "and a line is cut in half, so it is seen that there are more", [l.box, cut]); }
+  await slide(lists()[0], true); ok(!top() && find("Освежи") && find("Нова задача"), "a finger moves it, and the rest of the widget stays"); ok(!find(/^opened /) && lists().length === 1, "nothing opens, and the home screen stays");
+  ok(await reach(LAST), "further down is the last one"); picture("5-list-end"); let at = moved(); await sleep(1500); ok(moved() === at, "it stays there");
+  await press("Означи како готова: " + LAST); ok(await wait("Врати: " + LAST, 8) && await until(() => state.done.length === 1, 15), "ticked there: the server has it", state.done); await sleep(3000); ok(find("Врати: " + LAST) && !top(), "and the list is where it was"); picture("5-list-ticked");
+  await press("Врати: " + LAST); ok(await wait("Означи како готова: " + LAST, 8) && await until(() => !state.done.length, 15), "the ✓ tapped there: taken back", state.done); await sleep(3000);
+  at = moved(); await press("Освежи"); await sleep(4000); ok(moved() === at, "↻: it is still where it was", [moved(), at]);
+  await press(LAST); ok(await wait("opened https://app.example/?task=" + id(3)), "a tap on a line opens it in Centrala"); ok(await home("Освежи") && await reach("Нова од тестот"), "and back to the top");
+  // left and right is the home screen's, also over the list: the same as beside the widget, where there is a page to turn to
+  const [W, H] = size(), side = async (y, on) => { sh(`input swipe ${Math.round(W * (on ? 0.88 : 0.15))} ${y} ${Math.round(W * (on ? 0.15 : 0.88))} ${y} 250`); await sleep(1500); const went = !find("Освежи"); await home("Освежи"); return went; };
+  s = screen(); const beside = [0.7, 0.62, 0.54, 0.45, 0.3].map((f) => Math.round(f * H)).find((y) => !s.some((n) => (n.text || n.desc) && n.box[1] < y && n.box[3] > y && n.box[3] - n.box[1] < H * 0.7)), l = lists(s)[0].box;
+  const on = !beside ? null : await side(beside, true) ? true : await side(beside, false) ? false : null;
+  if (on !== null) ok(await side(Math.round((l[1] + l[3]) / 2), on), `to the ${on ? "left" : "right"} over the list turns the page`); else console.log("- there is no other page to turn to");
+  // few lines: no list, and a swipe up over them opens the phone's apps. A short and quick one: the widget is high up
+  for (const n of [1, 2, 3, 50]) state.done.push({ done: id(n), on: today() });
+  await press("Освежи"); ok(await until(() => !lists().length, 15) && find("Видео надзор") && !find(/^вкупно/), "few lines: nothing to move"); picture("5-few");
+  const v = find("Стан 1"); sh(`input swipe ${Math.round(W / 2)} ${Math.round(v.y)} ${Math.round(W / 2)} ${Math.max(10, Math.round(v.y - H * 0.4))} 90`); await sleep(2000); const apps = !find("Освежи"); picture("5-few-swiped"); console.log(apps ? "✓ a swipe up over them opens the phone's apps" : "- a swipe up over them opened nothing");
+  state.done = []; await home("Освежи"); await press("Освежи"); ok(await until(() => lists().length === 1, 15) && top(), "and the list is there again");
+}
+
 // made bigger with the finger: hold it, then pull its lower edge down
 w = await home("Освежи"); s = screen();
 const low = Math.max(...s.filter((n) => has(n.desc, "Освежи")).map((n) => n.box[3]));
@@ -124,6 +147,12 @@ if (ok(a, "the small one is there")) { ok(see(a, "5") && see(a, "1 доцни") 
 const large = await put("Голем", "Big", "7-adding-big"), b = await widget("Big"); picture("7-big");
 if (ok(b, "the big one is there")) { ok(see(b, "Задачи") && see(b, "Работи") && see(b, "Гости"), "with a number for tasks, jobs and guests"); ok(see(b, "Видео надзор") && see(b, "Замени батерија") && see(b, "Нова од тестот"), "and the day"); ok(wide(b) > 0.8 && high(b) > 0.33, "it is big (" + about(b) + ")"); }
 if (!medium || !small || !large) console.log("- this phone did not say how many squares each has"); else ok(/^2.*2$/.test(small) && /^[45].*2$/.test(medium) && /^[45].*4$/.test(large), `the phone calls them ${small}, ${medium} and ${large}`);
+// with more lines than it has room for, its list moves as well
+for (let i = 1; i < 7; i++) state.more.push("Ред " + i);
+await home("Освежи"); await press("Освежи"); await sleep(3000);
+const b1 = await widget("Big"), list = b1 && lists(b1.in)[0];
+if (ok(list && see(b1, "вкупно 12"), "twelve lines: the big one has a list too")) { picture("7-big-list"); ok(await reach(LAST, lists().findIndex((n) => String(n.box) === String(list.box))), "a finger moves it to the last one"); picture("7-big-list-end"); }
+state.more.splice(1); await home("Освежи"); await press("Освежи"); await sleep(3000);
 // one tap on ↻ is for all of them
 state.more.push("Уште една"); await home("Освежи"); await press("Освежи"); await sleep(3000);
 const b2 = await widget("Big"); ok(b2?.in.some((n) => n.text === "Уште една"), "↻ on one refreshes the big one");

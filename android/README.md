@@ -10,8 +10,9 @@ it out of the files here.
 | `src/…/CentralaWidget.java` | the widget as Android sees it: added, stretched, refreshed. In the phone's list it is the medium one |
 | `src/…/SmallWidget.java`, `BigWidget.java`, `Size.java` | the other two in the phone's list, and how big each is when it is put down |
 | `src/…/Render.java` | draws the day in the size the widget has |
+| `src/…/LinesService.java` | gives the lines to the list that moves |
 | `src/…/MainActivity.java` | the app's one page: connect, add one of the three, refresh, disconnect; try the alarm, and allow what it needs |
-| `src/…/OpenActivity.java` | a tap: opens that place in Centrala |
+| `src/…/OpenActivity.java` | a tap: opens that place in Centrala. A tap in the list that moves comes here first |
 | `src/…/AddActivity.java` | the + and the microphone: a small window over the home screen for a new task. `Chips.java` and `Wave.java` are drawn in it |
 | `src/…/Ear.java` | listens, with the phone's own speech service |
 | `src/…/Words.java` | “tomorrow at ten”: the day, the hour and the area in what was written or said, as `parseSpoken` in `index.html` understands them |
@@ -27,6 +28,12 @@ it out of the files here.
 
 **What it shows is decided on the server**: `supabase/functions/widget` puts the day together, for the person
 whose key the phone has (`widget_keys`, migration 0016). A word or a rule changed there needs no new app.
+
+**The list.** When not all the lines have room, they are in a list that moves with the finger, and under it stands
+how many there are. The last one in sight is always cut in half, so that it is seen that there are more. Android 12
+and newer get the lines together with the widget; older ones ask `LinesService` for them. With few lines there is
+no list at all: a home screen leaves every swipe up or down to a widget with a list in it, and then the phone's apps
+do not open there. The server sends 40 lines at most (`MAX_LINES` in `day.ts`), because a widget may weigh only so much.
 
 **When it refreshes.** Every half hour while the phone is in use, after a tap that opened Centrala, and with ↻.
 While the phone sleeps or saves its battery, Android keeps an app offline even when it asks by Android's own half

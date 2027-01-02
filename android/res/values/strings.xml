@@ -27,6 +27,5 @@
   <string name="p_s4">Job · Elaks</string>
   <string name="p_a5">Call the supplier</string>
   <string name="p_s5">Task · Work</string>
-  <string name="p_more">+ 3 more</string>
-  <string name="p_more_big">+ 1 more</string>
+  <string name="p_all">6 in all</string>
 </resources>

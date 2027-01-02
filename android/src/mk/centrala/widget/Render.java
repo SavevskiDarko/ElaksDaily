@@ -16,11 +16,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
-/** The day, drawn in the size the person gave the widget. Nothing in it has to be scrolled: what does not fit is counted. */
+/** The day, drawn in the size the person gave the widget. When there is no room for all its lines, they are a list that moves with the finger. */
 final class Render {
   private static final String[] WD_EN = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" }, WD_MK = { "Пон", "Вто", "Сре", "Чет", "Пет", "Саб", "Нед" };
   private static final String[] MO_EN = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
@@ -70,6 +73,7 @@ final class Render {
   private PendingIntent settings() { return screen(new Intent(c, MainActivity.class)); }
   private PendingIntent background() { return !on() ? settings() : day == null ? CentralaWidget.again(c) : open("?go=today"); }
 
+  private static void show(RemoteViews v, int id, boolean is) { v.setViewVisibility(id, is ? View.VISIBLE : View.GONE); }
   private static void put(RemoteViews v, int id, CharSequence s, float dp) {
     v.setTextViewText(id, s);
     v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, dp);
@@ -86,7 +90,11 @@ final class Render {
 
   RemoteViews size(int w, int h) {
     boolean strip = h < 140, small = !strip && w < 270, large = !strip && !small && h >= 260;
-    RemoteViews v = new RemoteViews(c.getPackageName(), strip ? R.layout.w_strip : small ? R.layout.w_small : large ? R.layout.w_large : R.layout.w_medium);
+    int room = h - 14 - 4 - 34 - (large ? 42 + 10 + 6 + (day == null ? 0 : 58) : 0);      // for the lines
+    JSONArray list = day == null || strip || small ? null : day.optJSONArray("list");
+    boolean moves = list != null && list.length() > fit(room);
+    RemoteViews v = new RemoteViews(c.getPackageName(), strip ? R.layout.w_strip : small ? R.layout.w_small
+        : large ? moves ? R.layout.w_large_list : R.layout.w_large : moves ? R.layout.w_medium_list : R.layout.w_medium);
     v.setOnClickPendingIntent(android.R.id.background, background());
     v.setOnClickPendingIntent(R.id.mic, add("voice"));
     v.setOnClickPendingIntent(R.id.add, add("task"));
@@ -95,7 +103,7 @@ final class Render {
     v.setViewVisibility(R.id.mic, adds() && !(small && w < 122) ? View.VISIBLE : View.GONE);      // very narrow: room for one button
     v.setViewVisibility(R.id.add, adds() ? View.VISIBLE : View.GONE);
     if (large) head(v, w); else numbers(v, w, h, small, strip);
-    if (!strip && !small) rows(v, w - 28 - (large ? 0 : 94 + 12), h - 14 - 4 - 34 - (large ? 42 + 10 + 6 + (day == null ? 0 : 58) : 0));
+    if (!strip && !small) rows(v, w - 28 - (large ? 0 : 94 + 12), room, moves);
     return v;
   }
 
@@ -157,28 +165,35 @@ final class Render {
     v.setOnClickPendingIntent(R.id.numbers, background());
   }
 
-  // ---- as many lines as there is room for, and how many more there are
-  private void rows(RemoteViews v, int w, int room) {
-    v.removeAllViews(R.id.rows);
+  // ---- the lines. When not all of them have room, they are in a list that moves, and how many they are stands under it
+  private void rows(RemoteViews v, int w, int room, boolean moves) {
     JSONArray list = day != null ? day.optJSONArray("list") : on() ? Waiting.rows(c, now.toLocalDate().toString()) : null;
     int have = list == null ? 0 : list.length();
-    int fit = Math.max(1, (int) (room / Math.max(44, tall(14 * big, false) + tall(12 * big, false)))), n = Math.min(fit, have);
-    for (int i = 0; i < n; i++) v.addView(R.id.rows, row(list.optJSONObject(i), i, have >= fit, w, w < 175));
-    if (n == 0 || day == null && n < fit) v.addView(R.id.rows, note(room - n * 44 < 110));
-    // under them: how many more, and when this was so - in red when it is old, or when the last try failed
-    int more = day == null ? 0 : day.optInt("total", have);      // of what is still to be done
-    for (int i = 0; day != null && i < n; i++) if (!list.optJSONObject(i).optBoolean("done")) more--;
-    String m = more > 0 ? "+ " + more + " " + answer.optString("more") : "", brief = more > 0 ? "+ " + more : "";
+    if (moves) {
+      float least = least();
+      // as high as it takes for the last one in sight to be cut in half: so it is seen that there are more
+      float high = Math.max(least, room / (Math.max(1, (int) (room / least - 0.5f)) + 0.5f));
+      LinesService.fill(c, v, this, w, Math.round((high - least) / 2 * c.getResources().getDisplayMetrics().density));
+    } else {
+      int fit = fit(room), n = Math.min(fit, have);
+      v.removeAllViews(R.id.rows);
+      for (int i = 0; i < n; i++) v.addView(R.id.rows, row(list.optJSONObject(i), i, w, have >= fit, -1));
+      if (n == 0 || day == null && n < fit) v.addView(R.id.rows, note(room - n * 44 < 110));
+    }
+    // under them: how many there are in the list, and when this was so - in red when it is old, or when the last try failed
+    int all = day == null ? 0 : day.optInt("total", have);      // of what is still to be done
+    String m = moves ? t(all + " in all", "вкупно " + all) : "", brief = moves ? String.valueOf(all) : "";
     boolean known = answer != null, bad = known && !busy && how != Net.OK, old = bad || known && !busy && at.isBefore(now.minusHours(2));
     String time = !known ? "" : busy ? "…" : at.toLocalDate().equals(now.toLocalDate()) ? clock(at) : day(c, at.toLocalDate()).split(" ")[0] + " " + clock(at);
     String word = !bad ? time : how == Net.NO_SIGNAL ? t("no signal", "нема сигнал") : t("not refreshed", "не е освежен"), why = bad ? word + " · " + time : time;
     String said = time.isEmpty() || busy ? "" : t("Refreshed ", "Освежен ") + time + (bad ? ", " + word : "");
     for (String[] x : new String[][] { { m, why }, { brief, why }, { m, word }, { brief, word }, { m, time }, { brief, time } }) {
       m = x[0]; time = x[1];
-      if (wide(m, 13 * bit, false) + 12 + wide(time, 12 * bit, false) + 28 <= w) break;
+      if ((moves ? 18 : 0) + wide(m, 13 * bit, false) + 12 + wide(time, 12 * bit, false) + 28 <= w) break;
     }
     put(v, R.id.more, m, 13 * bit);
-    if (more > 0) v.setOnClickPendingIntent(R.id.more, open("?go=today"));
+    v.setViewVisibility(R.id.more_i, moves ? View.VISIBLE : View.GONE);
+    if (moves) v.setOnClickPendingIntent(R.id.more, open("?go=today"));
     put(v, R.id.at, time, 12 * bit);
     put(v, R.id.at_old, time, 12 * bit);
     v.setContentDescription(R.id.at, said);
@@ -189,9 +204,30 @@ final class Render {
     v.setOnClickPendingIntent(R.id.again, CentralaWidget.again(c));
     v.setContentDescription(R.id.again_i, t("Refresh", "Освежи"));
   }
-  // tight: no column for the time, it stands before the second line, so the title has the whole width
-  private RemoteViews row(JSONObject r, int place, boolean fill, int w, boolean tight) {
+  // the height of a line: for a finger, and for its two texts
+  private int fit(int room) { return Math.max(1, (int) (room / least())); }
+  private float least() { return Math.max(44, tall(14 * big, false) + tall(12 * big, false)); }
+
+  /** the lines for the list that moves; pad: pixels over and under each */
+  List<RemoteViews> lines(int w, int pad) {
+    JSONArray list = day == null ? new JSONArray() : day.optJSONArray("list");
+    List<RemoteViews> l = new ArrayList<>();
+    int open = 0;
+    for (int i = 0; i < list.length(); i++) {
+      JSONObject r = list.optJSONObject(i);
+      if (!r.optBoolean("done")) open++;
+      l.add(row(r, i, w, false, pad));
+    }
+    int more = day == null ? 0 : day.optInt("total") - open;      // the server sends so many, and no more
+    try { if (more > 0) l.add(row(new JSONObject().put("a", "+ " + more + " " + answer.optString("more")).put("k", "none").put("go", "?go=today"), list.length(), w, false, pad)); } catch (JSONException e) { /* only words go in */ }
+    return l;
+  }
+  // fill: it shares the height with the others. pad: it is one of the list that moves, or -1. There a line is drawn over
+  // another that has gone out of sight, so each has to say everything about itself, also what it has not
+  private RemoteViews row(JSONObject r, int place, int w, boolean fill, int pad) {
     RemoteViews x = new RemoteViews(c.getPackageName(), fill ? R.layout.row_fill : R.layout.row);
+    boolean moves = pad >= 0, tight = w < 175;      // tight: no column for the time, it stands before the second line, so the title has the whole width
+    if (moves) x.setViewPadding(R.id.row, 0, pad, 0, pad);
     boolean late = r.optBoolean("late"), ticks = r.has("tick") && !r.has("n"), done = r.optBoolean("done");
     String time = r.optString("t"), s = r.optString("s"), a = r.optString("a");
     CharSequence sub = s;
@@ -200,17 +236,20 @@ final class Render {
       if (late) b.setSpan(new ForegroundColorSpan(c.getColor(R.color.danger)), 0, time.length(), 0);
       sub = b;
     }
-    if (tight || late) x.setViewVisibility(R.id.r_t, View.GONE);
-    if (!tight && late) x.setViewVisibility(R.id.r_late, View.VISIBLE);
+    show(x, R.id.r_t, !tight && !late);
+    show(x, R.id.r_late, !tight && late);
     put(x, late ? R.id.r_late : R.id.r_t, time, 13 * Math.min(bit, 1.08f));
     put(x, R.id.r_a, a, 14 * big);
     put(x, R.id.r_s, sub, 12 * big);
-    if (sub.length() == 0) x.setViewVisibility(R.id.r_s, View.GONE);
+    show(x, R.id.r_a, !done);
+    show(x, R.id.r_s, !done && sub.length() > 0);
+    show(x, R.id.r_a_done, done);
+    show(x, R.id.r_s_done, done);
+    show(x, R.id.r_ok, ticks);
     if (ticks) {
-      x.setViewVisibility(R.id.r_ok, View.VISIBLE);
       x.setImageViewResource(R.id.r_ok, done ? R.drawable.ic_ticked : R.drawable.ic_tick);
       x.setContentDescription(R.id.r_ok, (done ? t("Undo: ", "Врати: ") : t("Mark as done: ", "Означи како готова: ")) + a);
-      x.setOnClickPendingIntent(R.id.r_ok, CentralaWidget.tick(c, r, day.optString("date"), place));
+      if (moves) x.setOnClickFillInIntent(R.id.r_ok, CentralaWidget.ticking(r, day.optString("date"), place)); else x.setOnClickPendingIntent(R.id.r_ok, CentralaWidget.tick(c, r, day.optString("date"), place));
     }
     if (done) {
       SpannableString line = new SpannableString(a);
@@ -221,11 +260,12 @@ final class Render {
         if (wide(how = y, 12 * big, false) <= w - (tight ? 0 : 39) - 13 - 40) break;
       put(x, R.id.r_a_done, line, 14 * big);
       put(x, R.id.r_s_done, how, 12 * big);
-      for (int[] v : new int[][] { { R.id.r_a, R.id.r_a_done }, { R.id.r_s, R.id.r_s_done } }) { x.setViewVisibility(v[0], View.GONE); x.setViewVisibility(v[1], View.VISIBLE); }
     }
     String k = r.optString("k");
+    x.setViewVisibility(R.id.r_b, k.equals("none") ? View.INVISIBLE : View.VISIBLE);
     x.setImageViewResource(R.id.r_b, k.equals("elaks") ? R.drawable.bar_elaks : k.equals("apts") ? R.drawable.bar_apts : k.equals("personal") ? R.drawable.bar_personal : R.drawable.bar_work);
-    x.setOnClickPendingIntent(R.id.row, r.has("n") ? add(r.optString("n")) : open(r.optString("go")));
+    if (moves) x.setOnClickFillInIntent(R.id.row, r.has("n") ? new Intent().putExtra("add", r.optString("n")) : new Intent().putExtra("go", r.optString("go")));
+    else x.setOnClickPendingIntent(R.id.row, r.has("n") ? add(r.optString("n")) : open(r.optString("go")));
     return x;
   }
   private RemoteViews note(boolean low) {
