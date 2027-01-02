@@ -125,10 +125,10 @@ await home("Освежи"); s = screen(); if (ok(lists(s).length === 1 && find(/
   s = screen(); const beside = [0.7, 0.62, 0.54, 0.45, 0.3].map((f) => Math.round(f * H)).find((y) => !s.some((n) => (n.text || n.desc) && n.box[1] < y && n.box[3] > y && n.box[3] - n.box[1] < H * 0.7)), l = lists(s)[0].box;
   const on = !beside ? null : await side(beside, true) ? true : await side(beside, false) ? false : null;
   if (on !== null) ok(await side(Math.round((l[1] + l[3]) / 2), on), `to the ${on ? "left" : "right"} over the list turns the page`); else console.log("- there is no other page to turn to");
-  // few lines: no list, and a swipe up over them opens the phone's apps
+  // few lines: no list, and a swipe up over them opens the phone's apps. A short and quick one: the widget is high up
   for (const n of [1, 2, 3, 50]) state.done.push({ done: id(n), on: today() });
   await press("Освежи"); ok(await until(() => !lists().length, 15) && find("Видео надзор") && !find(/^вкупно/), "few lines: nothing to move"); picture("5-few");
-  const v = find("Стан 1"); sh(`input swipe ${Math.round(W / 2)} ${Math.round(v.y)} ${Math.round(W / 2)} ${Math.max(10, Math.round(v.y - H * 0.4))} 90`);      // the widget is high up: a short and quick one await sleep(2000); const apps = !find("Освежи"); picture("5-few-swiped"); console.log(apps ? "✓ a swipe up over them opens the phone's apps" : "- a swipe up over them opened nothing");
+  const v = find("Стан 1"); sh(`input swipe ${Math.round(W / 2)} ${Math.round(v.y)} ${Math.round(W / 2)} ${Math.max(10, Math.round(v.y - H * 0.4))} 90`); await sleep(2000); const apps = !find("Освежи"); picture("5-few-swiped"); console.log(apps ? "✓ a swipe up over them opens the phone's apps" : "- a swipe up over them opened nothing");
   state.done = []; await home("Освежи"); await press("Освежи"); ok(await until(() => lists().length === 1, 15) && top(), "and the list is there again");
 }
 
