@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
     waiting = "";
     Store.connected(this, key, r.body);
     Waiting.only(this, who(parse(r.body)));
+    Ticks.only(this, who(parse(r.body)));
     Ring.take(this, Store.answer(this));
     CentralaWidget.draw(this, false);
     say(null, null);
@@ -126,8 +127,9 @@ public class MainActivity extends Activity {
 
   private String unsent() {
     int n = Waiting.count(this);
-    return n == 0 ? "" : " " + (n == 1 ? t("One task added here is not sent yet and will be lost.", "Една задача додадена тука уште не е пратена и ќе се изгуби.")
-        : t(n + " tasks added here are not sent yet and will be lost.", n + " задачи додадени тука уште не се пратени и ќе се изгубат."));
+    return (n == 0 ? "" : " " + (n == 1 ? t("One task added here is not sent yet and will be lost.", "Една задача додадена тука уште не е пратена и ќе се изгуби.")
+        : t(n + " tasks added here are not sent yet and will be lost.", n + " задачи додадени тука уште не се пратени и ќе се изгубат.")))
+        + (Ticks.any(this) ? " " + t("What was ticked here is not sent yet and will be lost.", "Штиклираното тука уште не е пратено и ќе се изгуби.") : "");
   }
 
   private void say(String state, String sub) { this.state = state; this.sub = sub; show(); }
@@ -312,6 +314,7 @@ public class MainActivity extends Activity {
         .setPositiveButton(t("Disconnect", "Прекини врска"), (d, n) -> {
           String key = Store.key(this);
           Store.forget(this);
+          Ticks.forget(this);
           Ring.take(this, null);
           CentralaWidget.draw(this, false);
           Net.leave(key);

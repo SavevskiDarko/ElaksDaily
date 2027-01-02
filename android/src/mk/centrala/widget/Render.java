@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.text.SpannableString;
 import android.text.style.ForegroundColorSpan;
+import android.text.style.StrikethroughSpan;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -46,7 +47,7 @@ final class Render {
       // tomorrow is in the answer too: after midnight the page turns by itself
       if (d != null && now.toLocalDate().toString().equals(d.optString("date"))) day = d;
     }
-    if (day != null) Waiting.show(c, day);       // what was added here and is not sent yet
+    if (day != null) { Waiting.show(c, day); Ticks.show(c, day); }       // what was added here and is not sent yet, and what was ticked
     float f = Math.max(1f, c.getResources().getConfiguration().fontScale);
     big = Math.min(f, 1.3f);
     bit = Math.min(f, 1.12f);
@@ -162,10 +163,11 @@ final class Render {
     JSONArray list = day != null ? day.optJSONArray("list") : on() ? Waiting.rows(c, now.toLocalDate().toString()) : null;
     int have = list == null ? 0 : list.length();
     int fit = Math.max(1, (int) (room / Math.max(44, tall(14 * big, false) + tall(12 * big, false)))), n = Math.min(fit, have);
-    for (int i = 0; i < n; i++) v.addView(R.id.rows, row(list.optJSONObject(i), have >= fit, w < 175));
+    for (int i = 0; i < n; i++) v.addView(R.id.rows, row(list.optJSONObject(i), i, have >= fit, w, w < 175));
     if (n == 0 || day == null && n < fit) v.addView(R.id.rows, note(room - n * 44 < 110));
     // under them: how many more, and when this was so - in red when it is old, or when the last try failed
-    int more = day == null ? 0 : day.optInt("total", have) - n;
+    int more = day == null ? 0 : day.optInt("total", have);      // of what is still to be done
+    for (int i = 0; day != null && i < n; i++) if (!list.optJSONObject(i).optBoolean("done")) more--;
     String m = more > 0 ? "+ " + more + " " + answer.optString("more") : "", brief = more > 0 ? "+ " + more : "";
     boolean known = answer != null, bad = known && !busy && how != Net.OK, old = bad || known && !busy && at.isBefore(now.minusHours(2));
     String time = !known ? "" : busy ? "…" : at.toLocalDate().equals(now.toLocalDate()) ? clock(at) : day(c, at.toLocalDate()).split(" ")[0] + " " + clock(at);
@@ -188,10 +190,10 @@ final class Render {
     v.setContentDescription(R.id.again_i, t("Refresh", "Освежи"));
   }
   // tight: no column for the time, it stands before the second line, so the title has the whole width
-  private RemoteViews row(JSONObject r, boolean fill, boolean tight) {
+  private RemoteViews row(JSONObject r, int place, boolean fill, int w, boolean tight) {
     RemoteViews x = new RemoteViews(c.getPackageName(), fill ? R.layout.row_fill : R.layout.row);
-    boolean late = r.optBoolean("late");
-    String time = r.optString("t"), s = r.optString("s");
+    boolean late = r.optBoolean("late"), ticks = r.has("tick") && !r.has("n"), done = r.optBoolean("done");
+    String time = r.optString("t"), s = r.optString("s"), a = r.optString("a");
     CharSequence sub = s;
     if (tight && !time.isEmpty()) {
       SpannableString b = new SpannableString(s.isEmpty() ? time : time + " · " + s);
@@ -201,9 +203,26 @@ final class Render {
     if (tight || late) x.setViewVisibility(R.id.r_t, View.GONE);
     if (!tight && late) x.setViewVisibility(R.id.r_late, View.VISIBLE);
     put(x, late ? R.id.r_late : R.id.r_t, time, 13 * Math.min(bit, 1.08f));
-    put(x, R.id.r_a, r.optString("a"), 14 * big);
+    put(x, R.id.r_a, a, 14 * big);
     put(x, R.id.r_s, sub, 12 * big);
     if (sub.length() == 0) x.setViewVisibility(R.id.r_s, View.GONE);
+    if (ticks) {
+      x.setViewVisibility(R.id.r_ok, View.VISIBLE);
+      x.setImageViewResource(R.id.r_ok, done ? R.drawable.ic_ticked : R.drawable.ic_tick);
+      x.setContentDescription(R.id.r_ok, (done ? t("Undo: ", "Врати: ") : t("Mark as done: ", "Означи како готова: ")) + a);
+      x.setOnClickPendingIntent(R.id.r_ok, CentralaWidget.tick(c, r, day.optString("date"), place));
+    }
+    if (done) {
+      SpannableString line = new SpannableString(a);
+      line.setSpan(new StrikethroughSpan(), 0, a.length(), 0);
+      String how = "";
+      // as much of it as there is room for
+      for (String y : new String[] { r.optBoolean("waits") && this.how == Net.NO_SIGNAL ? t("Done · not sent yet", "Готово · не е пратено") : t("Done · tap ✓ to undo", "Готово · допри ✓ за враќање"), t("✓ to undo", "✓ за враќање"), t("Done", "Готово") })
+        if (wide(how = y, 12 * big, false) <= w - (tight ? 0 : 39) - 13 - 40) break;
+      put(x, R.id.r_a_done, line, 14 * big);
+      put(x, R.id.r_s_done, how, 12 * big);
+      for (int[] v : new int[][] { { R.id.r_a, R.id.r_a_done }, { R.id.r_s, R.id.r_s_done } }) { x.setViewVisibility(v[0], View.GONE); x.setViewVisibility(v[1], View.VISIBLE); }
+    }
     String k = r.optString("k");
     x.setImageViewResource(R.id.r_b, k.equals("elaks") ? R.drawable.bar_elaks : k.equals("apts") ? R.drawable.bar_apts : k.equals("personal") ? R.drawable.bar_personal : R.drawable.bar_work);
     x.setOnClickPendingIntent(R.id.row, r.has("n") ? add(r.optString("n")) : open(r.optString("go")));

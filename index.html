@@ -1924,7 +1924,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270102-092254";
+const BUILD = "20270102-113405";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2826,6 +2826,11 @@ async function noteGo(at) {
 
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
+  { build: "20270102-113000", en: [
+    "Done on the widget: each task has a circle. Tap it and the task is finished, and Centrala stays closed. Tapped by mistake? Tap the ✓ again. With no signal it waits and is sent by itself. Done on the whole-screen alarm works the same way. Settings → Widget and alarm → Update.",
+  ], mk: [
+    "Готово на виџетот: секоја задача има круг. Допри го и задачата е завршена, а Централа останува затворена. Допрено по грешка? Допри го ✓ пак. Без сигнал чека и се праќа само. Готово на алармот на цел екран работи исто така. Поставки → Виџет и аларм → Ажурирај.",
+  ] },
   { build: "20270102-092200", en: [
     "One reminder at a time. Tasks at the same hour come in one notification, and what the whole-screen alarm rings no longer comes as a notification too on that phone. To get both again: Settings → Widget and alarm → Only once.",
   ], mk: [
@@ -12286,8 +12291,8 @@ function drawWidget() {
   const get = (label, cls = "") => `<a class="btn sm ${cls}" href="./centrala-widget.apk" download="centrala-widget.apk">${label}</a>`;
   const step = (n, title, sub, act = "") => `<div class="card row" style="justify-content:space-between;gap:12px"><div style="min-width:0"><b>${n}. ${title}</b>
     <div class="muted" style="font-size:13px">${sub}</div></div>${act}</div>`;
-  let h = `<p>${T("Today's tasks, jobs and guests on your phone's home screen: tap a line and it opens here, and + or the microphone adds a task without opening Centrala. And an alarm on the whole screen, so nothing is missed.",
-    "Денешните задачи, работи и гости на почетниот екран на телефонот: допри ред и се отвора тука, а + и микрофонот додаваат задача без да се отвора Централа. И аларм на цел екран, за ништо да не се пропушти.")}</p>`;
+  let h = `<p>${T("Today's tasks, jobs and guests on your phone's home screen. Tap a line and it opens here. The circle on a task marks it done, and + or the microphone adds a new one, without opening Centrala. And an alarm on the whole screen, so nothing is missed.",
+    "Денешните задачи, работи и гости на почетниот екран на телефонот. Допри ред и се отвора тука. Кругот на задачата ја означува како готова, а + и микрофонот додаваат нова, без да се отвора Централа. И аларм на цел екран, за ништо да не се пропушти.")}</p>`;
   if (err === "table") h += `<div class="card"><b>${T("The widget needs a database update first", "За виџетот прво е потребно ажурирање на базата")}</b>
     <p class="muted" style="margin-top:4px;overflow-wrap:anywhere">${state.perm.owner
       ? T("Run supabase/migrations/0016_widget.sql in Supabase → SQL Editor, then open this page again.", "Пушти го supabase/migrations/0016_widget.sql во Supabase → SQL Editor, па отвори ја страницава пак.")
@@ -12309,7 +12314,8 @@ function drawWidget() {
           <span style="flex:1;min-width:0"><b>${T("Show client names", "Покажувај имиња на клиенти")}</b><span class="muted" style="display:block;font-size:12.5px">${
             T("Off: no names and addresses of clients and guests. A name you typed into a title yourself can stay.", "Исклучено: без имиња и адреси на клиенти и гости. Име рачно напишано во наслов може да остане.")}</span></span></div>
         ${old(r) && !(rings && r.version < WK_RINGS) ? `<div class="row" style="justify-content:space-between;gap:12px;margin-top:12px"><span style="min-width:0">${T("A newer widget app is ready.", "Има понова апликација за виџетот.")}${
-          r.version < 4 && app.version >= 4 ? " " + T("With it, + and the microphone add a task without opening Centrala.", "Со неа, + и микрофонот додаваат задача без да се отвора Централа.") : ""}</span>${mine ? get(T("Update", "Ажурирај")) : ""}</div>` : ""}</div>`
+          r.version < 4 && app.version >= 4 ? " " + T("With it, + and the microphone add a task without opening Centrala.", "Со неа, + и микрофонот додаваат задача без да се отвора Централа.") : ""}${
+          r.version < 6 && app.version >= 6 ? " " + T("With it, a tap on a task's circle marks it done.", "Со неа, еден допир на кругот ја означува задачата како готова.") : ""}</span>${mine ? get(T("Update", "Ажурирај")) : ""}</div>` : ""}</div>`
         + (!rings ? "" : r.version >= WK_RINGS ? alarmCard(r) : `<div class="card row" style="justify-content:space-between;gap:12px"><div style="min-width:0"><b>${T("Whole-screen alarm", "Аларм на цел екран")}</b>
           <div class="muted" style="font-size:13px">${T("It comes with the newer widget app. Update it, tap Open, then come back here.", "Доаѓа со поновата апликација за виџетот. Ажурирај ја, допри Отвори, па врати се тука.")}</div></div>${old(r) ? get(T("Update", "Ажурирај")) : ""}</div>`);
     }).join("");

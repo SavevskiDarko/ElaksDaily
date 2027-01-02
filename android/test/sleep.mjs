@@ -1,6 +1,6 @@
 // The widget while the phone is asleep or saves its battery: Android then lets no app online by itself. That is not
 // "no signal", and when the phone is picked up the day is there again by itself.
-import { adb, app, begin, connect, find, finish, home, ok, picture, press, put, screen, sh, sleep, sleeps, soft, wait, wakes } from "./phone.mjs";
+import { adb, app, begin, connect, find, finish, home, ok, picture, press, put, screen, sh, sleep, sleeps, soft, until, wait, wakes } from "./phone.mjs";
 import { KEY, start, state } from "./server.mjs";
 
 const PKG = "mk.centrala.widget", RIGHT = /^Освежен \d\d:\d\d$/;
@@ -36,6 +36,8 @@ const saver = (x) => { soft("shell", x ? "dumpsys battery unplug" : "dumpsys bat
 saver(1); await sleep(3000); console.log("   battery saver: " + soft("shell", "settings get global low_power").trim()); asked = await passes("saving the battery, the screen on"); ok(asked && await wait(RIGHT, 10), "the battery is saved, and the half hour refreshes it all the same", line());
 ok(!/нема сигнал/.test(line()), "the half hour: it does not say that there is no signal", line()); picture("3-saver");
 n = state.asked.length; await press(/^Освежи$/); t = await back(n, 15); await sleep(1500); ok(t !== null && find(RIGHT), `a tap on ↻ refreshes it all the same`, [t, line()]); picture("4-saver-tapped");
+await press("Означи како готова: Замени батерија"); ok(await until(() => state.done.length === 1, 15), "so does a task ticked: the server has it", state.done); await sleep(1500); ok(find("Врати: Замени батерија") && !/нема сигнал/.test(line()), "and the widget has its ✓", line()); picture("4-saver-ticked");
+await press("Врати: Замени батерија"); ok(await until(() => !state.done.length, 15), "and that taken back"); await sleep(1500);
 // saving the battery makes the phone dark as well; when that ends, the home screen can be back on its first page
 saver(0); await sleep(3000); ok(await home("Освежи"), "(the widget is in sight again)");
 

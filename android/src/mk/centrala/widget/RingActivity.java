@@ -67,7 +67,7 @@ public class RingActivity extends Activity {
     text(R.id.ring_left, Ring.left(this, i));
     text(R.id.ring_what, i.what);
     text(R.id.ring_under, s.toString());
-    button(R.id.ring_act, one ? i.act : Say.t(this, "Open", "Отвори"), (v) -> act(one ? i.actGo : "?go=today"));
+    button(R.id.ring_act, one ? i.act : Say.t(this, "Open", "Отвори"), (v) -> { if (one && !i.tick.isEmpty()) Ring.done(this, i, null); else act(one ? i.actGo : "?go=today"); });
     button(R.id.ring_later, Banner.later(this), (v) -> Ring.later(this, null));
     button(R.id.ring_stop, Banner.stop(this), (v) -> Ring.stop(this, null));
     fit();
@@ -105,7 +105,7 @@ public class RingActivity extends Activity {
   }
   private void size(int id, float dp, float by) { ((TextView) findViewById(id)).setTextSize(TypedValue.COMPLEX_UNIT_DIP, dp * by); }
 
-  // Done, or Open. Centrala is behind the lock: the phone is unlocked first, and the alarm is over only then
+  // Open. Centrala is behind the lock: the phone is unlocked first, and the alarm is over only then
   private void act(String go) {
     RingService.unlocking();
     KeyguardManager k = getSystemService(KeyguardManager.class);

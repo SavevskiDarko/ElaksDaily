@@ -2,12 +2,11 @@
 // every button, on a phone locked with a PIN and on one in use; what a phone can take away; turned off. 2: nobody is
 // there - deep sleep, no signal, an update and a restart meanwhile. An hour passes in a second: the test sets the clock.
 import { execFileSync } from "node:child_process";
-import { adb, api, app, begin, centrala, connect, find, finish, ok, part, picture, press, restart, screen, sh, sleep, sleeps, soft, tap, wait, wakes } from "./phone.mjs";
-import { KEY, start, state } from "./server.mjs";
+import { adb, api, app, begin, centrala, connect, find, finish, ok, part, picture, press, restart, screen, sh, sleep, sleeps, soft, tap, until, wait, wakes } from "./phone.mjs";
+import { id, KEY, start, state } from "./server.mjs";
 
 const PIN = "1234", LIVE = "Вклучен е ✓", T = (n, title, time, date) => ({ n, title, time, date });
 const open = (what) => sh(`am start -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'centrala-widget://${what}'`);
-async function until(f, secs) { for (const end = Date.now() + secs * 1000; ; await sleep(500)) { const v = f(); if (v || Date.now() > end) return v; } }
 // the phone says itself what sounds: an alarm, as loud as its alarms are (Android 8 says 4 for USAGE_ALARM)
 const players = () => sh("dumpsys audio").split("\n").filter((l) => /state:\w+/.test(l) && /usage=/.test(l)), sounds = () => players().find((l) => /state:started/.test(l) && /usage=(USAGE_ALARM|4)\b/.test(l));
 const awake = () => /mWakefulness=Awake/.test(sh("dumpsys power")), locked = () => /[kK]eyguardShowing=true/.test(sh("dumpsys activity activities"));
@@ -66,8 +65,9 @@ if (part === "1") {
   await rings("10:00", "a task rings on a locked phone"); ok(awake() && locked(), "the screen turns on, the phone stays locked");
   ok(["10:00", "сега", "Замени батерија аларм", "✓ Готово", "За 10 мин", "Стоп"].every((t) => find(t)), "on the whole screen, with its three buttons"); picture("a5-locked");
   ok(await until(() => !sounds(), 75), "nobody there: after a minute it is silent"); await sleep(1500); ok(/^10:00 Замени батерија аларм \/ Ќе заѕвони пак во 10:05/.test(notes().join()), "and says when it rings again", notes()); picture("a6-again");
-  await rings("10:05", "it rings again"); await press("✓ Готово"); await sleep(2500); await silent("Done: silent while the phone is being unlocked"); picture("a7-pin"); await pin();
-  ok(await wait(`opened https://app.example/?task=00000000-0000-4000-8000-000000000071&do=done&on=${day()}`), "unlocked: Centrala opens and ticks it"); picture("a8-done"); ok(!notes().length, "and it is over", notes());
+  await rings("10:05", "it rings again"); await press("✓ Готово"); await silent("Done: silent"); const ticked = (want) => until(() => state.done.some((x) => x.done === id(71) && x.on === day()) === want, 30);
+  ok(await ticked(true), "the server has it, for today", state.done); ok(locked() && !find(/^opened /), "the phone stays locked, and Centrala closed"); picture("a7-done"); ok(notes().join() === "10:00 Замени батерија аларм / ✓ Готово", "only a word about it is left", notes());
+  await unlock(); sh("cmd statusbar expand-notifications"); await sleep(1500); picture("a8-undo"); await press(/^врати$/i); ok(await ticked(false), "with Undo: the server has that too", state.done); sh("cmd statusbar collapse"); ok(!notes().length && !sounds(), "and it is over", notes());
   soft("shell", "cmd audio set-ringer-mode NORMAL");
 
   // In 10 min, and Stop, from the phone's notifications

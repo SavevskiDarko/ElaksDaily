@@ -16,6 +16,7 @@
       <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_a2" android:textSize="14sp" android:textColor="@color/ink"/>
       <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:text="@string/p_s2" android:textSize="12sp" android:textColor="@color/muted"/>
     </LinearLayout>
+    <ImageView android:layout_width="40dp" android:layout_height="match_parent" android:paddingStart="16dp" android:scaleType="center" android:src="@drawable/ic_tick" android:importantForAccessibility="no"/>
   </LinearLayout>
   <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
     <TextView android:layout_width="39dp" android:layout_height="wrap_content" android:maxLines="1" android:text="11:00" android:textSize="13sp" android:textColor="@color/muted"/>

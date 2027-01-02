@@ -8,8 +8,8 @@
 
 export type New = { n: string; undo: boolean; title: string; ctx: string; day: string; time: string | null; star: boolean };
 
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const isDay = (v: unknown): v is string => {
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+export const isDay = (v: unknown): v is string => {
   const d = new Date(String(v) + "T00:00:00Z");
   return /^20\d\d-\d\d-\d\d$/.test(String(v)) && !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;      // not 31 February
 };

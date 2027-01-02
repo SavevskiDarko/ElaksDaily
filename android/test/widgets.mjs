@@ -1,7 +1,7 @@
 // The widget on a phone, step by step as a person does it. Each step says what it found; a picture of
 // the screen is kept after the important ones (android/build/pictures).
-import { adb, app, begin, centrala, connect, find, finish, has, home, ok, old, picture, press, put, restart, screen, sh, size, sleep, soft, tap, turn, wait } from "./phone.mjs";
-import { KEY, PAGE, start, state } from "./server.mjs";
+import { adb, app, begin, centrala, connect, find, finish, has, home, ok, old, picture, press, put, restart, screen, sh, size, sleep, soft, tap, turn, until, wait } from "./phone.mjs";
+import { id, KEY, PAGE, start, state } from "./server.mjs";
 
 // everything inside one of the widgets, wherever on the home screen it is. Its name is what the phone calls it
 async function widget(name) {
@@ -97,6 +97,17 @@ picture("5-no-signal");
 state.signal = true;
 await press("Освежи");
 ok(await wait(/^Освежен \d\d:\d\d$/, 30), "and it is right again when the signal is back");
+
+// ---- a task ticked: its circle, and its ✓ for a mistake
+const ticked = (want, secs = 20) => until(() => state.done.some((x) => x.done === id(1)) === want, secs);
+const today = () => sh("date +%Y-%m-%d").trim();
+await home("Означи како готова: Замени батерија"); s = screen(); ok(find(/^5$/, s) && find("Означи како готова: Нова од тестот", s) && !find("Означи како готова: Видео надзор", s), "each task has a circle to be ticked, a job has none"); picture("5-circles");
+await press("Означи како готова: Замени батерија"); ok(await wait("Врати: Замени батерија", 8) && find(/^4$/) && find("Замени батерија"), "ticked: it stays with its ✓, and there is one less"); ok(!find(/^opened /), "Centrala stays closed");
+ok(await ticked(true) && state.done[0].on === today(), "the server has it, for today", state.done); await sleep(2500); ok(find("Врати: Замени батерија") && find(/^4$/), "the day without it has come, and it can still be taken back"); picture("5-ticked");
+await press("Врати: Замени батерија"); ok(await wait("Означи како готова: Замени батерија", 8) && find(/^5$/), "the ✓ tapped: it is there again"); ok(await ticked(false), "also on the server", state.done); await sleep(1500);
+state.signal = false; await press("Означи како готова: Замени батерија"); ok(await wait("Врати: Замени батерија", 8) && find(/^4$/), "with no signal it is ticked all the same"); ok(await wait(/нема сигнал/, 40), "(there is none)"); ok(find("Врати: Замени батерија") && !state.done.length, "and waits on the phone"); picture("5-ticked-no-signal");
+state.signal = true; ok(await ticked(true, 150), "a signal: it is sent by itself", state.done); ok(await wait(/^Освежен \d\d:\d\d$/, 15), "and the widget is right again");
+await press("Освежи"); ok(await until(() => !find("Замени батерија"), 15), "↻: what is done makes room"); state.done = []; await press("Освежи"); ok(await wait("Означи како готова: Замени батерија", 15), "(as it was before)");
 
 // made bigger with the finger: hold it, then pull its lower edge down
 w = await home("Освежи"); s = screen();

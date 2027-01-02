@@ -17,4 +17,6 @@
   <color name="pick">#2F5F9E</color>
   <color name="line">#39424F</color>
   <color name="rim">#39424F</color>
+  <color name="ticked">#45BD83</color>
+  <color name="onticked">#10241A</color>
 </resources>

@@ -2,6 +2,7 @@ package mk.centrala.widget;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -31,7 +32,7 @@ final class Ring {
   /** one thing that rings */
   static final class Item {
     final JSONObject from;                       // as the server told it
-    final String id, key, what, go, act, actGo;
+    final String id, key, what, go, act, actGo, tick;      // tick: its button ticks the task, as the circle on the widget does; else it opens actGo
     final List<String> under = new ArrayList<>();
     final LocalDateTime at, on;                  // when it first rings, and when the thing itself is
     int n;                                       // how many times it has rung
@@ -51,6 +52,7 @@ final class Ring {
       JSONObject b = j.getJSONObject("act");
       act = b.optString("b");
       actGo = b.optString("go");
+      tick = b.optString("tick");
       JSONObject t = state.optJSONObject(key);
       n = t == null ? 0 : t.optInt("n");
       next = t == null || !t.has("next") ? millis(at) : t.optLong("next");      // by its own clock: in another time zone that is another moment
@@ -143,9 +145,9 @@ final class Ring {
     AlarmManager m = c.getSystemService(AlarmManager.class);
     try { m.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, at, p); } catch (SecurityException e) { m.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME, at, p); }
   }
-  private static long next(Context c) { long t = Long.MAX_VALUE; for (Item i : items(c)) if (i.next > 0) t = Math.min(t, i.next); return t; }
+  private static long next(Context c) { long t = Long.MAX_VALUE; for (Item i : items(c)) if (i.next > 0 && !Ticks.has(c, i)) t = Math.min(t, i.next); return t; }
   /** what rings next, for the page; null when nothing does */
-  static Item soonest(Context c) { Item s = null; for (Item i : items(c)) if (i.next > 0 && !i.test() && (s == null || i.next < s.next)) s = i; return s; }
+  static Item soonest(Context c) { Item s = null; for (Item i : items(c)) if (i.next > 0 && !i.test() && !Ticks.has(c, i) && (s == null || i.next < s.next)) s = i; return s; }
   /** everything that is ringing now */
   static List<Item> up(Context c) { List<Item> l = items(c); l.removeIf((i) -> !i.up); return l; }
 
@@ -168,7 +170,7 @@ final class Ring {
     List<Item> l = items(c), missed = new ArrayList<>();
     for (Item i : l) {
       if (!RingService.on) i.up = false;                                       // the phone was switched off while it rang
-      if (i.next == 0 || i.next > now + 900) continue;
+      if (i.next == 0 || i.next > now + 900 || Ticks.has(c, i)) continue;
       boolean late = now - i.next > LATER && !i.ahead(now);                  // the phone was off all this time
       if (i.n >= TIMES || late) { if (!i.test() && now - i.next < 12 * 60 * MINUTE) missed.add(i); i.up = false; i.next = 0; continue; }
       i.up = any = true;
@@ -190,7 +192,32 @@ final class Ring {
     save(c, l);
     plan(c);
   }
-  /** Stop, or Done: it does not ring again. Without a key: everything that is ringing now. */
+  /** Done: the task is ticked, and Centrala stays closed. Undo stands in a notification for a while, and on the widget */
+  static void done(Context c, Item i, BroadcastReceiver.PendingResult p) {
+    Ticks.set(c, i, true);
+    stop(c, i.key);
+    Banner.clear(c, i.key);                      // one missed yesterday is not in the list any more
+    Banner.done(c, i);
+    CentralaWidget.ticked(c, p);
+  }
+  static void undo(Context c, Item i, BroadcastReceiver.PendingResult p) {
+    Ticks.set(c, i, false);
+    Banner.undone(c, i.key);
+    CentralaWidget.ticked(c, p);
+  }
+  /** Ticked on this phone: that it rings is over. Taken back: it rings again, if its time is still to come */
+  static synchronized void ticked(Context c, String go, String tick, boolean done) {
+    List<Item> l = items(c);
+    int was = ringing(l);
+    for (Item i : l) if (i.go.equals(go) && i.tick.equals(tick)) {
+      if (done) Banner.clear(c, i.key); else Banner.undone(c, i.key);
+      if (done ? i.up || i.n > 0 : i.next < now()) { i.up = false; i.next = 0; }
+    }
+    save(c, l);
+    if (ringing(l) < was) { if (ringing(l) > 0) Banner.again(c); else RingService.stop(c); }
+    plan(c);
+  }
+  /** Stop: it does not ring again. Without a key: everything that is ringing now. */
   static void stop(Context c, String key) { answer(c, key, false); }
   /** In 10 min */
   static void later(Context c, String key) { answer(c, key, true); }

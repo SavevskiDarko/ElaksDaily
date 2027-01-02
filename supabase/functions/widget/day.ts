@@ -34,11 +34,12 @@ export type Asked = {
   jobs: { id: string; assigned_to: string | null }[];
 };
 // One alarm. `at` is when it rings and `on` when the thing itself is, both by the phone's own clock;
-// `go` is what it opens, and `act` its first button.
-export type Ring = { id: string; at: string; on: string; a: string; s: string[]; go: string; act: { b: string; go: string } };
+// `go` is what it opens, and `act` its first button; `tick` in it is the line's own: then that button ticks the task.
+export type Ring = { id: string; at: string; on: string; a: string; s: string[]; go: string; act: { b: string; go: string; tick?: string } };
 // one line of the widget: its time (or the day it was for, when late), whose
-// colour it has, what it is, what stands under it, and what a tap opens
-export type Line = { t: string; k: string; a: string; s: string; go: string; late: boolean };
+// colour it has, what it is, what stands under it, and what a tap opens. A task can be ticked on it (done.ts):
+// `tick` is the day that is for when it repeats, and "once" when it does not
+export type Line = { t: string; k: string; a: string; s: string; go: string; late: boolean; tick?: string };
 
 const MAX_LINES = 20;                       // more than any widget can show
 const MAX_RINGS = 60;                       // today and tomorrow together
@@ -116,7 +117,7 @@ function ringer(d: Rows, asked: Asked) {
       const x = asked.tasks.find((r) => r.id === t.id);
       if (a.tasks === false || !x?.remind || (t.context === "personal" ? x.owner_uid !== me : x.assigned_to && x.assigned_to !== me)) return;
       add("task:" + t.id, day, at, Number(x.remind_before) || 0, { a: line.a, s: [line.s, client ?? ""].filter(Boolean), go: line.go,
-        act: { b: T("✓ Done", "✓ Готово"), go: `${line.go}&do=done&on=${day}` } });      // ticked for the day it rang for
+        act: { b: T("✓ Done", "✓ Готово"), go: `${line.go}&do=done&on=${day}`, tick: line.tick } });      // ticked for the day it rang for; go: for an app before version 6
     },
     job(j: Job, day: string, at: string, line: Line, where: string) {
       const x = asked.jobs.find((r) => r.id === j.id);
@@ -164,12 +165,12 @@ export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<type
     }
     if (occursOn(t, day) && !isSettled(day)) {
       tasks++;
-      const at = hm(t.due_time), row = { ...line, t: at, late: false };
+      const at = hm(t.due_time), row = { ...line, t: at, late: false, ...(close ? {} : { tick: t.recurrence ? day : "once" }) };
       (at ? timed : free).push(row);
       if (at && close) alarm?.close(day, at, row, first);
       else if (at) alarm?.task(t, day, at, row, names && !flat(row.a).includes(flat(t.client)) ? t.client : null);
       if (missed) tasksLate++;                        // today's line says it; the missed day adds to the number
-    } else if (missed) { tasksLate++; past.push({ ...line, t: dm(missed), on: missed, late: true }); }
+    } else if (missed) { tasksLate++; past.push({ ...line, t: dm(missed), on: missed, late: true, ...(close ? {} : { tick: t.recurrence ? missed : "once" }) }); }
   }
 
   // work booked: dayExtras
@@ -207,7 +208,7 @@ export function dayOf(d: Rows, day: string, now: string, alarm?: ReturnType<type
   free.sort((a, b) => Number(b.star) - Number(a.star));
   past.sort((a, b) => Number(b.star) - Number(a.star) || b.on.localeCompare(a.on));
   const all = [...timed, ...free, ...past];
-  const list: Line[] = all.slice(0, MAX_LINES).map(({ t, k, a, s, go, late }) => ({ t, k, a, s, go, late }));
+  const list: Line[] = all.slice(0, MAX_LINES).map(({ t, k, a, s, go, late, tick }) => ({ t, k, a, s, go, late, ...(tick ? { tick } : {}) }));
 
   const wd = utc(day).getUTCDay(), date = `${Number(day.slice(8, 10))} ${MONTH[mk ? "mk" : "en"][Number(day.slice(5, 7)) - 1]}`, W = WD[mk ? "mk" : "en"];
   const tile = (label: string, n: number, l: number, go: string) => ({ label, n: String(n), late: late(l), go });
