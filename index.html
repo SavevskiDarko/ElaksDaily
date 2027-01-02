@@ -1924,7 +1924,7 @@ const askText = (msg, value) => dialog({ msg, input: value ?? "" });
 // The app sits open in the background for days, so a deploy never reaches it
 // until the page is really reloaded — switching to it from recents just resumes
 // the old page. Check whenever it comes back to the foreground.
-const BUILD = "20270102-004536";
+const BUILD = "20270102-092254";
 let lastBuildCheck = Date.now();
 // The version now on the server: from version.txt, a line of its own. This used to download the
 // whole app, a third of a megabyte, every time it came back to the screen. Anything but a version
@@ -2750,7 +2750,8 @@ function pushKindToggle(k) {
 }
 async function savePushPrefs() {
   const from = $("pq-from").value, to = $("pq-to").value;
-  const prefs = { lang: langMk() ? "mk" : "en", off: pushPrefs.off || [], ...(from && to && from !== to ? { quiet: { from, to } } : {}) };
+  const phone = (wkMine() || {}).id;
+  const prefs = { lang: langMk() ? "mk" : "en", off: pushPrefs.off || [], ...(phone ? { phone } : {}), ...(from && to && from !== to ? { quiet: { from, to } } : {}) };
   try { await dbq(db.from("push_subscriptions").update({ prefs }).eq("endpoint", pushEp), T("Not saved", "Не е зачувано")); } catch { return; }
   pushPrefs = prefs; sheetDirty = false;
   if (!await alarmQuiet(prefs.quiet || null)) return;
@@ -2825,6 +2826,11 @@ async function noteGo(at) {
 
 /* ---------- what is new, once, after an update ---------- */
 const WHATS_NEW = [
+  { build: "20270102-092200", en: [
+    "One reminder at a time. Tasks at the same hour come in one notification, and what the whole-screen alarm rings no longer comes as a notification too on that phone. To get both again: Settings → Widget and alarm → Only once.",
+  ], mk: [
+    "По еден потсетник. Задачите во ист час доаѓаат во едно известување, а за тоа што ѕвони алармот на цел екран веќе не доаѓа и известување на тој телефон. За пак да доаѓаат двете: Поставки → Виџет и аларм → Само еднаш.",
+  ] },
   { build: "20270102-004500", en: [
     "The Android widget no longer says “no signal” when the phone was only asleep or saving its battery. It refreshes by itself when you pick the phone up, and ↻ works with the battery saver on too. Settings → Widget and alarm → Update.",
   ], mk: [
@@ -12208,20 +12214,22 @@ async function keepPushAlive() {
   updatePushState();
   if (state.tab === "home") renderHome();
 }
-// Notifications come in the language the app is in on this phone: it is kept with the phone's
-// sign-up, where the server reads it. Written only when it changes.
+// Notifications come in the language the app is in on this phone, and not for what its whole-screen alarm rings:
+// the language, and which widget key is this phone's, are kept with its sign-up, where the server reads them
+// (push/rings.ts). Written only when they change.
 async function keepPushLang(ep) {
-  const lang = langMk() ? "mk" : "en", mark = lang + " " + ep;
+  const lang = langMk() ? "mk" : "en", phone = (wkMine() || {}).id, mark = [lang, ep, phone].filter(Boolean).join(" ");
   try { if (localStorage.getItem("centrala_push_lang") === mark) return; } catch { /* asked each time then */ }
   const r = await db.from("push_subscriptions").select("prefs").eq("endpoint", ep).maybeSingle();
   if (r.error || !r.data) return;                    // no signal, or a database before 0011: the next time
-  const prefs = r.data.prefs || {};
-  if (prefs.lang !== lang) {
-    const w = await db.from("push_subscriptions").update({ prefs: { ...prefs, lang } }).eq("endpoint", ep);
+  const { phone: had, ...prefs } = r.data.prefs || {};
+  if (prefs.lang !== lang || had !== phone) {
+    const w = await db.from("push_subscriptions").update({ prefs: { ...prefs, lang, ...(phone ? { phone } : {}) } }).eq("endpoint", ep);
     if (w.error) return;
   }
   try { localStorage.setItem("centrala_push_lang", mark); } catch { /* asked each time then */ }
 }
+const keepPushPhone = () => myPushEndpoint().then((ep) => ep && keepPushLang(ep)).catch(() => {});      // the phone got a key, or lost it
 /* ---------- the widget on the phone's home screen, and the alarm on its whole screen ----------
    An Android app of its own (the android folder), because a web app cannot give a phone a widget, or ring like
    an alarm clock. It shows today's tasks, jobs and guests and opens them here. Each phone has a key: made here,
@@ -12346,6 +12354,7 @@ function alarmCard(r) {
   if (state.perm.elaks) h += line(a.jobs > 0, T("Jobs", "Работи"), T("Before they start", "Пред да почнат"), `alarmSet({ jobs: ${a.jobs > 0 ? 0 : 60} })`,
     `<div class="chips">${[[30, T("30 min", "30 мин")], [60, T("1 hour", "1 час")], [120, T("2 hours", "2 часа")]].map(([m, l]) => `<button class="chip sm ${a.jobs === m ? "on" : ""}" aria-pressed="${a.jobs === m}" onclick="alarmSet({ jobs: ${m} })">${l}</button>`).join("")}</div>`);
   if (state.perm.apts) h += line(!!a.guests, T("A guest leaves", "Гостин заминува"), T("30 minutes before", "30 минути претходно"), `alarmSet({ guests: ${!a.guests} })`);
+  h += line(!a.both, T("Only once", "Само еднаш"), T("What rings here does not also come as a notification", "За тоа што ѕвони тука не доаѓа и известување"), `alarmSet({ both: ${!a.both} })`);
   return h + `<div class="al-row" style="justify-content:space-between"><span class="muted" style="min-width:0">${q ? T(`In your quiet hours, ${q}, it does not ring.`, `Во твоите тивки часови, ${q}, не ѕвони.`)
       : T("It rings at any hour. Quiet hours are in Settings → Notifications.", "Ѕвони во секое време. Тивките часови се во Поставки → Известувања.")}</span>
     <a class="btn sm nw" href="${esc(wkLink("try"))}">${T("Try it now", "Пробај сега")}</a></div>
@@ -12358,13 +12367,14 @@ async function alarmSet(change) {
   const alarm = { ...alarmOf(r), ...change, ...(wk.quiet !== undefined ? { quiet: wk.quiet } : {}) }, prefs = { ...(r.prefs || {}), alarm };
   try { await dbq(db.from("widget_keys").update({ prefs }).eq("id", r.id), T("Not saved", "Не е зачувано")); } catch { return; } finally { if (wk) wk.busy = false; }
   r.prefs = prefs; wkSave({ ...me, alarm: alarm.on });
+  if (change.on) keepPushPhone();
   if (wk && change.on) wk.asked = r.seen_at; else if (wk && !alarm.on) delete wk.asked;
   // the quiet hours were still being looked up when it was switched on
   if (wk && wk.quiet !== undefined && hoursOf(wk.quiet) !== hoursOf(alarm.quiet)) alarmQuiet(wk.quiet);
   drawWidget(); renderSettings();
   if (change.on) { toast(T("On. The widget app opens: allow what it asks for.", "Вклучен. Се отвора апликацијата за виџетот: дозволи што ќе побара.")); location.href = wkLink("alarm"); }
   else if (change.on === false) toast(T("Off. This phone does not ring any more.", "Исклучен. Телефонов повеќе не ѕвони."));
-  else toast(T("Saved. The phone knows within half an hour.", "Зачувано. Телефонот ќе знае за најмногу половина час."));
+  else toast("both" in change ? T("Saved", "Зачувано") : T("Saved. The phone knows within half an hour.", "Зачувано. Телефонот ќе знае за најмногу половина час."));
 }
 // The quiet hours this phone has for its notifications are the alarm's too. False: they could not be saved
 async function alarmQuiet(quiet) {
@@ -12394,6 +12404,7 @@ async function widgetConnect() {
     try { got = await dbq(db.from("widget_keys").insert(row).select().single(), T("Not connected", "Не е поврзано")); } catch { return; }
     if (was) await db.from("widget_keys").delete().eq("id", was.id);      // one key for one phone
     wkSave({ id: got.id, uid: state.uid, lang, alarm: !!alarmOf(got).on });
+    keepPushPhone();
     if (!wk) return;
     wk.link = wkLink(`connect?k=${key}&l=${lang}`);
     wk.rows = wk.rows.filter((r) => !was || r.id !== was.id).concat(got); wk.missing = false;
@@ -12413,12 +12424,12 @@ async function widgetOff(id) {
   const r = wk && wk.rows.find((x) => x.id === id), me = wkMine();
   if (!r) return;
   try { await dbq(db.from("widget_keys").delete().eq("id", id), T("Not switched off", "Не е исклучено")); } catch { return; }
-  if (me && me.id === id) wkSave(null);
+  if (me && me.id === id) { wkSave(null); keepPushPhone(); }
   wk.rows = wk.rows.filter((x) => x.id !== id); wk.link = "";
   drawWidget(); renderSettings();
   toastUndo(T("Switched off. That widget shows nothing more", "Исклучен. Тој виџет повеќе не покажува ништо") + (alarmOf(r).on ? T(", and the alarm does not ring.", ", и алармот не ѕвони.") : "."), async () => {
     try { await dbq(db.from("widget_keys").insert(r), T("Not brought back", "Не е вратено")); } catch { return; }
-    if (me && me.id === id) wkSave(me);
+    if (me && me.id === id) { wkSave(me); keepPushPhone(); }
     if (wk && $("wk")) await loadWidget();
     renderSettings();
   });
@@ -16198,7 +16209,7 @@ async function openCloseSet() {
   if (offlineNow()) return;
   const me = wkMine(), ep = await myPushEndpoint(), is = (t, by, v) => (v ? db.from(t).select("prefs").eq(by, v).maybeSingle() : {});
   const [w, p] = await Promise.all([is("widget_keys", "id", me && me.alarm && me.id), is("push_subscriptions", "endpoint", ep)]);
-  cdPhone = { ep, ...(w.data ? { ring: alarmOf(w.data).close !== false } : {}), ...(p.data ? { told: !((p.data.prefs || {}).off || []).includes("close") } : {}) };
+  cdPhone = { ep, ...(w.data ? { ring: alarmOf(w.data).close !== false, both: !!alarmOf(w.data).both } : {}), ...(p.data ? { told: !((p.data.prefs || {}).off || []).includes("close") } : {}) };
   cdPhoneDraw();
 }
 function cdSetDraw() {
@@ -16214,14 +16225,14 @@ function cdSetDraw() {
   cdPhoneDraw();
 }
 function cdPhoneDraw() {
-  const el = $("cd-phone"), me = wkMine(), { told, ring } = cdPhone;
+  const el = $("cd-phone"), me = wkMine(), { told, ring, both } = cdPhone;
   if (!el) return;
   const line = (what, on, title, sub) => `<div class="al-row"><button class="clbox ${on ? "on" : ""}" role="switch" aria-checked="${on}" aria-label="${title}" onclick="cdSetPhone('${what}')">${on ? "✓" : ""}</button>
     <div><span onclick="cdSetPhone('${what}')"><b>${title}</b><span class="muted">${sub}</span></span></div></div>`;
   const go = (title, sub, tap, label) => `<div class="al-row"><div><span><b>${title}</b><span class="muted">${sub}</span></span><button class="btn sm ghost" ${tap}>${label}</button></div></div>`;
   const off = !("Notification" in window) || Notification.permission !== "granted" || state.pushSaved === false;
   el.innerHTML = (off ? go(T("Notification", "Известување"), T("Off on this phone", "Исклучено на овој телефон"), `onclick="openSetSheet('push')"`, T("Turn on", "Вклучи"))
-      : told === undefined ? "" : line("told", told, T("Notification", "Известување"), T("Tap it, and answer", "Допри го, и одговори")))
+      : told === undefined ? "" : line("told", told, T("Notification", "Известување"), ring && !both ? T("Only if the alarm does not ring", "Само ако алармот не ѕвони") : T("Tap it, and answer", "Допри го, и одговори")))
     + (!onAndroid() ? "" : !me || !me.alarm ? go(T("Ring like an alarm", "Да ѕвони како аларм"), T("On the whole screen, with the widget app", "На цел екран, со апликацијата за виџетот"), `onclick="openWidgetSheet()"`, T("Set it up", "Постави"))
       : ring === undefined ? "" : line("ring", ring, T("Rings like an alarm", "Ѕвони како аларм"), T("On the whole screen of this phone", "На цел екран на овој телефон")));
 }
