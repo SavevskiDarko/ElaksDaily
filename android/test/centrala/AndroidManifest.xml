@@ -27,5 +27,10 @@
         <data android:scheme="https" android:host="app.example"/>
       </intent-filter>
     </activity>
+    <receiver android:name=".Plain" android:exported="false">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/plain"/>
+    </receiver>
+    <activity android:name=".Plain$Pin" android:exported="true"/>
   </application>
 </manifest>
